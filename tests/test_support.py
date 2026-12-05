@@ -42,4 +42,6 @@ def loaded_pdf(path):
             raise AssertionError(f'No se pudo cargar el PDF de prueba: {error}')
         yield document
     finally:
-        document.close()
+        from shiboken6 import delete
+        try:document.close()
+        finally:delete(document)

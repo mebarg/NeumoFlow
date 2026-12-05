@@ -95,7 +95,17 @@ class ReportSectionsTests(unittest.TestCase):
 
     def test_identification_alignment_and_header_spacing_match_all_three_pdf_pages(self):
         with TemporaryDirectory() as folder,report_window(folder) as (w,_):
-            path=Path(folder)/'header-layout.pdf';w.export_report_pdf(path)
+            from app.report import SpirometryReportRenderer
+            draw_title=SpirometryReportRenderer._draw_test_title
+            origins=[]
+            def record_title(renderer,painter,x,y,width,title):
+                origins.append((x,y,width))
+                return draw_title(renderer,painter,x,y,width,title)
+            path=Path(folder)/'header-layout.pdf'
+            with patch.object(SpirometryReportRenderer,'_draw_test_title',record_title):w.export_report_pdf(path)
+            self.assertEqual(len(origins),3)
+            for origin in origins[1:]:
+                for value,expected in zip(origin,origins[0]):self.assertAlmostEqual(value,expected,delta=.1)
             headings=[]
             with loaded_pdf(path) as pdf:
                 self.assertEqual(pdf.pageCount(),3)
@@ -121,7 +131,10 @@ class ReportSectionsTests(unittest.TestCase):
                     title=('FVC - Espirometría','SVC - Capacidad vital lenta','MVV - Ventilación voluntaria máxima')[page]
                     headings.append((bounds('CENTRO DE PRUEBA').top(),date.top(),fields['Paciente:'].top(),bounds(title).top()))
             for header in headings[1:]:
-                for value,expected in zip(header,headings[0]):self.assertAlmostEqual(value,expected,delta=.1)
+                for index,(value,expected) in enumerate(zip(header,headings[0])):
+                    # Qt 6.8 glyph bounds for FVC/SVC/MVV differ by one point,
+                    # although their drawing rectangles have the same origin.
+                    self.assertAlmostEqual(value,expected,delta=1.2 if index==3 else .1)
 
     def test_excluded_and_incomplete_trials_do_not_generate_pages(self):
         with TemporaryDirectory() as folder,report_window(folder,svc=False,mvv=False) as (w,sid):

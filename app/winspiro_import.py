@@ -286,7 +286,11 @@ def read_winspiro(path,progress=None,cancelled=None):
     if path.with_suffix('.ldb').exists() or path.with_suffix('.laccdb').exists():
         raise TransferError('Cerrá Winspiro y elegí una copia de la base sin archivo de bloqueo.')
     def digest(file):
-        with file.open('rb') as stream:return hashlib.file_digest(stream,'sha256').hexdigest()
+        checksum=hashlib.sha256()
+        with file.open('rb') as stream:
+            for block in iter(lambda:stream.read(1024*1024),b''):
+                checksum.update(block)
+        return checksum.hexdigest()
     original=digest(path)
     with tempfile.TemporaryDirectory(prefix='neumoflow-winspiro-') as folder:
         snapshot=Path(folder)/'snapshot.wdb';shutil.copyfile(path,snapshot)

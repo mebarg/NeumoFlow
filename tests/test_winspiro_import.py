@@ -180,7 +180,8 @@ class WinspiroImportTests(unittest.TestCase):
             def get_table(self,name):
                 rows=t[name]
                 return SimpleNamespace(parse=lambda:{key:[r.get(key) for r in rows] for key in rows[0]} if rows else {})
-        with patch('access_parser.AccessParser',Parser):
+        with patch('access_parser.AccessParser',Parser),patch.object(hashlib,'file_digest',
+                side_effect=AssertionError('No disponible en Python 3.10'),create=True):
             studies,errors=scan_folder(source,spool=True)
             self.assertEqual(errors,[]);self.assertEqual(len(studies),1)
             self.assertEqual(materialize(studies[0]).maneuvers[0]['fvc'],3.2)

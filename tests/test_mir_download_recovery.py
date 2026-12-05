@@ -1,5 +1,6 @@
 """A3 mismatch regression: actual header/A2 evidence, synthetic unknown bulk scenarios."""
 from copy import deepcopy
+from contextlib import contextmanager
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -17,6 +18,7 @@ BAD=json.loads((Path(__file__).parent/'fixtures/mir_a3_length_20261201.json').re
 
 
 class DownloadRecoveryTests(unittest.TestCase):
+    @contextmanager
     def driver(self, folder, incomplete=False):
         trial=deepcopy(FIXTURE['trials'][0])
         trial['a2']['raw_hex']=BAD['a2_hex']
@@ -30,17 +32,17 @@ class DownloadRecoveryTests(unittest.TestCase):
         usb=Transport(trial)
         clock=Clock()
         driver=MiniSpirDriver(transport=usb,clock=clock,sleep=clock.sleep,record_path=Path(folder)/'trace.jsonl')
-        driver.open();driver.prepare(lambda _:None)
-        self.addCleanup(driver.close)
-        config=CaptureConfig(driver.environment_for_patient(True))
-        driver.start_capture(config)
-        samples=[]
-        for _ in trial['live']['records']:samples.extend(driver.read_samples())
-        return driver,usb,config,samples
+        try:
+            driver.open();driver.prepare(lambda _:None)
+            config=CaptureConfig(driver.environment_for_patient(True))
+            driver.start_capture(config)
+            samples=[]
+            for _ in trial['live']['records']:samples.extend(driver.read_samples())
+            yield driver,usb,config,samples
+        finally:driver.close()
 
     def test_odd_announced_block_is_consumed_and_preserved_without_trimming_or_drawing(self):
-        with TemporaryDirectory() as folder:
-            driver,usb,config,samples=self.driver(folder)
+        with TemporaryDirectory() as folder,self.driver(folder) as (driver,usb,config,samples):
             result=driver.finalize_capture(samples,config)
             p=result.params
             self.assertEqual((p['fvc'],p['fev1'],p['pef']),(3.85,3.02,7.31))
@@ -63,8 +65,7 @@ class DownloadRecoveryTests(unittest.TestCase):
                 decode_results(bytes.fromhex(BAD['a2_hex']),b'\x55'*385)
 
     def test_short_transfer_keeps_a2_and_partial_bytes_and_requires_reconnection(self):
-        with TemporaryDirectory() as folder:
-            driver,usb,config,samples=self.driver(folder,incomplete=True)
+        with TemporaryDirectory() as folder,self.driver(folder,incomplete=True) as (driver,usb,config,samples):
             p=driver.finalize_capture(samples,config).params
             self.assertEqual(p['fvc'],3.85)
             self.assertEqual(p['mir']['a3']['received_bytes'],384)
@@ -76,8 +77,7 @@ class DownloadRecoveryTests(unittest.TestCase):
             self.assertEqual(display_curves(p),([],[]))
 
     def test_a2_failure_is_still_fatal_and_metrics_only_rejects_unrecognized_a2(self):
-        with TemporaryDirectory() as folder:
-            driver,usb,config,samples=self.driver(folder)
+        with TemporaryDirectory() as folder,self.driver(folder) as (driver,usb,config,samples):
             usb.trial['a2']['raw_hex']='0000'
             with self.assertRaises(MirProtocolError):driver.finalize_capture(samples,config)
         with self.assertRaises(MirProtocolError):decode_metrics_only(b'\0'*120,b'','test')
@@ -85,8 +85,8 @@ class DownloadRecoveryTests(unittest.TestCase):
     def test_a3_header_usb_failure_keeps_a2_without_reusing_its_download_metadata(self):
         for error in (usb.core.USBTimeoutError('header timeout'),
                       usb.core.USBError('device disconnected', errno=19)):
-            with self.subTest(error=type(error).__name__), TemporaryDirectory() as folder:
-                driver, transport, config, samples = self.driver(folder)
+            with self.subTest(error=type(error).__name__), TemporaryDirectory() as folder, \
+                    self.driver(folder) as (driver,transport,config,samples):
                 query = transport.query
                 def fail_a3(request, timeout_ms=100):
                     if request == 0xa3:

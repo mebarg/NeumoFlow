@@ -40,7 +40,7 @@ class ReleaseMetadataTests(unittest.TestCase):
                         'COLLECT':lambda *args,**kwargs:None})
                 version_file=root/'build/_build_version.json'
                 self.assertEqual(json.loads(version_file.read_text()),{'version':'1.0.12'})
-                self.assertIn((str(version_file),'app'),[(str(p),d) for p,d in captured])
+                self.assertIn((version_file.resolve(),'app'),[(Path(p).resolve(),d) for p,d in captured])
 
     def test_runtime_version_resource_matches_explicit_installer_version(self):
         with TemporaryDirectory() as folder:

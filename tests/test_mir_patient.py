@@ -4,6 +4,7 @@ The two recordings are deliberately composed for engineering tests. This is
 not evidence that the conditions read on 29/11 belong to the FVC of 30/11.
 """
 from copy import deepcopy
+from contextlib import contextmanager
 import json
 import os
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
@@ -50,14 +51,16 @@ class MirPatientTests(unittest.TestCase):
     def setUpClass(cls):
         cls.qt = QApplication.instance() or QApplication([])
 
+    @contextmanager
     def driver(self, folder, ops=None):
         usb = RecordedUSB(operations() if ops is None else ops)
         clock = Clock()
         driver = MiniSpirDriver(transport=usb, clock=clock, sleep=clock.sleep,
                                record_path=Path(folder)/'patient.jsonl')
-        driver.open(); driver.prepare(lambda _: None)
-        self.addCleanup(driver.close)
-        return driver, usb
+        try:
+            driver.open(); driver.prepare(lambda _: None)
+            yield driver, usb
+        finally:driver.close()
 
     def test_single_physical_patient_session_reads_conditions_then_downloads_complete_loop(self):
         self.check_physical_patient_session('mir_patient_20261201.json', [74,71,35], [3.4,3.72])
@@ -67,8 +70,7 @@ class MirPatientTests(unittest.TestCase):
 
     def check_physical_patient_session(self, filename, counts, endpoint):
         fixture = json.loads((Path(__file__).parent/'fixtures'/filename).read_text())
-        with TemporaryDirectory() as folder:
-            driver, usb = self.driver(folder, fixture['operations'])
+        with TemporaryDirectory() as folder,self.driver(folder,fixture['operations']) as (driver,usb):
             result = acquire(driver, usb)
             self.assertEqual(usb.cursor, len(usb.operations))
             params, expected = result.params, fixture['expected']
@@ -108,8 +110,8 @@ class MirPatientTests(unittest.TestCase):
 
     def test_patient_audit_results_reopen_export_report_and_manual_selection(self):
         from app.main_window import MainWindow
-        with TemporaryDirectory() as folder, patch.object(db,'DB_PATH',Path(folder)/'patient.db'), patch.object(QThread,'start'):
-            driver, usb = self.driver(folder)
+        with TemporaryDirectory() as folder, patch.object(db,'DB_PATH',Path(folder)/'patient.db'), patch.object(QThread,'start'), \
+                self.driver(folder) as (driver,usb):
             result = acquire(driver, usb)
             self.assertEqual(usb.cursor,len(usb.operations))
             self.assertNotIn(0x85,[o.get('request') for o in usb.operations if o['kind']=='command'])
@@ -169,8 +171,7 @@ class MirPatientTests(unittest.TestCase):
         second=operations()
         for op in second:
             if op.get('raw_hex')=='fefeed':op['raw_hex']='fefea4'
-        with TemporaryDirectory() as folder:
-            driver,usb=self.driver(folder,operations()+second)
+        with TemporaryDirectory() as folder,self.driver(folder,operations()+second) as (driver,usb):
             first=acquire(driver,usb)
             snapshot=deepcopy(first.params)
             latest=acquire(driver,usb)
@@ -188,11 +189,11 @@ class MirPatientTests(unittest.TestCase):
                 else:
                     identities=[o for o in ops if o['kind']=='bulk']
                     identities[1]['raw_hex']=identities[1]['raw_hex'].replace('433037343136','433037343137')
-                driver,usb=self.driver(folder,ops)
-                with self.assertRaises(MirProtocolError):acquire(driver,usb)
-                self.assertFalse(driver.active)
-                self.assertIsNone(driver.measurement_conditions)
-                self.assertNotIn(8,[o.get('request') for o in ops[:usb.cursor]])
+                with self.driver(folder,ops) as (driver,usb):
+                    with self.assertRaises(MirProtocolError):acquire(driver,usb)
+                    self.assertFalse(driver.active)
+                    self.assertIsNone(driver.measurement_conditions)
+                    self.assertNotIn(8,[o.get('request') for o in ops[:usb.cursor]])
 
     def test_mir_session_counts_values_but_does_not_invent_acceptability_or_grade(self):
         params=deepcopy(FIXTURE['trial'])
