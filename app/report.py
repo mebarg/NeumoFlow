@@ -9,6 +9,8 @@ from PySide6.QtGui import QAbstractTextDocumentLayout, QColor, QFont, QFontMetri
 class SpirometryReportRenderer:
     def __init__(self, payload):
         self.payload = payload
+        self._active_footer=None
+        self._footer_height=0.
 
     def render(self, painter, page_rect):
         self.painter = painter
@@ -18,58 +20,109 @@ class SpirometryReportRenderer:
         self.top_margin = self._mm(self.payload.get("margin_top_mm", 6))
         self.right_margin = self._mm(self.payload.get("margin_right_mm", 12))
         self.bottom_margin = self._mm(self.payload.get("margin_bottom_mm", 12))
+        self._prepare_page_footer(painter,self.payload.get('report_footer'))
         x, y, width, bottom = self._page_content_rect()
 
         painter.save()
         painter.setPen(QColor("#111827"))
-        y = self._draw_header(painter, x, y, width)
-        y = self._draw_patient_block(painter, x, y + self._u(6), width)
-        y = self._draw_summary_table(painter, x, y + self._u(16), width)
-        note = self.payload.get("reference_note")
-        if note:
-            painter.setFont(QFont(painter.font().family(), 8))
-            rect = QRectF(x, y + self._u(4), width, self._u(40))
-            bounds = painter.boundingRect(rect, Qt.TextWordWrap, note)
-            painter.drawText(bounds, Qt.TextWordWrap, note)
-            y = bounds.bottom()
-        y = self._draw_zscore_chart(painter, x, y + self._mm(2), width)
-        y = self._draw_charts(painter, x, y + self._mm(2), width)
-        self._draw_report_text(painter, x, y + self._mm(3), width, bottom)
-        self._draw_respiratory_pages(painter)
+        has_fvc=self.payload.get('has_fvc',True) or not self.payload.get('respiratory_pages')
+        if has_fvc:
+            y = self._draw_study_heading(painter,x,y,width)+self._u(16)
+            y = self._draw_test_title(painter,x,y,width,'FVC - Espirometría')
+            y = self._draw_summary_table(painter, x, y, width,
+                rows=self.payload.get('fvc_summary_rows'),red_cells=self.payload.get('fvc_summary_red_cells'))
+            y = self._draw_zscore_chart(painter, x, y + self._mm(2), width)
+            y = self._draw_charts(painter, x, y + self._mm(2), width)
+            if not self.payload.get('respiratory_pages') and self.payload.get('report_text','').strip():
+                self._draw_report_text(painter, x, y + self._mm(3), width, bottom)
+            self._draw_page_footer(painter)
         painter.restore()
+        self._draw_respiratory_pages(painter,has_fvc)
 
-    def _draw_respiratory_pages(self,painter):
-        for entry in self.payload.get("respiratory_charts",[]):
-            device=painter.device()
-            if not hasattr(device,"newPage") or not device.newPage():
-                break
+    def _draw_respiratory_pages(self,painter,has_page):
+        pages=self.payload.get('respiratory_pages',[])
+        for page_index,entry in enumerate(pages):
+            last=page_index==len(pages)-1
+            if has_page:
+                device=painter.device()
+                if not hasattr(device,'newPage') or not device.newPage():break
+            has_page=True
+            painter.save()
+            self._prepare_page_footer(painter,entry.get('footer'))
             x,y,width,bottom=self._page_content_rect()
-            y=self._draw_header(painter,x,y,width)+self._u(12)
-            y=self._draw_patient_block(painter,x,y,width,reference_label=entry.get("reference_label","Sin referencia"))+self._u(16)
-            painter.setFont(QFont(painter.font().family(),12,QFont.Bold))
-            painter.drawText(QRectF(x,y,width,self._u(22)),Qt.AlignLeft,
-                             entry["kind"].upper()+" · "+entry["phase"].upper()+" · curva seleccionada")
-            y+=self._u(30)
-            keys=(("svc","SVC","L"),("ic","IC","L"),("erv","ERV","L"),("vt","VT","L")) if entry["kind"]=="svc" else (("mvv","MVV","L/min"),("vt","VT","L"),("frequency","FR","min⁻¹"),("interval_seconds","Intervalo","s"))
-            text=" · ".join(label+": "+("–" if entry["result"].get(key) is None else f"{entry['result'][key]:.2f} {unit}") for key,label,unit in keys)
+            painter.setPen(QColor('#111827'))
+            y=self._draw_study_heading(painter,x,y,width)+self._u(16)
+            title='SVC - Capacidad vital lenta' if entry['kind']=='svc' else 'MVV - Ventilación voluntaria máxima'
+            y=self._draw_test_title(painter,x,y,width,title)
+            y=self._draw_summary_table(painter,x,y,width,headers=entry['summary_headers'],
+                rows=entry['summary_rows'],red_cells=entry['summary_red_cells'],first_column_ratio=.23)+self._u(12)
             painter.setFont(QFont(painter.font().family(),9))
-            painter.drawText(QRectF(x,y,width,self._u(40)),Qt.TextWordWrap,text)
-            y+=self._u(45)
-            image=entry["image"]
-            height=min(width*image.height()/image.width(),bottom-y-self._u(45))
+            for index,legend in enumerate(entry['legend']):
+                painter.setPen(QPen(QColor(legend['color']),self._u(2)))
+                lx=x+index*self._u(75)
+                painter.drawLine(lx,y+self._u(7),lx+self._u(15),y+self._u(7))
+                painter.setPen(QColor('#111827'))
+                painter.drawText(QRectF(lx+self._u(20),y,self._u(50),self._u(16)),Qt.AlignLeft,legend['label'])
+            y+=self._u(20)
+            note='Tabla: resumen de las maniobras incluidas. Curvas: mayor '+entry['kind'].upper()+' por fase.'
+            painter.setFont(QFont(painter.font().family(),8))
+            note_height=painter.boundingRect(QRectF(x,0,width,self._u(200)),Qt.TextWordWrap,note).height()
+            image=entry['image']
+            report_height=0.
+            if last and self.payload.get('report_text','').strip():
+                lines=self._wrap_text_lines(self.payload['report_text'].splitlines(),painter.fontMetrics(),width)
+                report_height=min(self._u(150),self._u(25)+len(lines)*painter.fontMetrics().lineSpacing()*1.02)
+            available=bottom-y-note_height-self._u(12)
+            # Leave room for the report after the final test, while keeping
+            # its curve readable. Long reports continue without truncation.
+            height=min(width*image.height()/image.width(),max(self._u(100),available-report_height))
+            height=min(height,available)
             painter.drawImage(QRectF(x,y,width,height),image)
             y+=height+self._u(10)
-            painter.setFont(QFont(painter.font().family(),8))
-            note="Resultados de esta curva. "+entry.get("reference","Sin referencia SVC/MVV configurada")+" Selección revisada por el operador."
-            if entry["result"].get("warnings"):
-                note+=" "+"; ".join(entry["result"]["warnings"])
-            painter.drawText(QRectF(x,y,width,bottom-y),Qt.TextWordWrap,note)
+            painter.drawText(QRectF(x,y,width,note_height),Qt.TextWordWrap,note)
+            y+=note_height+self._u(8)
+            if last and self.payload.get('report_text','').strip():self._draw_report_text(painter,x,y,width,bottom)
+            self._draw_page_footer(painter)
+            painter.restore()
+
+    def _prepare_page_footer(self,painter,footer):
+        self._active_footer=footer
+        self._footer_height=0.
+        if not footer:return
+        painter.save()
+        painter.setFont(QFont(painter.font().family(),7))
+        width=self.page_rect.width()-self.left_margin-self.right_margin
+        self._footer_lines=self._wrap_text_lines(footer['references'].splitlines(),painter.fontMetrics(),width)
+        self._footer_line_height=painter.fontMetrics().lineSpacing()*1.05
+        self._footer_height=self._u(6)+(len(self._footer_lines)+1)*self._footer_line_height
+        painter.restore()
+
+    def _draw_page_footer(self,painter):
+        if not self._active_footer:return
+        footer=self._active_footer
+        x=self.page_rect.x()+self.left_margin
+        width=self.page_rect.width()-self.left_margin-self.right_margin
+        top=self.page_rect.bottom()-self.bottom_margin-self._footer_height
+        painter.save()
+        painter.setPen(QPen(QColor('#cbd5e1'),self._u(.4)))
+        painter.drawLine(x,top,x+width,top)
+        painter.setPen(QColor('#64748b'));painter.setFont(QFont(painter.font().family(),7))
+        y=top+self._u(4)
+        for line in self._footer_lines:
+            painter.drawText(QRectF(x,y,width,self._footer_line_height),Qt.AlignLeft|Qt.AlignVCenter,line)
+            y+=self._footer_line_height
+        software_width=painter.fontMetrics().horizontalAdvance(footer['software'])+self._u(12)
+        right_inset=self._mm(2)
+        painter.drawText(QRectF(x,y,width-software_width-right_inset,self._footer_line_height),Qt.AlignLeft|Qt.AlignVCenter,'Equipo: '+footer['equipment'])
+        painter.drawText(QRectF(x+width-software_width-right_inset,y,software_width,self._footer_line_height),Qt.AlignRight|Qt.AlignVCenter,footer['software'])
+        painter.restore()
 
     def _page_content_rect(self):
         x = self.page_rect.x() + self.left_margin
         y = self.page_rect.y() + self.top_margin
         width = self.page_rect.width() - self.left_margin - self.right_margin
         bottom = self.page_rect.bottom() - self.bottom_margin
+        if self._footer_height:bottom-=self._footer_height+self._u(10)
         return x, y, width, bottom
 
     def _draw_header(self, painter, x, y, width):
@@ -119,32 +172,38 @@ class SpirometryReportRenderer:
             painter.drawText(QRectF(x + logo_w + gap, y, width - logo_w - gap, self._u(28)), Qt.AlignCenter, self.payload["title"])
         return y + header_h
 
-    def _draw_patient_block(self, painter, x, y, width, reference_label=None):
+    def _draw_study_heading(self,painter,x,y,width):
+        y=self._draw_header(painter,x,y,width)
+        return self._draw_patient_block(painter,x,y+self._u(6),width)
+
+    def _draw_test_title(self,painter,x,y,width,title):
+        painter.setFont(QFont(painter.font().family(),12,QFont.Bold))
+        painter.drawText(QRectF(x,y,width,self._u(22)),Qt.AlignLeft,title)
+        return y+self._u(30)
+
+    def _draw_patient_block(self, painter, x, y, width):
         patient = self.payload["patient"]
         session = self.payload["session"]
+        family = painter.font().family()
+        line_h = self._u(16)
+        painter.setPen(QColor('#111827'))
+        painter.setFont(QFont(family,11,QFont.Bold))
+        painter.drawText(QRectF(x+width*.75-self._mm(2),y,width*.25,line_h),Qt.AlignRight|Qt.AlignVCenter,self.payload['study_datetime'])
         columns = [
             [
                 ("Paciente", f"{patient['first_name']} {patient['last_name']}"),
                 ("DNI", patient["dni"] or "-"),
-                ("Fecha Nac.", self.payload["birth_date"]),
                 ("Edad", self.payload["age"]),
-                ("Sexo", self.payload["sex"]),
             ],
             [
+                ("Sexo", self.payload["sex"]),
                 ("Peso", f"{self._fmt_value(session['weight_kg'])} kg"),
                 ("Altura", f"{self._fmt_value(session['height_cm'])} cm"),
             ],
-            [
-                ("", self.payload["study_datetime"]),
-                ("Ref.", reference_label or self.payload.get("reference_label", "GLI-2012")),
-            ],
         ]
-        line_h = self._u(16)
-        gap = self._u(18)
-        col_widths = [width * 0.45, width * 0.22, width * 0.33 - gap * 2]
-        col_x = [x, x + col_widths[0] + gap, x + col_widths[0] + col_widths[1] + gap * 2]
+        col_widths = [width*.47,width*.23]
+        col_x = [x,x+width*.50]
         max_rows = max(len(column) for column in columns)
-        family = painter.font().family()
         for col, items in enumerate(columns):
             for row, (label, value) in enumerate(items):
                 rect = QRectF(col_x[col], y + row * line_h, col_widths[col], line_h)
@@ -159,19 +218,21 @@ class SpirometryReportRenderer:
                     painter.drawText(rect, Qt.AlignLeft | Qt.AlignVCenter, value)
         return y + max_rows * line_h
 
-    def _draw_summary_table(self, painter, x, y, width):
-        headers = self.payload["summary_headers"]
-        rows = self.payload["summary_rows"]
-        red_cells = self.payload.get("summary_red_cells", [])
+    def _draw_summary_table(self, painter, x, y, width,headers=None,rows=None,red_cells=None,first_column_ratio=None):
+        headers = self.payload['summary_headers'] if headers is None else headers
+        rows = self.payload['summary_rows'] if rows is None else rows
+        red_cells = self.payload.get('summary_red_cells',[]) if red_cells is None else red_cells
         row_h = self._u(22)
         col_count = len(headers)
-        col_w = width / col_count
+        col_widths=([width*first_column_ratio]+[width*(1-first_column_ratio)/(col_count-1)]*(col_count-1)
+                    if first_column_ratio is not None else [width/col_count]*col_count)
+        col_positions=[x+sum(col_widths[:i]) for i in range(col_count)]
         family = painter.font().family()
         painter.setFont(QFont(family, 8, QFont.Bold))
         painter.setPen(QPen(QColor("#000000"), 1))
         painter.fillRect(QRectF(x, y, width, row_h), QColor("#000000"))
         for col, header in enumerate(headers):
-            rect = QRectF(x + col * col_w, y, col_w, row_h)
+            rect = QRectF(col_positions[col], y, col_widths[col], row_h)
             painter.drawRect(rect)
             painter.setPen(QColor("#ffffff"))
             painter.drawText(rect.adjusted(4, 0, -4, 0), Qt.AlignCenter, header)
@@ -180,7 +241,7 @@ class SpirometryReportRenderer:
             if row_idx % 2 == 0:
                 painter.fillRect(QRectF(x, y + row_idx * row_h, width, row_h), QColor("#f3f4f6"))
             for col, value in enumerate(row):
-                rect = QRectF(x + col * col_w, y + row_idx * row_h, col_w, row_h)
+                rect = QRectF(col_positions[col], y + row_idx * row_h, col_widths[col], row_h)
                 painter.setPen(QPen(QColor("#000000"), 1))
                 painter.drawRect(rect)
                 marked = (row_idx-1 < len(red_cells) and col < len(red_cells[row_idx-1])
@@ -271,8 +332,9 @@ class SpirometryReportRenderer:
         index = self._draw_report_lines(painter, x, y, width, bottom, lines, 0, title_font, body_font, "Informe")
         while index < len(lines):
             device = painter.device()
-            if not hasattr(device, "newPage") or not device.newPage():
-                break
+            if not hasattr(device,'newPage'):break
+            self._draw_page_footer(painter)
+            if not device.newPage():break
             x, y, width, bottom = self._page_content_rect()
             painter.setPen(QColor("#111827"))
             y = self._draw_header(painter, x, y, width)

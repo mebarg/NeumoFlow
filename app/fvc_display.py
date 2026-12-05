@@ -1,8 +1,97 @@
 """FVC presentation curves, independent of saved clinical results and raw acquisition."""
 import base64
 import math
+import json
+import logging
+from copy import deepcopy
 from app.breeze_cow import CowFormatError
 from app.breeze_source import decode_source_blob
+
+
+def display_curves(processing):
+    """Ask the device for pure display projections; preserve saved source data.
+
+    The generic chart API uses triples. Unused coordinates are zero only in
+    these projections, never in raw samples or metric/quality calculations.
+    """
+    if processing.get('origin')=='winspiro':
+        drawing=processing.get('winspiro_drawing') or {}
+        fv,vt=drawing.get('flow_volume',[]),drawing.get('volume_time',[])
+        if any(not isinstance(points,list) or len(points)>1000000 or any(
+                not isinstance(p,list) or len(p)!=2 or any(type(v) not in (int,float) or not math.isfinite(v) for v in p)
+                for p in points) for points in (fv,vt)):
+            return [],[]
+        if any(b[0]<a[0] for a,b in zip(vt,vt[1:])):return [],[]
+        return [[0.,v,f] for v,f in fv],[[t,v,0.] for t,v in vt]
+    fallback = (processing.get('acq_curve') or processing.get('vol_curve') or [],
+                volume_time_curve(processing))
+    driver_id = (processing.get('device') or {}).get('driver_id')
+    if driver_id == 'mir-minispir-ii' and ((processing.get('device') or {}).get('validation') == 'patient-validation' or
+                                        (processing.get('mir') or {}).get('curve_status') == 'unavailable'):
+        # Keep raw acquisition in storage, but do not present it as a final
+        # patient curve if its validated-profile projection is unavailable.
+        fallback = ([], [])
+    if not driver_id or processing.get('origin') == 'breeze':
+        return fallback
+    from app.devices import create_driver, DisplayCurves
+    try:
+        projected = create_driver(driver_id).render_saved_curves(deepcopy(processing))
+    except Exception:
+        # Presentation is optional: a missing dependency or a failing plugin
+        # must not prevent reading its previously stored study.
+        logging.getLogger(__name__).debug('Proyección no disponible para %s', driver_id, exc_info=True)
+        return fallback
+    if not isinstance(projected, DisplayCurves):
+        return fallback
+    for points in (projected.flow_volume, projected.volume_time):
+        if (not isinstance(points, (list, tuple)) or not 0 < len(points) <= 1000000
+                or any(not isinstance(point, (list, tuple)) or len(point) != 2 or any(type(v) not in (int, float)
+                            or not math.isfinite(v) for v in point) for point in points)):
+            return fallback
+    if any(b[0] < a[0] for a, b in zip(projected.volume_time, projected.volume_time[1:])):
+        return fallback
+    return ([[0., volume, flow] for volume, flow in projected.flow_volume],
+            [[time, volume, 0.] for time, volume in projected.volume_time])
+
+
+def validation_notices(records, patient=None, session=None):
+    """Collect driver-declared limitations and provenance from saved maneuvers."""
+    notices = []
+    for record in records:
+        if record['review_status'] != 'accepted':
+            continue
+        params = json.loads(record['processing_json'] or '{}')
+        notice = params.get('validation_notice')
+        if notice and notice not in notices:
+            notices.append(notice)
+        if (params.get('device') or {}).get('driver_id') == 'mir-minispir-ii':
+            from app.devices.mir_quality import text, annotate_for_study
+            if patient is not None and session is not None:
+                params = annotate_for_study(params, patient, session)
+            feedback = text(params)
+            if feedback and feedback not in notices:
+                notices.append(feedback)
+            conditions = (params.get('mir') or {}).get('measurement_conditions')
+            if isinstance(conditions, dict) and isinstance(conditions.get('identity'), dict) and all(
+                    key in conditions for key in ('read_at_utc', 'expiration_pct', 'inspiration_pct')):
+                identity = conditions['identity']
+                if (not all(key in identity for key in ('serial', 'firmware')) or
+                        any(type(conditions[key]) not in (int, float) or not math.isfinite(conditions[key])
+                            for key in ('expiration_pct', 'inspiration_pct'))):
+                    continue
+                trace = (f"MIR serie {identity['serial']} · firmware {identity['firmware']} · "
+                         f"lectura {conditions['read_at_utc']} · "
+                         f"correcciones esp {conditions['expiration_pct']:+.2f} %, "
+                         f"ins {conditions['inspiration_pct']:+.2f} % · "
+                         'BTPS del equipo; sin reaplicación en NeumoFlow')
+                if trace not in notices:
+                    notices.append(trace)
+    return notices
+
+
+def respiratory_validation_notices(records):
+    return list(dict.fromkeys(record['result']['validation_notice'] for record in records
+                             if record['included'] and record['result'].get('validation_notice')))
 
 
 def volume_time_curve(processing):

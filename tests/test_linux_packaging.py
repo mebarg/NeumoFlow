@@ -142,6 +142,11 @@ class LinuxPackagingTests(unittest.TestCase):
                 self.assertIn('ATTR{idProduct}=="0103"', rule)
                 self.assertIn('TAG+="uaccess"', rule)
                 self.assertNotIn('0666', rule)
+                mir_rule = data.extractfile('usr/lib/udev/rules.d/69-neumoflow-mir.rules').read().decode()
+                self.assertIn('ATTR{idVendor}=="152b"', mir_rule)
+                self.assertIn('ATTR{idProduct}=="0003"', mir_rule)
+                self.assertIn('TAG+="uaccess"', mir_rule)
+                self.assertNotIn('0666', mir_rule)
                 neutral = json.loads(data.extractfile('opt/neumoflow/_internal/app/calibracion.json').read())
                 self.assertEqual(neutral['fecha'], 'pendiente')
                 for row in hashes:
@@ -186,11 +191,13 @@ class LinuxPackagingTests(unittest.TestCase):
             previous = root / 'build/linux/packages.txt'
             previous.parent.mkdir(parents=True)
             previous.write_text('original-frozen-packages\n')
+            runtime_file=bundle/'_internal/app/_build_version.json'
+            runtime_file.write_text('{"version":"1.0.0"}')
             calls = []
             def checked(arguments, **kwargs):
                 calls.append(list(map(str, arguments)))
                 if str(arguments[0]) == str(bundle / 'NeumoFlow'):
-                    Path(arguments[2]).write_text('{"ok": true}')
+                    Path(arguments[2]).write_text(json.dumps({'ok':True,'version':json.loads(runtime_file.read_text())['version']}))
             args = SimpleNamespace(current_environment=False, repackage=True,
                                    skip_tests=False, version='1.0.1')
             with patch.object(builder, 'ROOT', root), patch.object(builder, 'check_build_host'), \
@@ -198,6 +205,7 @@ class LinuxPackagingTests(unittest.TestCase):
                  patch.object(builder, 'check_glibc', return_value='2.35'):
                 builder.build(args)
             self.assertEqual(previous.read_text(), 'original-frozen-packages\n')
+            self.assertEqual(json.loads(runtime_file.read_text())['version'],'1.0.1')
             self.assertEqual(len(calls), 2)
             self.assertIn('test_linux_packaging.py', calls[0])
             self.assertEqual(calls[1][1], '--self-test')

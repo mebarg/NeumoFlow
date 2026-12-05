@@ -108,6 +108,24 @@ class StudyTransferTests(unittest.TestCase):
             sid=db.list_sessions_for_patient(db.list_patients()[0]['id'])[-1]['id']
             self.assertEqual(db.list_maneuvers_for_session(sid)[0]['fvc'],one.maneuvers[0]['fvc'])
 
+    def test_legacy_sqlite_datetime_separators_export_without_rewriting_dates(self):
+        study=fixture()
+        for record in (study.patient,study.session,study.maneuvers[0]):
+            record['created_at']=record['created_at'].replace('T',' ')
+        study.session['calibration_date']='2024-06-16 16:16:38'
+        validate(study)
+        result=import_studies([study]);sid=result['session_ids'][study.uid]
+        before=dict(db.get_session(sid))
+        target=self.root/'legacy-dates.espiro';export_studies(target,[sid])
+        exported=read_package(target)[0]
+        self.assertEqual(exported.patient,study.patient)
+        self.assertEqual(exported.session,study.session)
+        self.assertEqual(exported.maneuvers,study.maneuvers)
+        self.assertEqual(dict(db.get_session(sid)),before)
+        for invalid in ('2024-06-16','2024-06-16X16:16:38','2024-02-30 16:16:38','16/06/2024 16:16',''):
+            broken=copy.deepcopy(study);broken.session['created_at']=invalid
+            with self.subTest(value=invalid),self.assertRaises(TransferError):validate(broken)
+
     def test_duplicates_omit_then_explicit_replace_with_valid_backup(self):
         original=fixture();import_studies([original]);changed=copy.deepcopy(original)
         changed.session['notes']='Informe cambiado';changed.maneuvers[0]['fvc']=9.;changed.patient['last_name']='No sobrescribir ficha'

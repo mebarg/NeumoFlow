@@ -65,7 +65,7 @@ class RecordingTests(unittest.TestCase):
             saved, closed = [], []
             worker.recording_saved.connect(saved.append)
             worker.closed.connect(lambda:closed.append(True))
-            with patch('app.workers.CalibrationRecording', side_effect=recording), \
+            with patch('app.devices.cpfs.CalibrationRecording', side_effect=recording), \
                  patch.object(spirometry, 'open_device', return_value=object()), \
                  patch.object(spirometry, 'inicializar', side_effect=RuntimeError('test zero unstable')), \
                  patch.object(spirometry, 'send_bytes'), patch.object(spirometry.usb.util, 'release_interface'):

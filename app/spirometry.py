@@ -94,8 +94,17 @@ def open_device():
     except usb.core.USBError:
         pass
 
-    dev.set_configuration()
-    usb.util.claim_interface(dev, 0)
+    try:
+        dev.set_configuration()
+        usb.util.claim_interface(dev, 0)
+    except Exception:
+        # The adapter does not own the handle until this function returns.
+        # Release a partially opened device here, preserving the original error.
+        try:
+            usb.util.dispose_resources(dev)
+        except Exception:
+            pass
+        raise
     return dev
 
 

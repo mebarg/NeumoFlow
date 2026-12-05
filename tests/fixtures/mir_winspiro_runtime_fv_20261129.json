@@ -1,0 +1,4836 @@
+{
+  "source_sha256": "a26eaa93c4f3149cb1cc56024caf09a576ca4db079dc358ffe8a8ea3fb9f3d05",
+  "identity": {
+    "event": "capture_identity",
+    "exe_sha256": "25e3418de965cda811515a05e52ce186c416d3cc07643cfbe5b2196fe0deb300",
+    "ocx_sha256": "3f6421f1a5b7fc0a16fec421ca80e797627b6d4cc1cc8a2b524a65395eb4743c",
+    "exe_variant": "registro-prueba",
+    "frida_version": "17.28.1",
+    "script_sha256": "6bbb958f56b5e79ea30854f1b22f490f7359da15bd5ea13df082a95f9b6d0444"
+  },
+  "scope": "Actual TeeChart 7 COM AddXY entry/return observation; five FV redraws; no VT calls observed",
+  "trials": [
+    {
+      "sequence": 1,
+      "reference_fixture": "mir_winspiro_stored_20261128.json",
+      "a2_hex": "001b01f40273000800003fe80000013a013702e50178024d00b500000000000003de013a03de000002d6027e008c000000000000000000000000000000000000000000000000013a03e8000000000000000004410000000000000000000000000000000000000000000000000000000000130000003f0000",
+      "a3_hex": "000d002c004300490057006000650069006c006d006e006f007000710072007300730074007500750075007500750075007400730071006f006c00690068006500620061005e005a0059005600540051004e004a0048004500420041003d003900370033002f002b00270021001e0019001600160012000f000e0007000000010012002f0049005c0068006f00750079007a007c007c007c007c007c007c007c007c007c",
+      "fvc_l": 3.14,
+      "runtime_calls": [
+        {
+          "event": "addxy_enter",
+          "id": 1,
+          "thread": 6460,
+          "object": "0xe47377c",
+          "argument1": 0,
+          "argument2": 0,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23cf933"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 2,
+          "thread": 6460,
+          "object": "0xe47b168",
+          "argument1": 0.05,
+          "argument2": 0.8151,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 3,
+          "thread": 6460,
+          "object": "0xe47b168",
+          "argument1": 0.1,
+          "argument2": 2.7588000000000004,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 4,
+          "thread": 6460,
+          "object": "0xe47b168",
+          "argument1": 0.15000000000000002,
+          "argument2": 4.200900000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 5,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.2,
+          "argument2": 4.577100000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 6,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.25,
+          "argument2": 5.4549,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 7,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.3,
+          "argument2": 6.0192000000000005,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 8,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.35,
+          "argument2": 6.332700000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 9,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.39999999999999997,
+          "argument2": 6.583500000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 10,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.44999999999999996,
+          "argument2": 6.7716,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 11,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.49999999999999994,
+          "argument2": 6.834300000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 12,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.5499999999999999,
+          "argument2": 6.897,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 13,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.6,
+          "argument2": 6.959700000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 14,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.65,
+          "argument2": 7.022400000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 15,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.7000000000000001,
+          "argument2": 7.085100000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 16,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.7500000000000001,
+          "argument2": 7.147800000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 17,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.8000000000000002,
+          "argument2": 7.210500000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 18,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.8500000000000002,
+          "argument2": 7.210500000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 19,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.9000000000000002,
+          "argument2": 7.273200000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 20,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.9500000000000003,
+          "argument2": 7.3359000000000005,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 21,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.0000000000000002,
+          "argument2": 7.3359000000000005,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 22,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.0500000000000003,
+          "argument2": 7.3359000000000005,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 23,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.1000000000000003,
+          "argument2": 7.3359000000000005,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 24,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.1500000000000004,
+          "argument2": 7.3359000000000005,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 25,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.2000000000000004,
+          "argument2": 7.3359000000000005,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 26,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.2500000000000004,
+          "argument2": 7.273200000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 27,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.3000000000000005,
+          "argument2": 7.210500000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 28,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.3500000000000005,
+          "argument2": 7.085100000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 29,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.4000000000000006,
+          "argument2": 6.959700000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 30,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.4500000000000006,
+          "argument2": 6.7716,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 31,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.5000000000000007,
+          "argument2": 6.583500000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 32,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.5500000000000007,
+          "argument2": 6.5208,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 33,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.6000000000000008,
+          "argument2": 6.332700000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 34,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.6500000000000008,
+          "argument2": 6.1446000000000005,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 35,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.7000000000000008,
+          "argument2": 6.081900000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 36,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.7500000000000009,
+          "argument2": 5.893800000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 37,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.800000000000001,
+          "argument2": 5.643000000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 38,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.850000000000001,
+          "argument2": 5.5803,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 39,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.900000000000001,
+          "argument2": 5.392200000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 40,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.950000000000001,
+          "argument2": 5.266800000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 41,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.000000000000001,
+          "argument2": 5.0787,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 42,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.0500000000000007,
+          "argument2": 4.8906,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 43,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.1000000000000005,
+          "argument2": 4.6398,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 44,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.1500000000000004,
+          "argument2": 4.5144,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 45,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.2,
+          "argument2": 4.326300000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 46,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.25,
+          "argument2": 4.1382,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 47,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.3,
+          "argument2": 4.075500000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 48,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.3499999999999996,
+          "argument2": 3.8247000000000004,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 49,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.3999999999999995,
+          "argument2": 3.5739000000000005,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 50,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.4499999999999993,
+          "argument2": 3.4485,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 51,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.499999999999999,
+          "argument2": 3.1977,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 52,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.549999999999999,
+          "argument2": 2.9469000000000003,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 53,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.5999999999999988,
+          "argument2": 2.6961000000000004,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 54,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.6499999999999986,
+          "argument2": 2.4453,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 55,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.6999999999999984,
+          "argument2": 2.0691,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 56,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.7499999999999982,
+          "argument2": 1.8810000000000002,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 57,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.799999999999998,
+          "argument2": 1.5675000000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 58,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.849999999999998,
+          "argument2": 1.3794000000000002,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 59,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.8999999999999977,
+          "argument2": 1.3794000000000002,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 60,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.9499999999999975,
+          "argument2": 1.1286,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 61,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.9999999999999973,
+          "argument2": 0.9405000000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 62,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 3.049999999999997,
+          "argument2": 0.8778000000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 63,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 3.099999999999997,
+          "argument2": 0.43890000000000007,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 64,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 3.149999999999997,
+          "argument2": 0,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 65,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0,
+          "argument2": 0,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d0417"
+        }
+      ],
+      "max_absolute_coordinate_error": 3.552713678800501e-15
+    },
+    {
+      "sequence": 2,
+      "reference_fixture": "mir_winspiro_stored_20261128.json",
+      "a2_hex": "001b01f4027300080000b3e00000013500f2017b006d00e300e6000000000000030f0135030f0000015c00f30028000000000000000000000000000000000000000000000000013503e80000000000000000034f0000000000000000000000000000000000000000000000000000000000180000003e0000",
+      "a3_hex": "000e0024003000330039003b003c003c003b003b003a003a003a003900370037003600350035003400340033003200300030002e002d002c002a0028002700250023002200210020001f001f001f001f001e001d001c001a0016001300110010001000100010000f000e000b000a00080007000600060007000700000001000c001a00280035003f0047004f0056005c006000640068006b006d006f007100730074007600770079007a007a",
+      "fvc_l": 3.09,
+      "runtime_calls": [
+        {
+          "event": "addxy_enter",
+          "id": 66,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0,
+          "argument2": 0,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23cf933"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 67,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.05,
+          "argument2": 0.8778000000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 68,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.1,
+          "argument2": 2.2572,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 69,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.15000000000000002,
+          "argument2": 3.0096000000000003,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 70,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.2,
+          "argument2": 3.1977,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 71,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.25,
+          "argument2": 3.5739000000000005,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 72,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.3,
+          "argument2": 3.6993000000000005,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 73,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.35,
+          "argument2": 3.7620000000000005,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 74,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.39999999999999997,
+          "argument2": 3.7620000000000005,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 75,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.44999999999999996,
+          "argument2": 3.6993000000000005,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 76,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.49999999999999994,
+          "argument2": 3.6993000000000005,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 77,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.5499999999999999,
+          "argument2": 3.6366000000000005,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 78,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.6,
+          "argument2": 3.6366000000000005,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 79,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.65,
+          "argument2": 3.6366000000000005,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 80,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.7000000000000001,
+          "argument2": 3.5739000000000005,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 81,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.7500000000000001,
+          "argument2": 3.4485,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 82,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.8000000000000002,
+          "argument2": 3.4485,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 83,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.8500000000000002,
+          "argument2": 3.3858,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 84,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.9000000000000002,
+          "argument2": 3.3231,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 85,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.9500000000000003,
+          "argument2": 3.3231,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 86,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.0000000000000002,
+          "argument2": 3.2604,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 87,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.0500000000000003,
+          "argument2": 3.2604,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 88,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.1000000000000003,
+          "argument2": 3.1977,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 89,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.1500000000000004,
+          "argument2": 3.1350000000000002,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 90,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.2000000000000004,
+          "argument2": 3.0096000000000003,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 91,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.2500000000000004,
+          "argument2": 3.0096000000000003,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 92,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.3000000000000005,
+          "argument2": 2.8842000000000003,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 93,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.3500000000000005,
+          "argument2": 2.8215000000000003,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 94,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.4000000000000006,
+          "argument2": 2.7588000000000004,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 95,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.4500000000000006,
+          "argument2": 2.6334000000000004,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 96,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.5000000000000007,
+          "argument2": 2.508,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 97,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.5500000000000007,
+          "argument2": 2.4453,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 98,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.6000000000000008,
+          "argument2": 2.3199,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 99,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.6500000000000008,
+          "argument2": 2.1945,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 100,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.7000000000000008,
+          "argument2": 2.1318,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 101,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.7500000000000009,
+          "argument2": 2.0691,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 102,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.800000000000001,
+          "argument2": 2.0064,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 103,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.850000000000001,
+          "argument2": 1.9437000000000002,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 104,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.900000000000001,
+          "argument2": 1.9437000000000002,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 105,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.950000000000001,
+          "argument2": 1.9437000000000002,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 106,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.000000000000001,
+          "argument2": 1.9437000000000002,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 107,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.0500000000000007,
+          "argument2": 1.8810000000000002,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 108,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.1000000000000005,
+          "argument2": 1.8183000000000002,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 109,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.1500000000000004,
+          "argument2": 1.7556000000000003,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 110,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.2,
+          "argument2": 1.6302,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 111,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.25,
+          "argument2": 1.3794000000000002,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 112,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.3,
+          "argument2": 1.1913,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 113,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.3499999999999996,
+          "argument2": 1.0659,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 114,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.3999999999999995,
+          "argument2": 1.0032,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 115,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.4499999999999993,
+          "argument2": 1.0032,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 116,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.499999999999999,
+          "argument2": 1.0032,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 117,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.549999999999999,
+          "argument2": 1.0032,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 118,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.5999999999999988,
+          "argument2": 0.9405000000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 119,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.6499999999999986,
+          "argument2": 0.8778000000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 120,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.6999999999999984,
+          "argument2": 0.6897000000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 121,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.7499999999999982,
+          "argument2": 0.627,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 122,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.799999999999998,
+          "argument2": 0.5016,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 123,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.849999999999998,
+          "argument2": 0.43890000000000007,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 124,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.8999999999999977,
+          "argument2": 0.37620000000000003,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 125,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.9499999999999975,
+          "argument2": 0.37620000000000003,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 126,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.9999999999999973,
+          "argument2": 0.43890000000000007,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 127,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 3.049999999999997,
+          "argument2": 0.43890000000000007,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 128,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 3.099999999999997,
+          "argument2": 0,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 129,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0,
+          "argument2": 0,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d0417"
+        }
+      ],
+      "max_absolute_coordinate_error": 3.1086244689504383e-15
+    },
+    {
+      "sequence": 3,
+      "reference_fixture": "mir_winspiro_stored_20261127.json",
+      "a2_hex": "001a01f4027300080000bbb80000012e004f00510034003602320000000000000106012e0106000000430034007800000000000000000000000000000000000000000000000000bd02720000000000000000011500000000000000000000000000000000000000000000000000000000003b0000003c0000",
+      "a3_hex": "00030007000700070009000a000b000b000b000b000c000c000c000c000b000a0009000900090009000900090009000800090009000a000a000900080008000800080007000700070007000700070008000900080008000800080008000800080009000a000a000b000a00090009000800070007000500000001000400060008000a000d000f001200140018001b001e00200023002500270029002c002e0031003300360038003a003c003e00400042004400460048004a004c004d004f0051005400560058005a005c005e0060006300650068006a006d006f0071007300740075007600770078007800780078",
+      "fvc_l": 3.02,
+      "runtime_calls": [
+        {
+          "event": "addxy_enter",
+          "id": 130,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0,
+          "argument2": 0,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23cf933"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 131,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.050333333333333334,
+          "argument2": 0.18810000000000002,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 132,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.10066666666666667,
+          "argument2": 0.43890000000000007,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 133,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.151,
+          "argument2": 0.43890000000000007,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 134,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.20133333333333334,
+          "argument2": 0.43890000000000007,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 135,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.25166666666666665,
+          "argument2": 0.5643,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 136,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.302,
+          "argument2": 0.627,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 137,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.35233333333333333,
+          "argument2": 0.6897000000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 138,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.4026666666666667,
+          "argument2": 0.6897000000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 139,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.453,
+          "argument2": 0.6897000000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 140,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.5033333333333333,
+          "argument2": 0.6897000000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 141,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.5536666666666666,
+          "argument2": 0.7524000000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 142,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.604,
+          "argument2": 0.7524000000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 143,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.6543333333333333,
+          "argument2": 0.7524000000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 144,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.7046666666666667,
+          "argument2": 0.7524000000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 145,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.755,
+          "argument2": 0.6897000000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 146,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.8053333333333333,
+          "argument2": 0.627,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 147,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.8556666666666667,
+          "argument2": 0.5643,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 148,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.906,
+          "argument2": 0.5643,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 149,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.9563333333333334,
+          "argument2": 0.5643,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 150,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.0066666666666666,
+          "argument2": 0.5643,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 151,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.057,
+          "argument2": 0.5643,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 152,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.1073333333333333,
+          "argument2": 0.5643,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 153,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.1576666666666666,
+          "argument2": 0.5643,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 154,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.208,
+          "argument2": 0.5016,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 155,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.2583333333333333,
+          "argument2": 0.5643,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 156,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.3086666666666666,
+          "argument2": 0.5643,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 157,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.359,
+          "argument2": 0.627,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 158,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.4093333333333333,
+          "argument2": 0.627,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 159,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.4596666666666667,
+          "argument2": 0.5643,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 160,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.51,
+          "argument2": 0.5016,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 161,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.5603333333333333,
+          "argument2": 0.5016,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 162,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.6106666666666667,
+          "argument2": 0.5016,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 163,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.661,
+          "argument2": 0.5016,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 164,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.7113333333333334,
+          "argument2": 0.43890000000000007,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 165,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.7616666666666667,
+          "argument2": 0.43890000000000007,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 166,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.812,
+          "argument2": 0.43890000000000007,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 167,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.8623333333333334,
+          "argument2": 0.43890000000000007,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 168,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.9126666666666667,
+          "argument2": 0.43890000000000007,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 169,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.963,
+          "argument2": 0.43890000000000007,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 170,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.013333333333333,
+          "argument2": 0.5016,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 171,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.0636666666666663,
+          "argument2": 0.5643,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 172,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.1139999999999994,
+          "argument2": 0.5016,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 173,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.1643333333333326,
+          "argument2": 0.5016,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 174,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.2146666666666657,
+          "argument2": 0.5016,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 175,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.264999999999999,
+          "argument2": 0.5016,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 176,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.315333333333332,
+          "argument2": 0.5016,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 177,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.365666666666665,
+          "argument2": 0.5016,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 178,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.415999999999998,
+          "argument2": 0.5016,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 179,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.4663333333333313,
+          "argument2": 0.5643,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 180,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.5166666666666644,
+          "argument2": 0.627,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 181,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.5669999999999975,
+          "argument2": 0.627,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 182,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.6173333333333306,
+          "argument2": 0.6897000000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 183,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.6676666666666637,
+          "argument2": 0.627,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 184,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.717999999999997,
+          "argument2": 0.5643,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 185,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.76833333333333,
+          "argument2": 0.5643,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 186,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.818666666666663,
+          "argument2": 0.5016,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 187,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.868999999999996,
+          "argument2": 0.43890000000000007,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 188,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.9193333333333293,
+          "argument2": 0.43890000000000007,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 189,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.9696666666666625,
+          "argument2": 0.3135,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 190,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 3.0199999999999956,
+          "argument2": 0,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 191,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0,
+          "argument2": 0,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d0417"
+        }
+      ],
+      "max_absolute_coordinate_error": 4.440892098500626e-15
+    },
+    {
+      "sequence": 4,
+      "reference_fixture": "mir_winspiro_stored_20261127.json",
+      "a2_hex": "001a01f402730008000033e000000130013003de01dd02d3005c00000000000003e8013003e8000003de032b008c000000000000000000000000000000000000000000000000013003e80000000000000000042800000000000000000000000000000000000000000000000000000000000a0000003d0000",
+      "a3_hex": "0016003a0054005c006d007b00800089009000910097009a009b009d009d009d009c009b00990098009500930092008f008e008d00890089008500820081007c007900770072006d006b006700610060005c0059005800540050004e004a004600440042003f003d00380032002f002a0026002400180007000000010019003d0056006700730076007700780078",
+      "fvc_l": 3.04,
+      "runtime_calls": [
+        {
+          "event": "addxy_enter",
+          "id": 192,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0,
+          "argument2": 0,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23cf933"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 193,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.05,
+          "argument2": 1.3794000000000002,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 194,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.1,
+          "argument2": 3.6366000000000005,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 195,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.15000000000000002,
+          "argument2": 5.266800000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 196,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.2,
+          "argument2": 5.768400000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 197,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.25,
+          "argument2": 6.834300000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 198,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.3,
+          "argument2": 7.7121,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 199,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.35,
+          "argument2": 8.0256,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 200,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.39999999999999997,
+          "argument2": 8.5899,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 201,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.44999999999999996,
+          "argument2": 9.0288,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 202,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.49999999999999994,
+          "argument2": 9.091500000000002,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 203,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.5499999999999999,
+          "argument2": 9.4677,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 204,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.6,
+          "argument2": 9.655800000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 205,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.65,
+          "argument2": 9.7185,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 206,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.7000000000000001,
+          "argument2": 9.843900000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 207,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.7500000000000001,
+          "argument2": 9.843900000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 208,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.8000000000000002,
+          "argument2": 9.843900000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 209,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.8500000000000002,
+          "argument2": 9.7812,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 210,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.9000000000000002,
+          "argument2": 9.7185,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 211,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.9500000000000003,
+          "argument2": 9.593100000000002,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 212,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.0000000000000002,
+          "argument2": 9.5304,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 213,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.0500000000000003,
+          "argument2": 9.342300000000002,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 214,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.1000000000000003,
+          "argument2": 9.2169,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 215,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.1500000000000004,
+          "argument2": 9.154200000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 216,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.2000000000000004,
+          "argument2": 8.9661,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 217,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.2500000000000004,
+          "argument2": 8.903400000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 218,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.3000000000000005,
+          "argument2": 8.8407,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 219,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.3500000000000005,
+          "argument2": 8.5899,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 220,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.4000000000000006,
+          "argument2": 8.5899,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 221,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.4500000000000006,
+          "argument2": 8.3391,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 222,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.5000000000000007,
+          "argument2": 8.151000000000002,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 223,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.5500000000000007,
+          "argument2": 8.0883,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 224,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.6000000000000008,
+          "argument2": 7.774800000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 225,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.6500000000000008,
+          "argument2": 7.5867,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 226,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.7000000000000008,
+          "argument2": 7.4613000000000005,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 227,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.7500000000000009,
+          "argument2": 7.147800000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 228,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.800000000000001,
+          "argument2": 6.834300000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 229,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.850000000000001,
+          "argument2": 6.708900000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 230,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.900000000000001,
+          "argument2": 6.458100000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 231,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.950000000000001,
+          "argument2": 6.081900000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 232,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.000000000000001,
+          "argument2": 6.0192000000000005,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 233,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.0500000000000007,
+          "argument2": 5.768400000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 234,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.1000000000000005,
+          "argument2": 5.5803,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 235,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.1500000000000004,
+          "argument2": 5.517600000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 236,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.2,
+          "argument2": 5.266800000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 237,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.25,
+          "argument2": 5.016,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 238,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.3,
+          "argument2": 4.8906,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 239,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.3499999999999996,
+          "argument2": 4.6398,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 240,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.3999999999999995,
+          "argument2": 4.389,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 241,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.4499999999999993,
+          "argument2": 4.2636,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 242,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.499999999999999,
+          "argument2": 4.1382,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 243,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.549999999999999,
+          "argument2": 3.9501000000000004,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 244,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.5999999999999988,
+          "argument2": 3.8247000000000004,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 245,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.6499999999999986,
+          "argument2": 3.5112000000000005,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 246,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.6999999999999984,
+          "argument2": 3.1350000000000002,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 247,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.7499999999999982,
+          "argument2": 2.9469000000000003,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 248,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.799999999999998,
+          "argument2": 2.6334000000000004,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 249,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.849999999999998,
+          "argument2": 2.3826,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 250,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.8999999999999977,
+          "argument2": 2.2572,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 251,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.9499999999999975,
+          "argument2": 1.5048000000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 252,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.9999999999999973,
+          "argument2": 0.43890000000000007,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 253,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 3.049999999999997,
+          "argument2": 0,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 254,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0,
+          "argument2": 0,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d0417"
+        }
+      ],
+      "max_absolute_coordinate_error": 3.1086244689504383e-15
+    },
+    {
+      "sequence": 5,
+      "reference_fixture": "mir_winspiro_stored_20261127.json",
+      "a2_hex": "001a01f4027300080000bff800000138010901f40096011d0162000000000000035101380351000001b9015f005a000000000000000000000000000000000000000000000000013503de000000000000000003a00000000000000000000000000000000000000000000000000000000000240000003e0000",
+      "a3_hex": "000e00240032003700400047004a004d004f004f004f004d004c004a004700470045004400430042004200410040003f003e003c003b003b003a0039003800370036003500330030002e002a00250023001f001d001c001b001a001a00190016001500130010000f000e000c000b00080007000700070003000000000001000f002200320040004c0054005b006100660069006d006f0071007300740076007800780079007900790079007a007a007a007a007a007a007a007c007c007c007c007c007c",
+      "fvc_l": 3.12,
+      "runtime_calls": [
+        {
+          "event": "addxy_enter",
+          "id": 255,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0,
+          "argument2": 0,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23cf933"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 256,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.05032258064516129,
+          "argument2": 0.8778000000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 257,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.10064516129032258,
+          "argument2": 2.2572,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 258,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.15096774193548387,
+          "argument2": 3.1350000000000002,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 259,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.20129032258064516,
+          "argument2": 3.4485,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 260,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.2516129032258065,
+          "argument2": 4.0128,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 261,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.3019354838709678,
+          "argument2": 4.451700000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 262,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.3522580645161291,
+          "argument2": 4.6398,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 263,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.40258064516129044,
+          "argument2": 4.8279000000000005,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 264,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.45290322580645176,
+          "argument2": 4.9533000000000005,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 265,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.5032258064516131,
+          "argument2": 4.9533000000000005,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 266,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.5535483870967743,
+          "argument2": 4.9533000000000005,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 267,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.6038709677419356,
+          "argument2": 4.8279000000000005,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 268,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.6541935483870969,
+          "argument2": 4.7652,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 269,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.7045161290322581,
+          "argument2": 4.6398,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 270,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.7548387096774194,
+          "argument2": 4.451700000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 271,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.8051612903225807,
+          "argument2": 4.451700000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 272,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.8554838709677419,
+          "argument2": 4.326300000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 273,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.9058064516129032,
+          "argument2": 4.2636,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 274,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0.9561290322580644,
+          "argument2": 4.200900000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 275,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.0064516129032257,
+          "argument2": 4.1382,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 276,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.056774193548387,
+          "argument2": 4.1382,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 277,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.1070967741935482,
+          "argument2": 4.075500000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 278,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.1574193548387095,
+          "argument2": 4.0128,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 279,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.2077419354838708,
+          "argument2": 3.9501000000000004,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 280,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.258064516129032,
+          "argument2": 3.8874000000000004,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 281,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.3083870967741933,
+          "argument2": 3.7620000000000005,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 282,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.3587096774193546,
+          "argument2": 3.6993000000000005,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 283,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.4090322580645158,
+          "argument2": 3.6993000000000005,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 284,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.459354838709677,
+          "argument2": 3.6366000000000005,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 285,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.5096774193548383,
+          "argument2": 3.5739000000000005,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 286,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.5599999999999996,
+          "argument2": 3.5112000000000005,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 287,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.6103225806451609,
+          "argument2": 3.4485,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 288,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.6606451612903221,
+          "argument2": 3.3858,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 289,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.7109677419354834,
+          "argument2": 3.3231,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 290,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.7612903225806447,
+          "argument2": 3.1977,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 291,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.811612903225806,
+          "argument2": 3.0096000000000003,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 292,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.8619354838709672,
+          "argument2": 2.8842000000000003,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 293,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.9122580645161285,
+          "argument2": 2.6334000000000004,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 294,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 1.9625806451612897,
+          "argument2": 2.3199,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 295,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.012903225806451,
+          "argument2": 2.1945,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 296,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.0632258064516122,
+          "argument2": 1.9437000000000002,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 297,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.1135483870967735,
+          "argument2": 1.8183000000000002,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 298,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.1638709677419348,
+          "argument2": 1.7556000000000003,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 299,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.214193548387096,
+          "argument2": 1.6929,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 300,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.2645161290322573,
+          "argument2": 1.6302,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 301,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.3148387096774186,
+          "argument2": 1.6302,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 302,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.36516129032258,
+          "argument2": 1.5675000000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 303,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.415483870967741,
+          "argument2": 1.3794000000000002,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 304,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.4658064516129024,
+          "argument2": 1.3167000000000002,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 305,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.5161290322580636,
+          "argument2": 1.1913,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 306,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.566451612903225,
+          "argument2": 1.0032,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 307,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.616774193548386,
+          "argument2": 0.9405000000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 308,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.6670967741935474,
+          "argument2": 0.8778000000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 309,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.7174193548387087,
+          "argument2": 0.7524000000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 310,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.76774193548387,
+          "argument2": 0.6897000000000001,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 311,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.818064516129031,
+          "argument2": 0.5016,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 312,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.8683870967741925,
+          "argument2": 0.43890000000000007,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 313,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.9187096774193537,
+          "argument2": 0.43890000000000007,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 314,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 2.969032258064515,
+          "argument2": 0.43890000000000007,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 315,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 3.0193548387096762,
+          "argument2": 0.18810000000000002,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 316,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 3.0696774193548375,
+          "argument2": 0,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 317,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 3.1199999999999988,
+          "argument2": 0,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d020f"
+        },
+        {
+          "event": "addxy_enter",
+          "id": 318,
+          "thread": 6460,
+          "object": "0xe47b154",
+          "argument1": 0,
+          "argument2": 0,
+          "caller_module": "winspiroPRO.exe",
+          "caller_rva": "0x23d0417"
+        }
+      ],
+      "max_absolute_coordinate_error": 1.3322676295501878e-15
+    }
+  ],
+  "returns": [
+    {
+      "event": "addxy_leave",
+      "id": 1,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 2,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 3,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 4,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 5,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 6,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 7,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 8,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 9,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 10,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 11,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 12,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 13,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 14,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 15,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 16,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 17,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 18,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 19,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 20,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 21,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 22,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 23,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 24,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 25,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 26,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 27,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 28,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 29,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 30,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 31,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 32,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 33,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 34,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 35,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 36,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 37,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 38,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 39,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 40,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 41,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 42,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 43,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 44,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 45,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 46,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 47,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 48,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 49,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 50,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 51,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 52,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 53,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 54,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 55,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 56,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 57,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 58,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 59,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 60,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 61,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 62,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 63,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 64,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 65,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 66,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 67,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 68,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 69,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 70,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 71,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 72,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 73,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 74,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 75,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 76,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 77,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 78,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 79,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 80,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 81,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 82,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 83,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 84,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 85,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 86,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 87,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 88,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 89,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 90,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 91,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 92,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 93,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 94,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 95,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 96,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 97,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 98,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 99,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 100,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 101,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 102,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 103,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 104,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 105,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 106,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 107,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 108,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 109,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 110,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 111,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 112,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 113,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 114,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 115,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 116,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 117,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 118,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 119,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 120,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 121,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 122,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 123,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 124,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 125,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 126,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 127,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 128,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 129,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 130,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 131,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 132,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 133,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 134,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 135,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 136,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 137,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 138,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 139,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 140,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 141,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 142,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 143,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 144,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 145,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 146,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 147,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 148,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 149,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 150,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 151,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 152,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 153,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 154,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 155,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 156,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 157,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 158,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 159,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 160,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 161,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 162,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 163,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 164,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 165,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 166,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 167,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 168,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 169,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 170,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 171,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 172,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 173,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 174,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 175,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 176,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 177,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 178,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 179,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 180,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 181,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 182,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 183,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 184,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 185,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 186,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 187,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 188,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 189,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 190,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 191,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 192,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 193,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 194,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 195,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 196,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 197,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 198,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 199,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 200,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 201,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 202,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 203,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 204,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 205,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 206,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 207,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 208,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 209,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 210,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 211,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 212,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 213,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 214,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 215,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 216,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 217,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 218,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 219,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 220,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 221,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 222,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 223,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 224,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 225,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 226,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 227,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 228,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 229,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 230,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 231,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 232,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 233,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 234,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 235,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 236,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 237,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 238,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 239,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 240,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 241,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 242,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 243,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 244,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 245,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 246,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 247,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 248,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 249,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 250,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 251,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 252,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 253,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 254,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 255,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 256,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 257,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 258,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 259,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 260,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 261,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 262,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 263,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 264,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 265,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 266,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 267,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 268,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 269,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 270,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 271,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 272,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 273,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 274,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 275,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 276,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 277,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 278,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 279,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 280,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 281,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 282,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 283,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 284,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 285,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 286,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 287,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 288,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 289,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 290,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 291,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 292,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 293,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 294,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 295,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 296,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 297,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 298,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 299,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 300,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 301,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 302,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 303,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 304,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 305,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 306,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 307,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 308,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 309,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 310,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 311,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 312,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 313,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 314,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 315,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 316,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 317,
+      "hresult": 0
+    },
+    {
+      "event": "addxy_leave",
+      "id": 318,
+      "hresult": 0
+    }
+  ]
+}

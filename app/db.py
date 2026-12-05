@@ -116,6 +116,9 @@ def init_db():
             result_json TEXT NOT NULL, samples_json TEXT NOT NULL)""")
         conn.execute('CREATE INDEX IF NOT EXISTS idx_maneuvers_session ON maneuvers(session_id)')
         conn.execute('CREATE INDEX IF NOT EXISTS idx_respiratory_session ON respiratory_measurements(session_id)')
+        conn.execute('''CREATE TABLE IF NOT EXISTS import_patient_links (
+            source_uid TEXT PRIMARY KEY, identity_json TEXT NOT NULL,
+            patient_id INTEGER NOT NULL REFERENCES patients(id), created_at TEXT NOT NULL)''')
 
 
 def create_patient(last_name, first_name, dni="", birth_date="", sex="", ethnicity="", height_cm=None, weight_kg=None, no_btps=False):
@@ -405,9 +408,11 @@ def list_respiratory_measurements(session_id, kind=None):
 def save_respiratory_measurement(session_id, kind, phase, result, samples):
     if kind not in ('svc','mvv') or phase not in ('pre','post') or result.get('measurement_type')!=kind:
         raise ValueError('Tipo de medición inválido')
+    value=result.get(kind)
+    included=type(value) in (int,float) and value>0
     with connect() as conn:
-        return conn.execute('INSERT INTO respiratory_measurements(session_id,kind,phase,created_at,included,result_json,samples_json) VALUES (?,?,?,?,0,?,?)',
-            (session_id,kind,phase,datetime.now().isoformat(timespec='seconds'),json.dumps(result,allow_nan=False),json.dumps(samples,allow_nan=False))).lastrowid
+        return conn.execute('INSERT INTO respiratory_measurements(session_id,kind,phase,created_at,included,result_json,samples_json) VALUES (?,?,?,?,?,?,?)',
+            (session_id,kind,phase,datetime.now().isoformat(timespec='seconds'),int(included),json.dumps(result,allow_nan=False),json.dumps(samples,allow_nan=False))).lastrowid
 
 
 def include_respiratory_measurement(measurement_id, included):
@@ -418,6 +423,14 @@ def include_respiratory_measurement(measurement_id, included):
 def delete_respiratory_measurement(measurement_id):
     with connect() as conn:
         conn.execute('DELETE FROM respiratory_measurements WHERE id=?',(measurement_id,))
+
+
+def delete_excluded_respiratory_measurements(session_id, kind):
+    if kind not in ('svc','mvv'):
+        raise ValueError('Tipo de medición inválido')
+    with connect() as conn:
+        return conn.execute('DELETE FROM respiratory_measurements WHERE session_id=? AND kind=? AND included=0',
+                            (session_id,kind)).rowcount
 
 
 def review_maneuver_quality(maneuver_id, expected_params, decisions):
@@ -436,3 +449,29 @@ def review_maneuver_quality(maneuver_id, expected_params, decisions):
         updated = apply_decisions(current, decisions, datetime.now().isoformat(timespec='seconds'))
         conn.execute('UPDATE maneuvers SET processing_json=?, quality_errors_json=? WHERE id=?',
                      (json.dumps(updated), json.dumps(updated['calidad_errores']), maneuver_id))
+
+
+def review_mir_maneuver_quality(maneuver_id, expected_params, decisions):
+    """Save MIR adjudication with original-data binding and stale-write protection."""
+    from app.devices.mir_review import apply_review
+    with connect() as conn:
+        row = conn.execute('SELECT processing_json FROM maneuvers WHERE id=?', (maneuver_id,)).fetchone()
+        if row is None:
+            raise ValueError('Maniobra no encontrada')
+        stored = json.loads(row['processing_json'] or '{}')
+        if stored != json.loads(json.dumps(expected_params)):
+            raise ValueError('La evaluación cambió. Volvé a abrir la revisión de calidad.')
+        updated = apply_review(stored, decisions, datetime.now().isoformat(timespec='microseconds'))
+        conn.execute('UPDATE maneuvers SET processing_json=? WHERE id=?', (json.dumps(updated), maneuver_id))
+
+
+def adjust_svc_reference(measurement_id, expected_result, reference):
+    from app.svc_reference import adjust
+    with connect() as conn:
+        row=conn.execute('SELECT kind,result_json FROM respiratory_measurements WHERE id=?',(measurement_id,)).fetchone()
+        if row is None or row['kind']!='svc':raise ValueError('Medición SVC no encontrada')
+        stored=json.loads(row['result_json'])
+        if stored!=json.loads(json.dumps(expected_result)):
+            raise ValueError('La medición cambió. Volvé a abrir el ajuste IC/ERV.')
+        updated=adjust(stored,reference,datetime.now().isoformat(timespec='microseconds'))
+        conn.execute('UPDATE respiratory_measurements SET result_json=? WHERE id=?',(json.dumps(updated,allow_nan=False),measurement_id))

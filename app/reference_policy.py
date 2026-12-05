@@ -16,7 +16,8 @@ EQUATIONS={GLI2012:'GLI-2012',GLOBAL:'GLI Global 2022',NONE:'Sin referencia',
            FVC_REFERENCE:'Referencia de FVC (sólo predicho y %)',
            POLGAR:'Polgar (Breeze, 7–17 años; sólo predicho y %)',
            ZAPLETAL:'Zapletal2 (Breeze, 6–18 años; sólo predicho y %)',
-           ITS:'ITS (Breeze, adultos; sólo predicho y %)'}
+           ITS:'ITS (Breeze, adultos; sólo predicho y %)',
+           'winspiro-original':'Referencia original de Winspiro'}
 SUPPORTED={k:(GLOBAL,GLI2012,NONE) if k in ('fvc','fev1','fev1_fvc') else
            (GLI2012,NONE) if k=='fef2575' else (NONE,) for k in FVC_PARAMETERS}
 SUPPORTED.update(svc=(FVC_REFERENCE,VOLUMES,NONE),ic=(VOLUMES,NONE),erv=(VOLUMES,NONE),mvv=(POLGAR,ZAPLETAL,ITS,NONE))
@@ -57,28 +58,37 @@ def study_policy(session):
  return validate_policy(policy) if policy is not None else None
 
 
-def reference_label(session):
+def reference_label(session,parameters=None):
  source=json.loads(dict(session).get('source_json') or '{}')
  if source.get('origin')=='breeze':return 'Breeze original'
+ if source.get('origin')=='winspiro':return 'Winspiro original'
  policy=study_policy(session)
- if policy is None:return 'GLI-2012'
- used=set(policy['parameters'].values())-{NONE}
+ if policy is None:
+  return 'Sin referencia' if parameters is not None and not set(parameters)&set(FVC_PARAMETERS) else 'GLI-2012'
+ used={eq for key,eq in policy['parameters'].items() if parameters is None or key in parameters}-{NONE}
  if len(used)==1:
   eq=next(iter(used))
+  if parameters is not None and eq in (POLGAR,ZAPLETAL,ITS):
+   return {POLGAR:'Polgar/Breeze',ZAPLETAL:'Zapletal2/Breeze',ITS:'ITS/Breeze'}[eq]
   return 'GLI 2021 volúmenes' if eq==VOLUMES else EQUATIONS[eq]
  return 'Por parámetro' if used else 'Sin referencia'
 
 
-def reference_description(session):
+def reference_description(session,parameters=None,compact=False):
+ if json.loads(dict(session).get('source_json') or '{}').get('origin')=='winspiro':
+  return 'Referencias originales de Winspiro; predichos y LIN guardados cuando están disponibles, sin recalcular z-scores.'
  policy=study_policy(session)
  if policy is None:return ''
  names={VOLUMES:'GLI 2021 volúmenes',FVC_REFERENCE:'predicho de FVC (sin LIN/z)',POLGAR:'Polgar/Breeze',ZAPLETAL:'Zapletal2/Breeze',ITS:'ITS/Breeze'}
- description='Referencias: '+'; '.join(f'{label}: {names.get(policy["parameters"][key],EQUATIONS[policy["parameters"][key]])}' for key,label in PARAMETERS.items() if
-                               key in FVC_PARAMETERS or policy['parameters'][key]!=NONE)+'.'
+ selected={key:eq for key,eq in policy['parameters'].items() if parameters is None or key in parameters}
+ parts=[f'{PARAMETERS[key]}: {names.get(eq,EQUATIONS[eq])}' for key,eq in selected.items() if key in FVC_PARAMETERS or eq!=NONE]
+ if not parts:return ''
+ description='Referencias: '+'; '.join(parts)+'.'
+ if compact:return description
 
- if VOLUMES in policy['parameters'].values():
+ if VOLUMES in selected.values():
   description+=' GLI 2021 volúmenes: 5–80 años, ascendencia europea.'
- if policy['parameters']['mvv'] in (POLGAR,ZAPLETAL,ITS):
+ if selected.get('mvv') in (POLGAR,ZAPLETAL,ITS):
   description+=' MVV/Breeze: sólo predicho y %, sin LIN/z verificados.'
   if policy['parameters']['mvv']==ITS:description+=' Límite superior de edad ITS no confirmado.'
  return description

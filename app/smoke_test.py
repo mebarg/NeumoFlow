@@ -41,9 +41,13 @@ def run(report_path):
         assert library, 'Falta la biblioteca libusb incluida'
         loaded=ctypes.CDLL(library)
         assert loaded.libusb_init and loaded.libusb_get_device_list, 'Biblioteca USB incorrecta'
-        result.update(ok=True,qt=True,qt_fonts=True,qt_platform=q.platformName(),
+        from app import __version__
+        from access_parser import AccessParser
+        from app.winspiro_import import _exact_memo
+        assert callable(AccessParser) and callable(_exact_memo), 'Falta el lector Winspiro incluido'
+        result.update(ok=True,version=__version__,qt=True,qt_fonts=True,qt_platform=q.platformName(),
                       font_family=font.familyName(),gli=True,gli_global=True,
-                      gli_volumes=True,libusb_library_loaded=True,table_sha256=TABLE_SHA256)
+                      gli_volumes=True,winspiro=True,libusb_library_loaded=True,table_sha256=TABLE_SHA256)
     except Exception:
         result['error']=traceback.format_exc()
     Path(report_path).write_text(json.dumps(result,indent=2),encoding='utf-8')

@@ -1,10 +1,22 @@
 # NeumoFlow
 
-Aplicación de escritorio en Python y PySide6 para espirometría con CPFS/D USB.
+Aplicación de escritorio en Python y PySide6 para espirometría, con una interfaz
+de controladores y soporte actual para CPFS/D USB.
+
+La adquisición está separada por equipo. Ver
+[controladores de espirómetros](docs/controladores-espirometros.md) para agregar
+instrumentos sin modificar la sesión, los gráficos ni los informes. La selección
+del equipo está en **Configuración → Espirómetro**.
+Incluye un [controlador MIR MiniSpir II experimental](docs/mir-minispir.md)
+para FVC, [SVC espiratoria/inspiratoria](docs/mir-svc.md) y [MVV automática](docs/mir-mvv.md) en versión de validación con paciente y pruebas de banco, calibración
+y verificación con jeringa. No constituye una liberación clínica. La calibración MIR
+reutiliza la pantalla del CPFS/D con cálculo propio, respaldo y comprobación
+de coeficientes; todavía requiere validación física y no habilita pacientes.
 
 Incluye mediciones FVC, SVC y MVV, estudios PRE/POST, historial y tendencias,
 referencias configurables por parámetro, informes PDF e importación de estudios
-BreezeSuite `.cow`. Los estudios propios se intercambian mediante `.espiro`.
+BreezeSuite `.cow` y bases Winspiro `.wdb`/`.wsp` de formato Jet compatible.
+Los estudios propios se intercambian mediante `.espiro`.
 
 La interfaz se adapta a pantallas de 1366×768, con desplazamiento en el sumario,
 la configuración y las tendencias cuando falta altura. En los gráficos de

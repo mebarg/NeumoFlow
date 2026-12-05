@@ -1,0 +1,2679 @@
+{
+  "profile": "minispir-ii-1.9-observed",
+  "identity": {
+    "raw_hex": "0d312e3900c24330373431360105010001000200000000000100000000000000",
+    "source_capture": "jeringa_3L_media_01.pcapng",
+    "frame": 40
+  },
+  "trials": [
+    {
+      "name": "media",
+      "source_capture": "jeringa_3L_media_01.pcapng",
+      "source_sha256": "3745c13ee50866af8433c03322eb6ccda11315ae5faad48878b47329488a6c94",
+      "a2": {
+        "frame": 1666,
+        "raw_hex": "001a01f4027300080000bff800000138010901f40096011d0162000000000000035101380351000001b9015f005a000000000000000000000000000000000000000000000000013503de000000000000000003a00000000000000000000000000000000000000000000000000000000000240000003e0000"
+      },
+      "a3": {
+        "frame": 1670,
+        "raw_hex": "000e00240032003700400047004a004d004f004f004f004d004c004a004700470045004400430042004200410040003f003e003c003b003b003a0039003800370036003500330030002e002a00250023001f001d001c001b001a001a00190016001500130010000f000e000c000b00080007000700070003000000000001000f002200320040004c0054005b006100660069006d006f0071007300740076007800780079007900790079007a007a007a007a007a007a007a007c007c007c007c007c007c"
+      },
+      "live": {
+        "step": {
+          "frame": 42,
+          "raw_hex": "30012c"
+        },
+        "idle": {
+          "frame": 44,
+          "raw_hex": "ff0000"
+        },
+        "flow_negative": {
+          "frame": 172,
+          "raw_hex": "10ffb9"
+        },
+        "flow_positive": {
+          "frame": 716,
+          "raw_hex": "100046"
+        },
+        "stop_ack": {
+          "frame": 1662,
+          "raw_hex": "040000"
+        },
+        "records": [
+          {
+            "frame": 166,
+            "raw_hex": "100000"
+          },
+          {
+            "frame": 172,
+            "raw_hex": "10ffb9"
+          },
+          {
+            "frame": 176,
+            "raw_hex": "10ff77"
+          },
+          {
+            "frame": 180,
+            "raw_hex": "10ff56"
+          },
+          {
+            "frame": 184,
+            "raw_hex": "10ff3e"
+          },
+          {
+            "frame": 188,
+            "raw_hex": "10ff2c"
+          },
+          {
+            "frame": 192,
+            "raw_hex": "10ff16"
+          },
+          {
+            "frame": 194,
+            "raw_hex": "10ff08"
+          },
+          {
+            "frame": 198,
+            "raw_hex": "10fefb"
+          },
+          {
+            "frame": 202,
+            "raw_hex": "10fef0"
+          },
+          {
+            "frame": 204,
+            "raw_hex": "10fee8"
+          },
+          {
+            "frame": 206,
+            "raw_hex": "10fee2"
+          },
+          {
+            "frame": 212,
+            "raw_hex": "10fedb"
+          },
+          {
+            "frame": 214,
+            "raw_hex": "10fed5"
+          },
+          {
+            "frame": 216,
+            "raw_hex": "10fecf"
+          },
+          {
+            "frame": 218,
+            "raw_hex": "10fec8"
+          },
+          {
+            "frame": 222,
+            "raw_hex": "10fec4"
+          },
+          {
+            "frame": 226,
+            "raw_hex": "10fec1"
+          },
+          {
+            "frame": 228,
+            "raw_hex": "10febd"
+          },
+          {
+            "frame": 234,
+            "raw_hex": "10febc"
+          },
+          {
+            "frame": 236,
+            "raw_hex": "10febb"
+          },
+          {
+            "frame": 238,
+            "raw_hex": "10feb9"
+          },
+          {
+            "frame": 240,
+            "raw_hex": "10feba"
+          },
+          {
+            "frame": 244,
+            "raw_hex": "10feb9"
+          },
+          {
+            "frame": 248,
+            "raw_hex": "10feb9"
+          },
+          {
+            "frame": 250,
+            "raw_hex": "10feb9"
+          },
+          {
+            "frame": 254,
+            "raw_hex": "10feb9"
+          },
+          {
+            "frame": 256,
+            "raw_hex": "10feba"
+          },
+          {
+            "frame": 260,
+            "raw_hex": "10feb9"
+          },
+          {
+            "frame": 262,
+            "raw_hex": "10feb9"
+          },
+          {
+            "frame": 266,
+            "raw_hex": "10feb9"
+          },
+          {
+            "frame": 268,
+            "raw_hex": "10feb7"
+          },
+          {
+            "frame": 270,
+            "raw_hex": "10feb6"
+          },
+          {
+            "frame": 272,
+            "raw_hex": "10feb6"
+          },
+          {
+            "frame": 274,
+            "raw_hex": "10feb7"
+          },
+          {
+            "frame": 278,
+            "raw_hex": "10feb9"
+          },
+          {
+            "frame": 280,
+            "raw_hex": "10feba"
+          },
+          {
+            "frame": 284,
+            "raw_hex": "10feb9"
+          },
+          {
+            "frame": 288,
+            "raw_hex": "10feb9"
+          },
+          {
+            "frame": 292,
+            "raw_hex": "10feba"
+          },
+          {
+            "frame": 294,
+            "raw_hex": "10feb8"
+          },
+          {
+            "frame": 298,
+            "raw_hex": "10feb4"
+          },
+          {
+            "frame": 300,
+            "raw_hex": "10feb2"
+          },
+          {
+            "frame": 302,
+            "raw_hex": "10feb1"
+          },
+          {
+            "frame": 306,
+            "raw_hex": "10feaf"
+          },
+          {
+            "frame": 308,
+            "raw_hex": "10feae"
+          },
+          {
+            "frame": 310,
+            "raw_hex": "10feaf"
+          },
+          {
+            "frame": 312,
+            "raw_hex": "10feb0"
+          },
+          {
+            "frame": 314,
+            "raw_hex": "10feb1"
+          },
+          {
+            "frame": 318,
+            "raw_hex": "10feb2"
+          },
+          {
+            "frame": 322,
+            "raw_hex": "10feb4"
+          },
+          {
+            "frame": 326,
+            "raw_hex": "10feb8"
+          },
+          {
+            "frame": 328,
+            "raw_hex": "10feba"
+          },
+          {
+            "frame": 332,
+            "raw_hex": "10febe"
+          },
+          {
+            "frame": 334,
+            "raw_hex": "10fec3"
+          },
+          {
+            "frame": 338,
+            "raw_hex": "10fec7"
+          },
+          {
+            "frame": 342,
+            "raw_hex": "10fecc"
+          },
+          {
+            "frame": 344,
+            "raw_hex": "10fed0"
+          },
+          {
+            "frame": 346,
+            "raw_hex": "10fed5"
+          },
+          {
+            "frame": 350,
+            "raw_hex": "10fed8"
+          },
+          {
+            "frame": 354,
+            "raw_hex": "10fedd"
+          },
+          {
+            "frame": 356,
+            "raw_hex": "10fee1"
+          },
+          {
+            "frame": 360,
+            "raw_hex": "10fee8"
+          },
+          {
+            "frame": 364,
+            "raw_hex": "10feed"
+          },
+          {
+            "frame": 366,
+            "raw_hex": "10fefa"
+          },
+          {
+            "frame": 370,
+            "raw_hex": "10ff01"
+          },
+          {
+            "frame": 374,
+            "raw_hex": "10ff09"
+          },
+          {
+            "frame": 376,
+            "raw_hex": "10ff12"
+          },
+          {
+            "frame": 380,
+            "raw_hex": "10ff1c"
+          },
+          {
+            "frame": 384,
+            "raw_hex": "10ff27"
+          },
+          {
+            "frame": 388,
+            "raw_hex": "10ff31"
+          },
+          {
+            "frame": 392,
+            "raw_hex": "10ff40"
+          },
+          {
+            "frame": 396,
+            "raw_hex": "10ff46"
+          },
+          {
+            "frame": 400,
+            "raw_hex": "10ff4d"
+          },
+          {
+            "frame": 404,
+            "raw_hex": "10ff53"
+          },
+          {
+            "frame": 408,
+            "raw_hex": "10ff59"
+          },
+          {
+            "frame": 412,
+            "raw_hex": "10ff5f"
+          },
+          {
+            "frame": 416,
+            "raw_hex": "10ff64"
+          },
+          {
+            "frame": 420,
+            "raw_hex": "10ff6a"
+          },
+          {
+            "frame": 424,
+            "raw_hex": "10ff6f"
+          },
+          {
+            "frame": 428,
+            "raw_hex": "10ff73"
+          },
+          {
+            "frame": 432,
+            "raw_hex": "10ff76"
+          },
+          {
+            "frame": 434,
+            "raw_hex": "10ff78"
+          },
+          {
+            "frame": 442,
+            "raw_hex": "10ff7d"
+          },
+          {
+            "frame": 446,
+            "raw_hex": "10ff81"
+          },
+          {
+            "frame": 450,
+            "raw_hex": "10ff85"
+          },
+          {
+            "frame": 456,
+            "raw_hex": "10ff89"
+          },
+          {
+            "frame": 460,
+            "raw_hex": "10ff8c"
+          },
+          {
+            "frame": 466,
+            "raw_hex": "10ff8f"
+          },
+          {
+            "frame": 470,
+            "raw_hex": "10ff94"
+          },
+          {
+            "frame": 476,
+            "raw_hex": "10ff99"
+          },
+          {
+            "frame": 480,
+            "raw_hex": "10ff9e"
+          },
+          {
+            "frame": 484,
+            "raw_hex": "10ffa1"
+          },
+          {
+            "frame": 488,
+            "raw_hex": "10ffa3"
+          },
+          {
+            "frame": 492,
+            "raw_hex": "10ffa6"
+          },
+          {
+            "frame": 498,
+            "raw_hex": "10ffa8"
+          },
+          {
+            "frame": 502,
+            "raw_hex": "10ffab"
+          },
+          {
+            "frame": 508,
+            "raw_hex": "10ffad"
+          },
+          {
+            "frame": 512,
+            "raw_hex": "10ffb0"
+          },
+          {
+            "frame": 518,
+            "raw_hex": "10ffb3"
+          },
+          {
+            "frame": 526,
+            "raw_hex": "10ffb7"
+          },
+          {
+            "frame": 536,
+            "raw_hex": "10ffc1"
+          },
+          {
+            "frame": 542,
+            "raw_hex": "10ffc5"
+          },
+          {
+            "frame": 550,
+            "raw_hex": "10ffc7"
+          },
+          {
+            "frame": 560,
+            "raw_hex": "10ffca"
+          },
+          {
+            "frame": 568,
+            "raw_hex": "10ffcd"
+          },
+          {
+            "frame": 576,
+            "raw_hex": "10ffcf"
+          },
+          {
+            "frame": 584,
+            "raw_hex": "10ffd8"
+          },
+          {
+            "frame": 716,
+            "raw_hex": "100046"
+          },
+          {
+            "frame": 722,
+            "raw_hex": "1000b4"
+          },
+          {
+            "frame": 724,
+            "raw_hex": "1000e5"
+          },
+          {
+            "frame": 726,
+            "raw_hex": "10010b"
+          },
+          {
+            "frame": 732,
+            "raw_hex": "10013d"
+          },
+          {
+            "frame": 734,
+            "raw_hex": "100159"
+          },
+          {
+            "frame": 736,
+            "raw_hex": "100173"
+          },
+          {
+            "frame": 738,
+            "raw_hex": "100193"
+          },
+          {
+            "frame": 740,
+            "raw_hex": "1001a7"
+          },
+          {
+            "frame": 744,
+            "raw_hex": "1001c2"
+          },
+          {
+            "frame": 746,
+            "raw_hex": "1001d1"
+          },
+          {
+            "frame": 748,
+            "raw_hex": "1001dc"
+          },
+          {
+            "frame": 752,
+            "raw_hex": "1001e7"
+          },
+          {
+            "frame": 754,
+            "raw_hex": "1001ec"
+          },
+          {
+            "frame": 758,
+            "raw_hex": "1001f1"
+          },
+          {
+            "frame": 760,
+            "raw_hex": "1001f3"
+          },
+          {
+            "frame": 762,
+            "raw_hex": "1001f3"
+          },
+          {
+            "frame": 764,
+            "raw_hex": "1001f0"
+          },
+          {
+            "frame": 768,
+            "raw_hex": "1001ee"
+          },
+          {
+            "frame": 772,
+            "raw_hex": "1001e8"
+          },
+          {
+            "frame": 774,
+            "raw_hex": "1001e1"
+          },
+          {
+            "frame": 776,
+            "raw_hex": "1001dc"
+          },
+          {
+            "frame": 778,
+            "raw_hex": "1001d3"
+          },
+          {
+            "frame": 782,
+            "raw_hex": "1001cd"
+          },
+          {
+            "frame": 786,
+            "raw_hex": "1001c3"
+          },
+          {
+            "frame": 788,
+            "raw_hex": "1001be"
+          },
+          {
+            "frame": 790,
+            "raw_hex": "1001b9"
+          },
+          {
+            "frame": 792,
+            "raw_hex": "1001b3"
+          },
+          {
+            "frame": 794,
+            "raw_hex": "1001af"
+          },
+          {
+            "frame": 796,
+            "raw_hex": "1001ad"
+          },
+          {
+            "frame": 798,
+            "raw_hex": "1001a8"
+          },
+          {
+            "frame": 802,
+            "raw_hex": "1001a6"
+          },
+          {
+            "frame": 806,
+            "raw_hex": "1001a3"
+          },
+          {
+            "frame": 808,
+            "raw_hex": "1001a1"
+          },
+          {
+            "frame": 810,
+            "raw_hex": "10019f"
+          },
+          {
+            "frame": 812,
+            "raw_hex": "10019b"
+          },
+          {
+            "frame": 816,
+            "raw_hex": "100198"
+          },
+          {
+            "frame": 820,
+            "raw_hex": "100193"
+          },
+          {
+            "frame": 822,
+            "raw_hex": "100190"
+          },
+          {
+            "frame": 826,
+            "raw_hex": "10018c"
+          },
+          {
+            "frame": 828,
+            "raw_hex": "100187"
+          },
+          {
+            "frame": 832,
+            "raw_hex": "100182"
+          },
+          {
+            "frame": 834,
+            "raw_hex": "10017c"
+          },
+          {
+            "frame": 838,
+            "raw_hex": "10017b"
+          },
+          {
+            "frame": 840,
+            "raw_hex": "100177"
+          },
+          {
+            "frame": 844,
+            "raw_hex": "100172"
+          },
+          {
+            "frame": 846,
+            "raw_hex": "10016f"
+          },
+          {
+            "frame": 850,
+            "raw_hex": "10016c"
+          },
+          {
+            "frame": 852,
+            "raw_hex": "10016b"
+          },
+          {
+            "frame": 854,
+            "raw_hex": "100168"
+          },
+          {
+            "frame": 856,
+            "raw_hex": "100165"
+          },
+          {
+            "frame": 858,
+            "raw_hex": "100162"
+          },
+          {
+            "frame": 862,
+            "raw_hex": "10015f"
+          },
+          {
+            "frame": 868,
+            "raw_hex": "10015a"
+          },
+          {
+            "frame": 870,
+            "raw_hex": "100156"
+          },
+          {
+            "frame": 872,
+            "raw_hex": "10014f"
+          },
+          {
+            "frame": 874,
+            "raw_hex": "10014a"
+          },
+          {
+            "frame": 878,
+            "raw_hex": "100146"
+          },
+          {
+            "frame": 884,
+            "raw_hex": "10013c"
+          },
+          {
+            "frame": 886,
+            "raw_hex": "100133"
+          },
+          {
+            "frame": 888,
+            "raw_hex": "100122"
+          },
+          {
+            "frame": 894,
+            "raw_hex": "100117"
+          },
+          {
+            "frame": 896,
+            "raw_hex": "10010a"
+          },
+          {
+            "frame": 898,
+            "raw_hex": "1000f8"
+          },
+          {
+            "frame": 900,
+            "raw_hex": "1000ec"
+          },
+          {
+            "frame": 906,
+            "raw_hex": "1000dc"
+          },
+          {
+            "frame": 908,
+            "raw_hex": "1000d3"
+          },
+          {
+            "frame": 914,
+            "raw_hex": "1000c6"
+          },
+          {
+            "frame": 916,
+            "raw_hex": "1000bf"
+          },
+          {
+            "frame": 918,
+            "raw_hex": "1000b9"
+          },
+          {
+            "frame": 924,
+            "raw_hex": "1000b3"
+          },
+          {
+            "frame": 928,
+            "raw_hex": "1000af"
+          },
+          {
+            "frame": 932,
+            "raw_hex": "1000ad"
+          },
+          {
+            "frame": 934,
+            "raw_hex": "1000a8"
+          },
+          {
+            "frame": 938,
+            "raw_hex": "1000a7"
+          },
+          {
+            "frame": 944,
+            "raw_hex": "1000a4"
+          },
+          {
+            "frame": 946,
+            "raw_hex": "1000a1"
+          },
+          {
+            "frame": 948,
+            "raw_hex": "10009d"
+          },
+          {
+            "frame": 954,
+            "raw_hex": "100096"
+          },
+          {
+            "frame": 956,
+            "raw_hex": "10008f"
+          },
+          {
+            "frame": 964,
+            "raw_hex": "100085"
+          },
+          {
+            "frame": 968,
+            "raw_hex": "10007e"
+          },
+          {
+            "frame": 972,
+            "raw_hex": "100078"
+          },
+          {
+            "frame": 976,
+            "raw_hex": "10006f"
+          },
+          {
+            "frame": 980,
+            "raw_hex": "100069"
+          },
+          {
+            "frame": 988,
+            "raw_hex": "100062"
+          },
+          {
+            "frame": 992,
+            "raw_hex": "10005e"
+          },
+          {
+            "frame": 998,
+            "raw_hex": "100059"
+          },
+          {
+            "frame": 1004,
+            "raw_hex": "100055"
+          },
+          {
+            "frame": 1008,
+            "raw_hex": "100050"
+          },
+          {
+            "frame": 1016,
+            "raw_hex": "100047"
+          },
+          {
+            "frame": 1024,
+            "raw_hex": "100040"
+          },
+          {
+            "frame": 1034,
+            "raw_hex": "100037"
+          },
+          {
+            "frame": 1044,
+            "raw_hex": "100030"
+          },
+          {
+            "frame": 1054,
+            "raw_hex": "10002e"
+          },
+          {
+            "frame": 1064,
+            "raw_hex": "10002d"
+          },
+          {
+            "frame": 1070,
+            "raw_hex": "10002d"
+          },
+          {
+            "frame": 1080,
+            "raw_hex": "10002d"
+          },
+          {
+            "frame": 1092,
+            "raw_hex": "100028"
+          },
+          {
+            "frame": 1114,
+            "raw_hex": "100019"
+          },
+          {
+            "frame": 1232,
+            "raw_hex": "100006"
+          },
+          {
+            "frame": 1244,
+            "raw_hex": "10001d"
+          },
+          {
+            "frame": 1314,
+            "raw_hex": "100007"
+          },
+          {
+            "frame": 1596,
+            "raw_hex": "060000"
+          }
+        ]
+      },
+      "expected_metrics": {
+        "FVC_L": 3.12,
+        "FEV1_L": 2.65,
+        "PEF_Lps": 5.0,
+        "FEF2575_Lps": 2.85,
+        "FET_s": 3.54,
+        "FEV1_FVC_pct": 84.9,
+        "EVol_mL": 90.0,
+        "FEF25_Lps": 4.41,
+        "FEF50_Lps": 3.51,
+        "FEF75_Lps": 1.5,
+        "FEV3_L": 3.09,
+        "FEV3_FVC_pct": 99.0
+      }
+    },
+    {
+      "name": "rapida",
+      "source_capture": "jeringa_3L_rapida_01.pcapng",
+      "source_sha256": "3c274130c590f071cf9b3bd93bb7d3f1053681a1d2c161a4916bc412ffa852f4",
+      "a2": {
+        "frame": 1568,
+        "raw_hex": "001a01f402730008000033e000000130013003de01dd02d3005c00000000000003e8013003e8000003de032b008c000000000000000000000000000000000000000000000000013003e80000000000000000042800000000000000000000000000000000000000000000000000000000000a0000003d0000"
+      },
+      "a3": {
+        "frame": 1572,
+        "raw_hex": "0016003a0054005c006d007b00800089009000910097009a009b009d009d009d009c009b00990098009500930092008f008e008d00890089008500820081007c007900770072006d006b006700610060005c0059005800540050004e004a004600440042003f003d00380032002f002a0026002400180007000000010019003d0056006700730076007700780078"
+      },
+      "live": {
+        "step": {
+          "frame": 40,
+          "raw_hex": "30012c"
+        },
+        "idle": {
+          "frame": 42,
+          "raw_hex": "ff0000"
+        },
+        "flow_negative": {
+          "frame": 278,
+          "raw_hex": "10ffc2"
+        },
+        "flow_positive": {
+          "frame": 888,
+          "raw_hex": "100050"
+        },
+        "stop_ack": {
+          "frame": 1564,
+          "raw_hex": "040000"
+        },
+        "records": [
+          {
+            "frame": 272,
+            "raw_hex": "100000"
+          },
+          {
+            "frame": 278,
+            "raw_hex": "10ffc2"
+          },
+          {
+            "frame": 282,
+            "raw_hex": "10ff8f"
+          },
+          {
+            "frame": 286,
+            "raw_hex": "10ff73"
+          },
+          {
+            "frame": 290,
+            "raw_hex": "10ff5e"
+          },
+          {
+            "frame": 294,
+            "raw_hex": "10ff4d"
+          },
+          {
+            "frame": 298,
+            "raw_hex": "10ff3f"
+          },
+          {
+            "frame": 302,
+            "raw_hex": "10ff2d"
+          },
+          {
+            "frame": 306,
+            "raw_hex": "10ff25"
+          },
+          {
+            "frame": 308,
+            "raw_hex": "10ff1f"
+          },
+          {
+            "frame": 310,
+            "raw_hex": "10ff19"
+          },
+          {
+            "frame": 314,
+            "raw_hex": "10ff14"
+          },
+          {
+            "frame": 318,
+            "raw_hex": "10ff0f"
+          },
+          {
+            "frame": 320,
+            "raw_hex": "10ff0a"
+          },
+          {
+            "frame": 324,
+            "raw_hex": "10ff05"
+          },
+          {
+            "frame": 328,
+            "raw_hex": "10ff01"
+          },
+          {
+            "frame": 330,
+            "raw_hex": "10fefd"
+          },
+          {
+            "frame": 332,
+            "raw_hex": "10fef8"
+          },
+          {
+            "frame": 334,
+            "raw_hex": "10fef5"
+          },
+          {
+            "frame": 340,
+            "raw_hex": "10fef0"
+          },
+          {
+            "frame": 342,
+            "raw_hex": "10feec"
+          },
+          {
+            "frame": 344,
+            "raw_hex": "10feea"
+          },
+          {
+            "frame": 350,
+            "raw_hex": "10fee8"
+          },
+          {
+            "frame": 352,
+            "raw_hex": "10fee7"
+          },
+          {
+            "frame": 354,
+            "raw_hex": "10fee5"
+          },
+          {
+            "frame": 356,
+            "raw_hex": "10fee5"
+          },
+          {
+            "frame": 362,
+            "raw_hex": "10fee4"
+          },
+          {
+            "frame": 364,
+            "raw_hex": "10fee4"
+          },
+          {
+            "frame": 366,
+            "raw_hex": "10fee4"
+          },
+          {
+            "frame": 368,
+            "raw_hex": "10fee2"
+          },
+          {
+            "frame": 370,
+            "raw_hex": "10fee2"
+          },
+          {
+            "frame": 374,
+            "raw_hex": "10fee2"
+          },
+          {
+            "frame": 380,
+            "raw_hex": "10fee4"
+          },
+          {
+            "frame": 382,
+            "raw_hex": "10fee3"
+          },
+          {
+            "frame": 384,
+            "raw_hex": "10fee3"
+          },
+          {
+            "frame": 388,
+            "raw_hex": "10fee4"
+          },
+          {
+            "frame": 392,
+            "raw_hex": "10fee5"
+          },
+          {
+            "frame": 394,
+            "raw_hex": "10fee6"
+          },
+          {
+            "frame": 398,
+            "raw_hex": "10fee8"
+          },
+          {
+            "frame": 400,
+            "raw_hex": "10fee8"
+          },
+          {
+            "frame": 404,
+            "raw_hex": "10fee8"
+          },
+          {
+            "frame": 408,
+            "raw_hex": "10fee9"
+          },
+          {
+            "frame": 410,
+            "raw_hex": "10fee9"
+          },
+          {
+            "frame": 414,
+            "raw_hex": "10feea"
+          },
+          {
+            "frame": 418,
+            "raw_hex": "10feee"
+          },
+          {
+            "frame": 420,
+            "raw_hex": "10fef2"
+          },
+          {
+            "frame": 424,
+            "raw_hex": "10fef7"
+          },
+          {
+            "frame": 426,
+            "raw_hex": "10fefc"
+          },
+          {
+            "frame": 430,
+            "raw_hex": "10ff02"
+          },
+          {
+            "frame": 434,
+            "raw_hex": "10ff09"
+          },
+          {
+            "frame": 436,
+            "raw_hex": "10ff0f"
+          },
+          {
+            "frame": 440,
+            "raw_hex": "10ff14"
+          },
+          {
+            "frame": 442,
+            "raw_hex": "10ff1a"
+          },
+          {
+            "frame": 444,
+            "raw_hex": "10ff20"
+          },
+          {
+            "frame": 450,
+            "raw_hex": "10ff27"
+          },
+          {
+            "frame": 452,
+            "raw_hex": "10ff2d"
+          },
+          {
+            "frame": 458,
+            "raw_hex": "10ff38"
+          },
+          {
+            "frame": 460,
+            "raw_hex": "10ff3e"
+          },
+          {
+            "frame": 464,
+            "raw_hex": "10ff43"
+          },
+          {
+            "frame": 468,
+            "raw_hex": "10ff47"
+          },
+          {
+            "frame": 470,
+            "raw_hex": "10ff4c"
+          },
+          {
+            "frame": 472,
+            "raw_hex": "10ff4f"
+          },
+          {
+            "frame": 478,
+            "raw_hex": "10ff52"
+          },
+          {
+            "frame": 482,
+            "raw_hex": "10ff56"
+          },
+          {
+            "frame": 486,
+            "raw_hex": "10ff59"
+          },
+          {
+            "frame": 490,
+            "raw_hex": "10ff5c"
+          },
+          {
+            "frame": 494,
+            "raw_hex": "10ff5f"
+          },
+          {
+            "frame": 496,
+            "raw_hex": "10ff61"
+          },
+          {
+            "frame": 502,
+            "raw_hex": "10ff64"
+          },
+          {
+            "frame": 504,
+            "raw_hex": "10ff67"
+          },
+          {
+            "frame": 510,
+            "raw_hex": "10ff6b"
+          },
+          {
+            "frame": 514,
+            "raw_hex": "10ff6f"
+          },
+          {
+            "frame": 518,
+            "raw_hex": "10ff74"
+          },
+          {
+            "frame": 520,
+            "raw_hex": "10ff78"
+          },
+          {
+            "frame": 524,
+            "raw_hex": "10ff7c"
+          },
+          {
+            "frame": 528,
+            "raw_hex": "10ff80"
+          },
+          {
+            "frame": 532,
+            "raw_hex": "10ff82"
+          },
+          {
+            "frame": 536,
+            "raw_hex": "10ff85"
+          },
+          {
+            "frame": 542,
+            "raw_hex": "10ff87"
+          },
+          {
+            "frame": 546,
+            "raw_hex": "10ff8a"
+          },
+          {
+            "frame": 552,
+            "raw_hex": "10ff8d"
+          },
+          {
+            "frame": 554,
+            "raw_hex": "10ff8f"
+          },
+          {
+            "frame": 560,
+            "raw_hex": "10ff91"
+          },
+          {
+            "frame": 564,
+            "raw_hex": "10ff93"
+          },
+          {
+            "frame": 572,
+            "raw_hex": "10ff97"
+          },
+          {
+            "frame": 576,
+            "raw_hex": "10ff9a"
+          },
+          {
+            "frame": 582,
+            "raw_hex": "10ff9d"
+          },
+          {
+            "frame": 588,
+            "raw_hex": "10ffa1"
+          },
+          {
+            "frame": 594,
+            "raw_hex": "10ffa5"
+          },
+          {
+            "frame": 600,
+            "raw_hex": "10ffa9"
+          },
+          {
+            "frame": 606,
+            "raw_hex": "10ffae"
+          },
+          {
+            "frame": 612,
+            "raw_hex": "10ffb2"
+          },
+          {
+            "frame": 618,
+            "raw_hex": "10ffb5"
+          },
+          {
+            "frame": 622,
+            "raw_hex": "10ffb8"
+          },
+          {
+            "frame": 630,
+            "raw_hex": "10ffb8"
+          },
+          {
+            "frame": 634,
+            "raw_hex": "10ffb9"
+          },
+          {
+            "frame": 642,
+            "raw_hex": "10ffba"
+          },
+          {
+            "frame": 646,
+            "raw_hex": "10ffbb"
+          },
+          {
+            "frame": 652,
+            "raw_hex": "10ffbd"
+          },
+          {
+            "frame": 658,
+            "raw_hex": "10ffbf"
+          },
+          {
+            "frame": 664,
+            "raw_hex": "10ffc1"
+          },
+          {
+            "frame": 670,
+            "raw_hex": "10ffc2"
+          },
+          {
+            "frame": 676,
+            "raw_hex": "10ffc0"
+          },
+          {
+            "frame": 684,
+            "raw_hex": "10ffbc"
+          },
+          {
+            "frame": 690,
+            "raw_hex": "10ffb4"
+          },
+          {
+            "frame": 694,
+            "raw_hex": "10ffae"
+          },
+          {
+            "frame": 700,
+            "raw_hex": "10ffb7"
+          },
+          {
+            "frame": 756,
+            "raw_hex": "10fff6"
+          },
+          {
+            "frame": 888,
+            "raw_hex": "100050"
+          },
+          {
+            "frame": 890,
+            "raw_hex": "10011e"
+          },
+          {
+            "frame": 892,
+            "raw_hex": "10016e"
+          },
+          {
+            "frame": 894,
+            "raw_hex": "1001b2"
+          },
+          {
+            "frame": 896,
+            "raw_hex": "10020f"
+          },
+          {
+            "frame": 898,
+            "raw_hex": "100243"
+          },
+          {
+            "frame": 900,
+            "raw_hex": "10028a"
+          },
+          {
+            "frame": 902,
+            "raw_hex": "1002b1"
+          },
+          {
+            "frame": 904,
+            "raw_hex": "1002db"
+          },
+          {
+            "frame": 906,
+            "raw_hex": "100307"
+          },
+          {
+            "frame": 908,
+            "raw_hex": "100325"
+          },
+          {
+            "frame": 910,
+            "raw_hex": "100358"
+          },
+          {
+            "frame": 912,
+            "raw_hex": "100361"
+          },
+          {
+            "frame": 914,
+            "raw_hex": "10037a"
+          },
+          {
+            "frame": 916,
+            "raw_hex": "10038c"
+          },
+          {
+            "frame": 918,
+            "raw_hex": "100392"
+          },
+          {
+            "frame": 920,
+            "raw_hex": "1003a5"
+          },
+          {
+            "frame": 922,
+            "raw_hex": "1003b3"
+          },
+          {
+            "frame": 924,
+            "raw_hex": "1003c1"
+          },
+          {
+            "frame": 926,
+            "raw_hex": "1003c8"
+          },
+          {
+            "frame": 928,
+            "raw_hex": "1003d2"
+          },
+          {
+            "frame": 930,
+            "raw_hex": "1003d5"
+          },
+          {
+            "frame": 932,
+            "raw_hex": "1003db"
+          },
+          {
+            "frame": 934,
+            "raw_hex": "1003db"
+          },
+          {
+            "frame": 936,
+            "raw_hex": "1003de"
+          },
+          {
+            "frame": 938,
+            "raw_hex": "1003de"
+          },
+          {
+            "frame": 940,
+            "raw_hex": "1003de"
+          },
+          {
+            "frame": 942,
+            "raw_hex": "1003d8"
+          },
+          {
+            "frame": 944,
+            "raw_hex": "1003d2"
+          },
+          {
+            "frame": 946,
+            "raw_hex": "1003ce"
+          },
+          {
+            "frame": 948,
+            "raw_hex": "1003c5"
+          },
+          {
+            "frame": 950,
+            "raw_hex": "1003be"
+          },
+          {
+            "frame": 952,
+            "raw_hex": "1003bb"
+          },
+          {
+            "frame": 954,
+            "raw_hex": "1003b3"
+          },
+          {
+            "frame": 956,
+            "raw_hex": "1003aa"
+          },
+          {
+            "frame": 958,
+            "raw_hex": "10039f"
+          },
+          {
+            "frame": 960,
+            "raw_hex": "100394"
+          },
+          {
+            "frame": 962,
+            "raw_hex": "100394"
+          },
+          {
+            "frame": 964,
+            "raw_hex": "10038a"
+          },
+          {
+            "frame": 966,
+            "raw_hex": "100382"
+          },
+          {
+            "frame": 968,
+            "raw_hex": "10037c"
+          },
+          {
+            "frame": 970,
+            "raw_hex": "10037c"
+          },
+          {
+            "frame": 972,
+            "raw_hex": "100375"
+          },
+          {
+            "frame": 974,
+            "raw_hex": "100368"
+          },
+          {
+            "frame": 976,
+            "raw_hex": "100361"
+          },
+          {
+            "frame": 978,
+            "raw_hex": "10035f"
+          },
+          {
+            "frame": 980,
+            "raw_hex": "100351"
+          },
+          {
+            "frame": 982,
+            "raw_hex": "100348"
+          },
+          {
+            "frame": 984,
+            "raw_hex": "100341"
+          },
+          {
+            "frame": 986,
+            "raw_hex": "100330"
+          },
+          {
+            "frame": 988,
+            "raw_hex": "10032b"
+          },
+          {
+            "frame": 990,
+            "raw_hex": "100315"
+          },
+          {
+            "frame": 992,
+            "raw_hex": "10030f"
+          },
+          {
+            "frame": 994,
+            "raw_hex": "100307"
+          },
+          {
+            "frame": 996,
+            "raw_hex": "1002f9"
+          },
+          {
+            "frame": 998,
+            "raw_hex": "1002ec"
+          },
+          {
+            "frame": 1000,
+            "raw_hex": "1002db"
+          },
+          {
+            "frame": 1002,
+            "raw_hex": "1002cf"
+          },
+          {
+            "frame": 1004,
+            "raw_hex": "1002bc"
+          },
+          {
+            "frame": 1006,
+            "raw_hex": "1002b0"
+          },
+          {
+            "frame": 1008,
+            "raw_hex": "1002a4"
+          },
+          {
+            "frame": 1010,
+            "raw_hex": "100292"
+          },
+          {
+            "frame": 1012,
+            "raw_hex": "100286"
+          },
+          {
+            "frame": 1014,
+            "raw_hex": "100272"
+          },
+          {
+            "frame": 1016,
+            "raw_hex": "100266"
+          },
+          {
+            "frame": 1018,
+            "raw_hex": "10025c"
+          },
+          {
+            "frame": 1020,
+            "raw_hex": "100251"
+          },
+          {
+            "frame": 1022,
+            "raw_hex": "100246"
+          },
+          {
+            "frame": 1024,
+            "raw_hex": "10023a"
+          },
+          {
+            "frame": 1026,
+            "raw_hex": "10022f"
+          },
+          {
+            "frame": 1028,
+            "raw_hex": "10022c"
+          },
+          {
+            "frame": 1030,
+            "raw_hex": "10021c"
+          },
+          {
+            "frame": 1032,
+            "raw_hex": "100213"
+          },
+          {
+            "frame": 1034,
+            "raw_hex": "100203"
+          },
+          {
+            "frame": 1036,
+            "raw_hex": "1001f8"
+          },
+          {
+            "frame": 1038,
+            "raw_hex": "1001ee"
+          },
+          {
+            "frame": 1040,
+            "raw_hex": "1001dd"
+          },
+          {
+            "frame": 1042,
+            "raw_hex": "1001d0"
+          },
+          {
+            "frame": 1046,
+            "raw_hex": "1001c2"
+          },
+          {
+            "frame": 1048,
+            "raw_hex": "1001b8"
+          },
+          {
+            "frame": 1050,
+            "raw_hex": "1001ae"
+          },
+          {
+            "frame": 1054,
+            "raw_hex": "1001a5"
+          },
+          {
+            "frame": 1056,
+            "raw_hex": "10019e"
+          },
+          {
+            "frame": 1058,
+            "raw_hex": "100193"
+          },
+          {
+            "frame": 1060,
+            "raw_hex": "10018c"
+          },
+          {
+            "frame": 1064,
+            "raw_hex": "100183"
+          },
+          {
+            "frame": 1068,
+            "raw_hex": "100171"
+          },
+          {
+            "frame": 1070,
+            "raw_hex": "100165"
+          },
+          {
+            "frame": 1072,
+            "raw_hex": "10014d"
+          },
+          {
+            "frame": 1074,
+            "raw_hex": "10013d"
+          },
+          {
+            "frame": 1078,
+            "raw_hex": "10012b"
+          },
+          {
+            "frame": 1082,
+            "raw_hex": "100114"
+          },
+          {
+            "frame": 1086,
+            "raw_hex": "100108"
+          },
+          {
+            "frame": 1088,
+            "raw_hex": "1000fe"
+          },
+          {
+            "frame": 1094,
+            "raw_hex": "1000f1"
+          },
+          {
+            "frame": 1096,
+            "raw_hex": "1000e4"
+          },
+          {
+            "frame": 1100,
+            "raw_hex": "1000c4"
+          },
+          {
+            "frame": 1104,
+            "raw_hex": "100099"
+          },
+          {
+            "frame": 1108,
+            "raw_hex": "10007a"
+          },
+          {
+            "frame": 1122,
+            "raw_hex": "100030"
+          },
+          {
+            "frame": 1138,
+            "raw_hex": "10001f"
+          }
+        ]
+      },
+      "expected_metrics": {
+        "FVC_L": 3.04,
+        "FEV1_L": 3.04,
+        "PEF_Lps": 9.9,
+        "FEF2575_Lps": 7.23,
+        "FET_s": 0.92,
+        "FEV1_FVC_pct": 100.0,
+        "EVol_mL": 140.0,
+        "FEF25_Lps": 9.9,
+        "FEF50_Lps": 8.11,
+        "FEF75_Lps": 4.77,
+        "FEV3_L": 3.04,
+        "FEV3_FVC_pct": 100.0
+      }
+    },
+    {
+      "name": "lenta",
+      "source_capture": "jeringa_3L_lenta_01.pcapng",
+      "source_sha256": "f62c4ec803c38954f83f5feac78773ca694726a6c30c02a79a7a8fee781479c2",
+      "a2": {
+        "frame": 2090,
+        "raw_hex": "001a01f4027300080000bbb80000012e004f00510034003602320000000000000106012e0106000000430034007800000000000000000000000000000000000000000000000000bd02720000000000000000011500000000000000000000000000000000000000000000000000000000003b0000003c0000"
+      },
+      "a3": {
+        "frame": 2094,
+        "raw_hex": "00030007000700070009000a000b000b000b000b000c000c000c000c000b000a0009000900090009000900090009000800090009000a000a000900080008000800080007000700070007000700070008000900080008000800080008000800080009000a000a000b000a00090009000800070007000500000001000400060008000a000d000f001200140018001b001e00200023002500270029002c002e0031003300360038003a003c003e00400042004400460048004a004c004d004f0051005400560058005a005c005e0060006300650068006a006d006f0071007300740075007600770078007800780078"
+      },
+      "live": {
+        "step": {
+          "frame": 42,
+          "raw_hex": "30012c"
+        },
+        "idle": {
+          "frame": 44,
+          "raw_hex": "ff0000"
+        },
+        "flow_negative": {
+          "frame": 258,
+          "raw_hex": "10ffbd"
+        },
+        "flow_positive": {
+          "frame": 936,
+          "raw_hex": "100027"
+        },
+        "stop_ack": {
+          "frame": 2086,
+          "raw_hex": "040000"
+        },
+        "records": [
+          {
+            "frame": 252,
+            "raw_hex": "100000"
+          },
+          {
+            "frame": 258,
+            "raw_hex": "10ffbd"
+          },
+          {
+            "frame": 264,
+            "raw_hex": "10ff88"
+          },
+          {
+            "frame": 268,
+            "raw_hex": "10ff70"
+          },
+          {
+            "frame": 272,
+            "raw_hex": "10ff5d"
+          },
+          {
+            "frame": 276,
+            "raw_hex": "10ff4f"
+          },
+          {
+            "frame": 278,
+            "raw_hex": "10ff42"
+          },
+          {
+            "frame": 284,
+            "raw_hex": "10ff36"
+          },
+          {
+            "frame": 288,
+            "raw_hex": "10ff31"
+          },
+          {
+            "frame": 290,
+            "raw_hex": "10ff2d"
+          },
+          {
+            "frame": 294,
+            "raw_hex": "10ff2a"
+          },
+          {
+            "frame": 298,
+            "raw_hex": "10ff26"
+          },
+          {
+            "frame": 302,
+            "raw_hex": "10ff24"
+          },
+          {
+            "frame": 304,
+            "raw_hex": "10ff23"
+          },
+          {
+            "frame": 308,
+            "raw_hex": "10ff24"
+          },
+          {
+            "frame": 312,
+            "raw_hex": "10ff25"
+          },
+          {
+            "frame": 316,
+            "raw_hex": "10ff28"
+          },
+          {
+            "frame": 318,
+            "raw_hex": "10ff2a"
+          },
+          {
+            "frame": 322,
+            "raw_hex": "10ff2c"
+          },
+          {
+            "frame": 326,
+            "raw_hex": "10ff30"
+          },
+          {
+            "frame": 330,
+            "raw_hex": "10ff31"
+          },
+          {
+            "frame": 332,
+            "raw_hex": "10ff32"
+          },
+          {
+            "frame": 334,
+            "raw_hex": "10ff32"
+          },
+          {
+            "frame": 340,
+            "raw_hex": "10ff33"
+          },
+          {
+            "frame": 342,
+            "raw_hex": "10ff34"
+          },
+          {
+            "frame": 346,
+            "raw_hex": "10ff36"
+          },
+          {
+            "frame": 350,
+            "raw_hex": "10ff36"
+          },
+          {
+            "frame": 354,
+            "raw_hex": "10ff37"
+          },
+          {
+            "frame": 356,
+            "raw_hex": "10ff37"
+          },
+          {
+            "frame": 362,
+            "raw_hex": "10ff37"
+          },
+          {
+            "frame": 364,
+            "raw_hex": "10ff38"
+          },
+          {
+            "frame": 370,
+            "raw_hex": "10ff3a"
+          },
+          {
+            "frame": 372,
+            "raw_hex": "10ff3c"
+          },
+          {
+            "frame": 376,
+            "raw_hex": "10ff3e"
+          },
+          {
+            "frame": 380,
+            "raw_hex": "10ff3e"
+          },
+          {
+            "frame": 384,
+            "raw_hex": "10ff3e"
+          },
+          {
+            "frame": 386,
+            "raw_hex": "10ff3c"
+          },
+          {
+            "frame": 392,
+            "raw_hex": "10ff3b"
+          },
+          {
+            "frame": 394,
+            "raw_hex": "10ff39"
+          },
+          {
+            "frame": 396,
+            "raw_hex": "10ff36"
+          },
+          {
+            "frame": 398,
+            "raw_hex": "10ff33"
+          },
+          {
+            "frame": 404,
+            "raw_hex": "10ff30"
+          },
+          {
+            "frame": 406,
+            "raw_hex": "10ff2d"
+          },
+          {
+            "frame": 408,
+            "raw_hex": "10ff2a"
+          },
+          {
+            "frame": 414,
+            "raw_hex": "10ff28"
+          },
+          {
+            "frame": 416,
+            "raw_hex": "10ff26"
+          },
+          {
+            "frame": 420,
+            "raw_hex": "10ff25"
+          },
+          {
+            "frame": 422,
+            "raw_hex": "10ff25"
+          },
+          {
+            "frame": 428,
+            "raw_hex": "10ff26"
+          },
+          {
+            "frame": 430,
+            "raw_hex": "10ff26"
+          },
+          {
+            "frame": 434,
+            "raw_hex": "10ff27"
+          },
+          {
+            "frame": 438,
+            "raw_hex": "10ff2a"
+          },
+          {
+            "frame": 440,
+            "raw_hex": "10ff2c"
+          },
+          {
+            "frame": 444,
+            "raw_hex": "10ff2e"
+          },
+          {
+            "frame": 448,
+            "raw_hex": "10ff30"
+          },
+          {
+            "frame": 450,
+            "raw_hex": "10ff32"
+          },
+          {
+            "frame": 454,
+            "raw_hex": "10ff34"
+          },
+          {
+            "frame": 458,
+            "raw_hex": "10ff37"
+          },
+          {
+            "frame": 460,
+            "raw_hex": "10ff3a"
+          },
+          {
+            "frame": 466,
+            "raw_hex": "10ff3f"
+          },
+          {
+            "frame": 468,
+            "raw_hex": "10ff43"
+          },
+          {
+            "frame": 470,
+            "raw_hex": "10ff49"
+          },
+          {
+            "frame": 474,
+            "raw_hex": "10ff4e"
+          },
+          {
+            "frame": 478,
+            "raw_hex": "10ff54"
+          },
+          {
+            "frame": 482,
+            "raw_hex": "10ff59"
+          },
+          {
+            "frame": 484,
+            "raw_hex": "10ff5f"
+          },
+          {
+            "frame": 488,
+            "raw_hex": "10ff64"
+          },
+          {
+            "frame": 492,
+            "raw_hex": "10ff6a"
+          },
+          {
+            "frame": 498,
+            "raw_hex": "10ff71"
+          },
+          {
+            "frame": 502,
+            "raw_hex": "10ff75"
+          },
+          {
+            "frame": 508,
+            "raw_hex": "10ff78"
+          },
+          {
+            "frame": 512,
+            "raw_hex": "10ff7c"
+          },
+          {
+            "frame": 516,
+            "raw_hex": "10ff7e"
+          },
+          {
+            "frame": 520,
+            "raw_hex": "10ff80"
+          },
+          {
+            "frame": 526,
+            "raw_hex": "10ff81"
+          },
+          {
+            "frame": 530,
+            "raw_hex": "10ff82"
+          },
+          {
+            "frame": 534,
+            "raw_hex": "10ff83"
+          },
+          {
+            "frame": 540,
+            "raw_hex": "10ff84"
+          },
+          {
+            "frame": 544,
+            "raw_hex": "10ff84"
+          },
+          {
+            "frame": 548,
+            "raw_hex": "10ff85"
+          },
+          {
+            "frame": 554,
+            "raw_hex": "10ff87"
+          },
+          {
+            "frame": 558,
+            "raw_hex": "10ff8a"
+          },
+          {
+            "frame": 564,
+            "raw_hex": "10ff8d"
+          },
+          {
+            "frame": 566,
+            "raw_hex": "10ff90"
+          },
+          {
+            "frame": 572,
+            "raw_hex": "10ff97"
+          },
+          {
+            "frame": 578,
+            "raw_hex": "10ff9b"
+          },
+          {
+            "frame": 584,
+            "raw_hex": "10ff9f"
+          },
+          {
+            "frame": 590,
+            "raw_hex": "10ffa4"
+          },
+          {
+            "frame": 594,
+            "raw_hex": "10ffa8"
+          },
+          {
+            "frame": 600,
+            "raw_hex": "10ffac"
+          },
+          {
+            "frame": 606,
+            "raw_hex": "10ffae"
+          },
+          {
+            "frame": 612,
+            "raw_hex": "10ffaf"
+          },
+          {
+            "frame": 618,
+            "raw_hex": "10ffb0"
+          },
+          {
+            "frame": 622,
+            "raw_hex": "10ffb0"
+          },
+          {
+            "frame": 628,
+            "raw_hex": "10ffb0"
+          },
+          {
+            "frame": 634,
+            "raw_hex": "10ffb2"
+          },
+          {
+            "frame": 642,
+            "raw_hex": "10ffb4"
+          },
+          {
+            "frame": 648,
+            "raw_hex": "10ffb7"
+          },
+          {
+            "frame": 652,
+            "raw_hex": "10ffbb"
+          },
+          {
+            "frame": 658,
+            "raw_hex": "10ffbf"
+          },
+          {
+            "frame": 666,
+            "raw_hex": "10ffc4"
+          },
+          {
+            "frame": 674,
+            "raw_hex": "10ffc9"
+          },
+          {
+            "frame": 684,
+            "raw_hex": "10ffce"
+          },
+          {
+            "frame": 692,
+            "raw_hex": "10ffcd"
+          },
+          {
+            "frame": 702,
+            "raw_hex": "10ffca"
+          },
+          {
+            "frame": 712,
+            "raw_hex": "10ffd6"
+          },
+          {
+            "frame": 792,
+            "raw_hex": "10fff9"
+          },
+          {
+            "frame": 936,
+            "raw_hex": "100027"
+          },
+          {
+            "frame": 946,
+            "raw_hex": "10002b"
+          },
+          {
+            "frame": 960,
+            "raw_hex": "10002e"
+          },
+          {
+            "frame": 968,
+            "raw_hex": "10002f"
+          },
+          {
+            "frame": 976,
+            "raw_hex": "100030"
+          },
+          {
+            "frame": 982,
+            "raw_hex": "100032"
+          },
+          {
+            "frame": 994,
+            "raw_hex": "100039"
+          },
+          {
+            "frame": 1002,
+            "raw_hex": "10003e"
+          },
+          {
+            "frame": 1008,
+            "raw_hex": "100040"
+          },
+          {
+            "frame": 1016,
+            "raw_hex": "100042"
+          },
+          {
+            "frame": 1026,
+            "raw_hex": "100045"
+          },
+          {
+            "frame": 1032,
+            "raw_hex": "100046"
+          },
+          {
+            "frame": 1040,
+            "raw_hex": "100045"
+          },
+          {
+            "frame": 1048,
+            "raw_hex": "100045"
+          },
+          {
+            "frame": 1056,
+            "raw_hex": "100046"
+          },
+          {
+            "frame": 1062,
+            "raw_hex": "100047"
+          },
+          {
+            "frame": 1068,
+            "raw_hex": "10004a"
+          },
+          {
+            "frame": 1078,
+            "raw_hex": "10004d"
+          },
+          {
+            "frame": 1084,
+            "raw_hex": "10004e"
+          },
+          {
+            "frame": 1088,
+            "raw_hex": "100050"
+          },
+          {
+            "frame": 1096,
+            "raw_hex": "100051"
+          },
+          {
+            "frame": 1102,
+            "raw_hex": "100050"
+          },
+          {
+            "frame": 1108,
+            "raw_hex": "10004f"
+          },
+          {
+            "frame": 1116,
+            "raw_hex": "10004c"
+          },
+          {
+            "frame": 1122,
+            "raw_hex": "100047"
+          },
+          {
+            "frame": 1130,
+            "raw_hex": "100043"
+          },
+          {
+            "frame": 1140,
+            "raw_hex": "10003e"
+          },
+          {
+            "frame": 1148,
+            "raw_hex": "10003c"
+          },
+          {
+            "frame": 1152,
+            "raw_hex": "10003b"
+          },
+          {
+            "frame": 1162,
+            "raw_hex": "10003a"
+          },
+          {
+            "frame": 1168,
+            "raw_hex": "10003a"
+          },
+          {
+            "frame": 1174,
+            "raw_hex": "10003b"
+          },
+          {
+            "frame": 1182,
+            "raw_hex": "10003c"
+          },
+          {
+            "frame": 1190,
+            "raw_hex": "10003d"
+          },
+          {
+            "frame": 1198,
+            "raw_hex": "10003d"
+          },
+          {
+            "frame": 1204,
+            "raw_hex": "10003c"
+          },
+          {
+            "frame": 1212,
+            "raw_hex": "10003d"
+          },
+          {
+            "frame": 1224,
+            "raw_hex": "10003c"
+          },
+          {
+            "frame": 1232,
+            "raw_hex": "10003a"
+          },
+          {
+            "frame": 1238,
+            "raw_hex": "100038"
+          },
+          {
+            "frame": 1248,
+            "raw_hex": "100039"
+          },
+          {
+            "frame": 1254,
+            "raw_hex": "10003b"
+          },
+          {
+            "frame": 1262,
+            "raw_hex": "10003e"
+          },
+          {
+            "frame": 1268,
+            "raw_hex": "100042"
+          },
+          {
+            "frame": 1278,
+            "raw_hex": "100043"
+          },
+          {
+            "frame": 1286,
+            "raw_hex": "100042"
+          },
+          {
+            "frame": 1290,
+            "raw_hex": "10003f"
+          },
+          {
+            "frame": 1302,
+            "raw_hex": "10003a"
+          },
+          {
+            "frame": 1310,
+            "raw_hex": "100035"
+          },
+          {
+            "frame": 1318,
+            "raw_hex": "100033"
+          },
+          {
+            "frame": 1328,
+            "raw_hex": "100034"
+          },
+          {
+            "frame": 1338,
+            "raw_hex": "100035"
+          },
+          {
+            "frame": 1346,
+            "raw_hex": "100036"
+          },
+          {
+            "frame": 1354,
+            "raw_hex": "100036"
+          },
+          {
+            "frame": 1366,
+            "raw_hex": "100034"
+          },
+          {
+            "frame": 1374,
+            "raw_hex": "100032"
+          },
+          {
+            "frame": 1384,
+            "raw_hex": "100030"
+          },
+          {
+            "frame": 1394,
+            "raw_hex": "10002f"
+          },
+          {
+            "frame": 1404,
+            "raw_hex": "100030"
+          },
+          {
+            "frame": 1408,
+            "raw_hex": "100031"
+          },
+          {
+            "frame": 1416,
+            "raw_hex": "100031"
+          },
+          {
+            "frame": 1428,
+            "raw_hex": "10002e"
+          },
+          {
+            "frame": 1434,
+            "raw_hex": "10002c"
+          },
+          {
+            "frame": 1444,
+            "raw_hex": "10002b"
+          },
+          {
+            "frame": 1456,
+            "raw_hex": "100031"
+          },
+          {
+            "frame": 1464,
+            "raw_hex": "100036"
+          },
+          {
+            "frame": 1470,
+            "raw_hex": "10003a"
+          },
+          {
+            "frame": 1476,
+            "raw_hex": "10003c"
+          },
+          {
+            "frame": 1486,
+            "raw_hex": "10003b"
+          },
+          {
+            "frame": 1494,
+            "raw_hex": "100038"
+          },
+          {
+            "frame": 1500,
+            "raw_hex": "100036"
+          },
+          {
+            "frame": 1510,
+            "raw_hex": "100033"
+          },
+          {
+            "frame": 1518,
+            "raw_hex": "100034"
+          },
+          {
+            "frame": 1526,
+            "raw_hex": "100034"
+          },
+          {
+            "frame": 1532,
+            "raw_hex": "100035"
+          },
+          {
+            "frame": 1544,
+            "raw_hex": "100034"
+          },
+          {
+            "frame": 1550,
+            "raw_hex": "100033"
+          },
+          {
+            "frame": 1558,
+            "raw_hex": "100033"
+          },
+          {
+            "frame": 1570,
+            "raw_hex": "100035"
+          },
+          {
+            "frame": 1578,
+            "raw_hex": "100036"
+          },
+          {
+            "frame": 1586,
+            "raw_hex": "10003a"
+          },
+          {
+            "frame": 1594,
+            "raw_hex": "10003d"
+          },
+          {
+            "frame": 1604,
+            "raw_hex": "10003f"
+          },
+          {
+            "frame": 1612,
+            "raw_hex": "100041"
+          },
+          {
+            "frame": 1618,
+            "raw_hex": "100043"
+          },
+          {
+            "frame": 1624,
+            "raw_hex": "100045"
+          },
+          {
+            "frame": 1634,
+            "raw_hex": "100044"
+          },
+          {
+            "frame": 1640,
+            "raw_hex": "100043"
+          },
+          {
+            "frame": 1646,
+            "raw_hex": "100041"
+          },
+          {
+            "frame": 1656,
+            "raw_hex": "10003d"
+          },
+          {
+            "frame": 1664,
+            "raw_hex": "10003a"
+          },
+          {
+            "frame": 1672,
+            "raw_hex": "100038"
+          },
+          {
+            "frame": 1682,
+            "raw_hex": "100034"
+          },
+          {
+            "frame": 1690,
+            "raw_hex": "100032"
+          },
+          {
+            "frame": 1700,
+            "raw_hex": "100031"
+          },
+          {
+            "frame": 1712,
+            "raw_hex": "10002d"
+          },
+          {
+            "frame": 1724,
+            "raw_hex": "100029"
+          },
+          {
+            "frame": 1740,
+            "raw_hex": "100021"
+          },
+          {
+            "frame": 1754,
+            "raw_hex": "10001d"
+          },
+          {
+            "frame": 1778,
+            "raw_hex": "100014"
+          },
+          {
+            "frame": 1864,
+            "raw_hex": "060000"
+          }
+        ]
+      },
+      "expected_metrics": {
+        "FVC_L": 3.02,
+        "FEV1_L": 0.79,
+        "PEF_Lps": 0.81,
+        "FEF2575_Lps": 0.54,
+        "FET_s": 5.62,
+        "FEV1_FVC_pct": 26.2,
+        "EVol_mL": 120.0,
+        "FEF25_Lps": 0.67,
+        "FEF50_Lps": 0.52,
+        "FEF75_Lps": 0.52,
+        "FEV3_L": 1.89,
+        "FEV3_FVC_pct": 62.6
+      }
+    }
+  ]
+}

@@ -1,0 +1,80 @@
+"""Observed MiniSpir II slow EVC/IVC: 40/period-ms, 20/volume, A2.
+
+The volume stream is preserved exactly as Winspiro stores CurvePoints.
+Recorded EVC/IVC and tidal measurements are mapped without CPFS analysis.
+Missing directional results remain absent, rather than becoming zero litres.
+"""
+import hashlib
+from .mir_protocol import MirProtocolError, _bytes, _words, parse_record, PROFILE
+
+PROFILE_FIELDS = {'ic':44, 'erv':46, 'vt':47, 've':48,
+                  'respiratory_rate':49, 'ti':50, 'te':51, 'vt_ti':52, 'ti_ttot':53}
+
+
+def decode_interval(record):
+    tag, word = parse_record(record)
+    if tag != 0x40 or not 1 <= word <= 1000:
+        raise MirProtocolError('Inicio de volumen MIR sin intervalo válido')
+    return word / 1000
+
+
+def decode_volume(word):
+    # Native parser 0x24e9935..0x24e9983: (BE16 - 5000) / 100.
+    return (word - 5000) / 100
+
+
+def decode_result(a2, stream, requested_direction=None):
+    a2 = _bytes(a2, 120, 'Bloque A2 SVC')
+    stream = _bytes(stream, label='Registros SVC')
+    if len(stream) < 9 or len(stream) % 3:
+        raise MirProtocolError('Registros SVC MIR incompletos')
+    interval = decode_interval(stream[:3])
+    words = _words(a2)
+    if requested_direction not in (None,'evc','ivc'):
+        raise ValueError('Dirección SVC MIR inválida')
+    if words[3] not in (2,3) or words[45] != max(words[42],words[43]) or not words[45]:
+        raise MirProtocolError('A2 fuera del perfil SVC EVC/IVC MIR observado')
+    direction = ('evc' if not words[43] else 'ivc' if not words[42]
+                 else requested_direction or 'both')
+    curve = [(0., 0., 0.)]
+    for i in range(3, len(stream), 3):
+        tag, word = parse_record(stream[i:i+3])
+        if tag != 0x20:
+            raise MirProtocolError('Registro fuera del perfil de volumen SVC MIR')
+        curve.append((len(curve)*interval, decode_volume(word), 0.))
+    profile = words[3] == 3
+    values = {key:words[index]/100 if profile and words[index] else None
+              for key,index in PROFILE_FIELDS.items()}
+    name = {'evc':'espiratoria','ivc':'inspiratoria','both':'EVC/IVC'}[direction]
+    notice = f'MIR · SVC {name} en validación; no constituye liberación clínica.'
+    if not profile:
+        notice += ' Sin perfil respiratorio medido: IC, ERV y VT no informados.'
+    mismatch = (f'El equipo informó {direction.upper()}; se había solicitado {requested_direction.upper()}. Revisá la maniobra.'
+                if requested_direction and direction != requested_direction else None)
+    return {
+        'measurement_type': 'svc', 'algorithm': 'mir-svc-device-v3',
+        'direction': direction, 'requested_direction':requested_direction,
+        'svc': words[45]/100, 'evc': words[42]/100 if words[42] else None,
+        'ivc': words[43]/100 if words[43] else None,
+        **values, 'mvv': None, 'frequency': None,
+        'duration': curve[-1][0], 'effort_duration': None,
+        'marker_time': None, 'baseline_volume': None,
+        'acq_curve': curve, 'warnings': ([mismatch] if mismatch else []) + [notice],
+        'validation_notice': notice + (' '+mismatch if mismatch else ''),
+        'mir': {'profile': PROFILE, 'mode': 'svc', 'results_source': 'device-a2',
+                'measured_directions': [key for key,index in (('evc',42),('ivc',43)) if words[index]],
+                'tidal_profile_measured': profile,
+                'profile_parameter_words': dict(PROFILE_FIELDS),
+                'a2': {'raw_hex': a2.hex(), 'words_be16': words,
+                       'sha256': hashlib.sha256(a2).hexdigest()},
+                'svc_stream': {'raw_hex': stream.hex(), 'interval_s': interval,
+                               'sha256': hashlib.sha256(stream).hexdigest(),
+                               'volume_source': '(BE16-5000)/100-L',
+                               'time_source': 'device-40-interval-ms',
+                               'n_volumes': len(curve)-1},
+                'supported_scope': {'mode': 'svc', 'direction': direction,
+                                    'a2_mapping': 'evc-word42-ivc-word43-vc-word45',
+                                    'vc_rule': 'device-vc-equals-max-evc-ivc',
+                                    'ic_erv_vt': 'device-a2-profile' if profile else 'not-measured',
+                                    'clinical_release': False}},
+    }

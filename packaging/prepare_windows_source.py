@@ -13,10 +13,15 @@ def build_archive(root=ROOT, destination=None):
     destination=Path(destination or root/'dist-installer/NeumoFlow-Fuentes-Windows-x64.zip')
     files={p.relative_to(root).as_posix():p for p in (root/'app').rglob('*.py') if '__pycache__' not in p.parts}
     files.update({p.relative_to(root).as_posix():p for p in (root/'tests').glob('test_*.py')})
+    files.update({p.relative_to(root).as_posix():p for p in (root/'tests/fixtures').glob('mir_*.json')})
     files.update({p.relative_to(root).as_posix():p for p in (root/'app/data/icons').glob('*.svg')})
     files.update({p.relative_to(root).as_posix():p for p in (root/'app/data/brand').glob('*') if p.suffix in ('.svg','.png','.ico')})
+    files.update({p.relative_to(root).as_posix():p for p in (root/'app/data/devices').glob('*') if p.suffix in ('.jpg','.png','.md')})
     for name in ('README.md','requirements.txt','requirements-build.txt','app/data/lup1.cfg',
                  'tests/fixtures/wfa_low_flow.json.gz','tests/fixtures/gli_2022_oracle.csv','tests/fixtures/gli_volumes_2021_oracle.csv',
+                 'tests/fixtures/mir_minispir_ii_19.json',
+                 'tests/fixtures/mir_neumoflow_20261128.json',
+                 'tests/fixtures/mir_winspiro_stored_20261127.json',
                  'app/data/gli_global_2022.json','app/data/gli_volumes_2021.json','app/data/GLI-NOTICE.txt','packaging/README.md',
                  'packaging/espirometro.spec','packaging/espirometro.iss',
                  'packaging/constraints-windows.txt','packaging/build-windows.ps1',

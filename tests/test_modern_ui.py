@@ -95,7 +95,7 @@ class ModernUiTests(TestCase):
         self.qt.processEvents()
         for page, controls in (
             (w.measurement_page, (w.maneuver_button, w.zero_button, w.delete_button)),
-            (w.svc_page, (w.svc_page.start, w.svc_page.mark, w.svc_page.remove)),
+            (w.svc_page, (w.svc_page.start, w.svc_page.adjust_reference, w.svc_page.remove)),
             (w.mvv_page, (w.mvv_page.start, w.mvv_page.mark, w.mvv_page.remove)),
         ):
             w.stack.setCurrentWidget(page)
@@ -239,7 +239,9 @@ class ModernUiTests(TestCase):
             w = self.window
             for button, enabled_color, disabled_color in (
                     (w.zero_button, '#20303d', '#85949d'),
-                    (w.delete_button, '#087f83', '#85949d'),
+                    (w.delete_button, '#b42318', '#85949d'),
+                    (w.svc_page.remove, '#b42318', '#85949d'),
+                    (w.mvv_page.remove, '#b42318', '#85949d'),
                     (w.maneuver_button, '#ffffff', '#566d76'),
                     (w.patients_button, '#ffffff', '#8195a0')):
                 for mode, expected in ((QIcon.Normal, enabled_color), (QIcon.Disabled, disabled_color)):
@@ -332,8 +334,7 @@ class ModernUiTests(TestCase):
             w = self.window
             w.show()
             for page, combo in ((w.mvv_page, w.mvv_page.option),
-                                (w.svc_page, w.svc_page.option),
-                                (w.mvv_page, w.mvv_page.phase)):
+                                (w.svc_page, w.svc_page.option)):
                 w.stack.setCurrentWidget(page)
                 self.qt.processEvents()
                 popup = combo.view().window()

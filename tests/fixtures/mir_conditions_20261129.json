@@ -1,0 +1,180 @@
+{
+  "source_sha256": "41cb49bca85e87fe59553a0b7017a3744cf093ed668f3dd18bd49cef6dd985fe",
+  "usb_log_sha256": "c38274b14a1e5c533409958e803d4b2e0f398829d036c372ba19c75b79f5d24d",
+  "conditions": {
+    "identity": {
+      "profile": "minispir-ii-1.9-observed",
+      "profile_code": 13,
+      "profile_variant": 194,
+      "firmware": "1.9",
+      "serial": "C07416",
+      "raw_hex": "0d312e3900c24330373431360105010001000200000000000100000000000000"
+    },
+    "expiration_raw": -275,
+    "inspiration_raw": -512,
+    "expiration_pct": -2.75,
+    "inspiration_pct": -5.12,
+    "coefficients_wire_hex": "feedfe00",
+    "reported_in87_raw_hex": "870436",
+    "reported_in87_factor": 1.078,
+    "coefficients_written": false,
+    "capture_started": false,
+    "policy": {
+      "version": "mir-device-results-pass-through-v1",
+      "metrics_source": "device-a2",
+      "host_btps_applied": false,
+      "host_calibration_applied": false,
+      "calibration_source": "device-stored-coefficients",
+      "btps_source": "device",
+      "manufacturer_expiratory_btps_factor": 1.026,
+      "manufacturer_inspiratory_btps": "device-temperature-dependent",
+      "reference": "MIR MiniSpir User Manual rev1.9 pp5-6",
+      "in87_semantics": "reported-factor-not-assigned-to-a-direction",
+      "syringe_setting_disables_device_btps": false
+    }
+  },
+  "commands": [
+    0,
+    129,
+    0,
+    0
+  ],
+  "queries": [
+    1,
+    1,
+    135
+  ],
+  "usb_events": [
+    {
+      "event": "session",
+      "host_monotonic_s": 157106.613881014,
+      "schema_version": 1,
+      "driver_id": "mir-minispir-ii",
+      "status": "bench-only-experimental"
+    },
+    {
+      "event": "command",
+      "host_monotonic_s": 157106.61753407,
+      "request": 0
+    },
+    {
+      "event": "bulk",
+      "host_monotonic_s": 157106.617753086,
+      "endpoint": 129,
+      "raw_hex": "0d312e3900c24330373431360105010001000200000000000100000000000000"
+    },
+    {
+      "event": "identity",
+      "host_monotonic_s": 157106.617784104,
+      "profile": "minispir-ii-1.9-observed",
+      "profile_code": 13,
+      "profile_variant": 194,
+      "firmware": "1.9",
+      "serial": "C07416",
+      "raw_hex": "0d312e3900c24330373431360105010001000200000000000100000000000000"
+    },
+    {
+      "event": "command",
+      "host_monotonic_s": 157106.619544124,
+      "request": 129
+    },
+    {
+      "event": "query",
+      "host_monotonic_s": 157106.623544531,
+      "request": 1,
+      "raw_hex": "fefeed"
+    },
+    {
+      "event": "query",
+      "host_monotonic_s": 157106.627547592,
+      "request": 1,
+      "raw_hex": "fdfe00"
+    },
+    {
+      "event": "command",
+      "host_monotonic_s": 157106.629547446,
+      "request": 0
+    },
+    {
+      "event": "bulk",
+      "host_monotonic_s": 157106.629698417,
+      "endpoint": 129,
+      "raw_hex": "0d312e3900c24330373431360105010001000200000000000100000000000000"
+    },
+    {
+      "event": "identity",
+      "host_monotonic_s": 157106.62972699,
+      "profile": "minispir-ii-1.9-observed",
+      "profile_code": 13,
+      "profile_variant": 194,
+      "firmware": "1.9",
+      "serial": "C07416",
+      "raw_hex": "0d312e3900c24330373431360105010001000200000000000100000000000000"
+    },
+    {
+      "event": "query",
+      "host_monotonic_s": 157106.645562068,
+      "request": 135,
+      "raw_hex": "870436"
+    },
+    {
+      "event": "command",
+      "host_monotonic_s": 157106.647552979,
+      "request": 0
+    },
+    {
+      "event": "bulk",
+      "host_monotonic_s": 157106.647689069,
+      "endpoint": 129,
+      "raw_hex": "0d312e3900c24330373431360105010001000200000000000100000000000000"
+    },
+    {
+      "event": "identity",
+      "host_monotonic_s": 157106.647712333,
+      "profile": "minispir-ii-1.9-observed",
+      "profile_code": 13,
+      "profile_variant": 194,
+      "firmware": "1.9",
+      "serial": "C07416",
+      "raw_hex": "0d312e3900c24330373431360105010001000200000000000100000000000000"
+    },
+    {
+      "event": "measurement_conditions_readonly",
+      "host_monotonic_s": 157106.647765358,
+      "identity": {
+        "profile": "minispir-ii-1.9-observed",
+        "profile_code": 13,
+        "profile_variant": 194,
+        "firmware": "1.9",
+        "serial": "C07416",
+        "raw_hex": "0d312e3900c24330373431360105010001000200000000000100000000000000"
+      },
+      "expiration_raw": -275,
+      "inspiration_raw": -512,
+      "expiration_pct": -2.75,
+      "inspiration_pct": -5.12,
+      "coefficients_wire_hex": "feedfe00",
+      "reported_in87_raw_hex": "870436",
+      "reported_in87_factor": 1.078,
+      "coefficients_written": false,
+      "capture_started": false,
+      "policy": {
+        "version": "mir-device-results-pass-through-v1",
+        "metrics_source": "device-a2",
+        "host_btps_applied": false,
+        "host_calibration_applied": false,
+        "calibration_source": "device-stored-coefficients",
+        "btps_source": "device",
+        "manufacturer_expiratory_btps_factor": 1.026,
+        "manufacturer_inspiratory_btps": "device-temperature-dependent",
+        "reference": "MIR MiniSpir User Manual rev1.9 pp5-6",
+        "in87_semantics": "reported-factor-not-assigned-to-a-direction",
+        "syringe_setting_disables_device_btps": false
+      }
+    },
+    {
+      "event": "session_closed",
+      "host_monotonic_s": 157106.64793589
+    }
+  ]
+}

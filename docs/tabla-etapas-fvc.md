@@ -51,9 +51,10 @@ nueva maniobra PRE en un estudio que ya pasó a POST.
 ## Revisión de calidad por parámetro
 
 La columna **Calidad** muestra los avisos de la maniobra y la evaluación separada
-de FEV1 y FVC. Por ahora no se muestra el botón de revisión manual. Se conservan
-el detector, las marcas de la curva, las decisiones guardadas y la herramienta de
-confirmar/descartar para una futura presentación de esa funcionalidad.
+de FEV1 y FVC. No hay ventanas de revisión manual ni botones de confirmar o
+descartar eventos. La selección del resultado final se controla con el tilde
+**Incluir**, tanto para CPFS/D como para MIR. Se conservan el detector, las
+marcas de la curva y las decisiones de estudios guardados anteriormente.
 
 La curva seleccionada muestra el intervalo sospechoso en ambos gráficos: ámbar
 si está pendiente y rojo si una revisión guardada confirmó el evento. Las
@@ -61,16 +62,19 @@ sospechas descartadas no se marcan. Los resultados medidos y muestras originales
 permanecen intactos, y las decisiones existentes se conservan al exportar `.espiro`.
 
 La evaluación de FEV1 y FVC es independiente. Una sospecha de tos durante el
-primer segundo desde el T0 guardado pone FEV1 en revisión; confirmarla impide usar
-ese FEV1 en los mejores valores, sin invalidar automáticamente FVC. Un cierre
+primer segundo desde el T0 guardado pone FEV1 en revisión; confirmarla conserva
+esa advertencia, sin excluir automáticamente FEV1 ni FVC. Un cierre
 glótico o interrupción confirmados afectan FVC y, si intersectan el primer
 segundo, también FEV1. La falta de meseta requiere revisar FVC, sin descartar por
 ese motivo FEV1. El detector no reconoce todas las alternativas de fin espiratorio.
-Los índices de flujo PEF/FEF se retienen de forma conservadora cuando hay eventos
-sin descartar o problemas en los parámetros de base.
+Las advertencias sobre los índices de flujo PEF/FEF también se conservan cuando
+hay eventos sin descartar o problemas en los parámetros de base.
 
-Para nuevas capturas, «Incluir» selecciona la maniobra, pero solo sus parámetros
-sin alertas pendientes o confirmadas aportan al compuesto, sumario e historial.
+«Incluir» controla la selección completa: todos los parámetros medidos de las
+maniobras tildadas aportan al compuesto, sumario, informe e historial, incluso
+si hay un mal inicio, final sin meseta o artefactos pendientes o confirmados.
+Solo destildar la maniobra la excluye. Las alertas no cambian los valores, no
+borran muestras y no convierten valores ausentes en mediciones disponibles.
 El borrador de interpretación exige al menos tres valores disponibles por cada
 parámetro principal y comprueba la repetibilidad de esos valores por separado.
 Se conservan las referencias y la calidad originales de Breeze. Las capturas
@@ -95,7 +99,7 @@ validados por esa norma.
 
 La franja junto a PRE/POST muestra el progreso automáticamente, sin abrir una
 ventana adicional. Cuenta FEV1 y FVC por separado, únicamente entre maniobras
-incluidas y valores sin alertas de los controles disponibles. PRE y POST no se
+incluidas y con valores disponibles, aunque tengan alertas. PRE y POST no se
 mezclan. El estado del dispositivo sigue en una etiqueta independiente.
 
 - Al iniciar: realizar una maniobra.
@@ -124,3 +128,58 @@ implementados**. No se presenta como una graduación ATS/ERS validada y requiere
 revisión de curvas/esfuerzo. No cambia la selección de valores ni las reglas del
 borrador de interpretación. La decisión de continuar o finalizar corresponde al
 operador, considerando también la tolerancia del paciente.
+
+## Inicio automático de SVC en CPFS/D
+
+En SVC ya no se solicita pulsar «Comenzar esfuerzo lento». Se registra la
+respiración tranquila y después la excursión máxima elegida (EVC o IVC).
+La pantalla señala **Inicio estimado** mediante una línea vertical; la marca
+aparece cuando la excursión se diferencia de las anteriores, ubicada
+retrospectivamente al comienzo de esa fase. No detiene la captura ni decide
+la inclusión de la maniobra.
+
+El estimador `svc-excursion-onset-v1` compara el volumen de la fase preparatoria
+(inspiratoria para EVC, espiratoria para IVC) con la mediana de hasta tres fases
+previas del mismo sentido. Requiere al menos dos como referencia y un aumento
+hasta el mayor de 1,8 veces la mediana o la mediana más 0,20 L. Son umbrales de
+una **heurística de segmentación**, no límites clínicos de aceptabilidad ni
+prueba de que se alcanzaron los volúmenes máximos. Falta validarla con registros
+reales diversos. Si no puede estimar el inicio, conserva la captura e informa
+el motivo; no inventa una marca ni IC/ERV. Sigue haciendo falta una referencia
+espiratoria estable para informar IC y ERV.
+
+La misma estimación se usa en vivo y al finalizar. El tiempo, su origen
+`automatic` y la versión del estimador quedan guardados junto a la adquisición
+completa; se muestran al reabrir y en la curva del informe. Las marcas manuales
+anteriores siguen siendo legibles. La definición manual del intervalo de MVV
+continúa vigente y no se altera.
+
+## Cuatro respiraciones y ajuste opcional de IC/ERV
+
+La guía de SVC cuenta cuatro respiraciones normales antes de pedir la excursión
+máxima. Una pausa de flujo de al menos 0,20 s permite contar la última espiración
+completa sin exigir una inspiración extra. La detección del esfuerzo sigue
+siendo automática: las cuatro respiraciones son una guía de preparación, no un
+bloqueo de captura ni un criterio de exclusión. Si se comienza antes, se registra
+el aviso y se conservan los valores disponibles.
+
+En una SVC guardada, seleccionar su fila y pulsar **Ajustar IC/ERV** abre una
+ventana opcional. Se elige el nivel espiratorio de referencia haciendo clic en
+el gráfico o cambiando su valor. La línea horizontal muestra ese nivel; la línea
+vertical sigue indicando el inicio del esfuerzo. **Referencia automática**
+recupera en la vista previa el nivel estimado originalmente, si existe.
+Cancelar no modifica el estudio. Guardar cambia únicamente IC y ERV y añade el
+historial de referencias; no cambia SVC, curva, muestras, etapa ni inclusión.
+
+Con volumen positivo espiratorio y extremos originales `Vmin`/`Vmax`, se usa
+`IC = referencia − Vmin` y `ERV = Vmax − referencia`; por tanto `IC + ERV = SVC`.
+La referencia debe quedar entre esos extremos. Se comprueba que la SVC guardada
+coincida con el recorrido de la curva antes de permitir un ajuste; no se aplica
+esta corrección a curvas de escala o procedencia incompatibles. Una huella del
+registro vincula el ajuste a la curva y su historial se valida al importar.
+Los valores ajustados y la referencia llegan al sumario y al informe.
+
+Esta guía y la herramienta son compartidas por las mediciones SVC compatibles.
+El controlador MiniSpir aún declara FVC exclusivamente; para habilitar su SVC
+falta contrastar la secuencia USB SVC de Winspiro. No se sustituye una SVC por
+una descarga FVC ni se aplica procesamiento CPFS a los datos MIR.

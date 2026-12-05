@@ -20,6 +20,7 @@ from app import db
 from app.breeze_cow import read_cow, FVL_BLOBS
 from app.breeze_source import decode_source_blob
 from app.breeze_references import reference_records, METHOD
+from app.import_identity import PatientIndex,identity,normal,batch_conflicts
 
 FORMAT = 'espirometro.studies'
 VERSION = 3
@@ -59,6 +60,7 @@ class Study:
     warnings: list = field(default_factory=list)
     duplicate_id: int | None = None
     respiratory: list = field(default_factory=list)
+    patient_review: dict = field(default_factory=dict)
 
     @property
     def uid(self):
@@ -71,6 +73,7 @@ class StoredStudy(Study):
         super().__init__(study.patient, {**study.session, 'source_json': None}, [], study.filename,
                          study.warnings, study.duplicate_id)
         self.maneuver_count = len(study.maneuvers) + len(study.respiratory)
+        self.patient_review = study.patient_review
         self.directory = directory  # Keep files alive even in a selected subset.
         self.path = Path(directory.name) / f'{index}.json'
         try:
@@ -82,7 +85,7 @@ class StoredStudy(Study):
     def load(self):
         data = _load(self.path.read_bytes())
         return Study(**data, filename=self.filename, warnings=self.warnings,
-                     duplicate_id=self.duplicate_id)
+                     duplicate_id=self.duplicate_id,patient_review=self.patient_review)
 
 
 def materialize(study):
@@ -131,7 +134,9 @@ def _date(value, optional=False):
             return
         except ValueError:
             pass
-    if not isinstance(value, str) or 'T' not in value:
+    # Historical calibration timestamps use SQLite's space separator. Both
+    # forms are ISO datetimes; preserve their original text during transfer.
+    if not isinstance(value, str) or len(value)<11 or value[10] not in ('T',' '):
         raise TransferError('Fecha de estudio inválida')
     try:
         datetime.fromisoformat(value)
@@ -178,6 +183,9 @@ def validate(study):
             validate_policy(source["reference_policy"])
         except ValueError as exc:
             raise TransferError(str(exc)) from exc
+    if source.get('origin')=='winspiro':
+        from app.winspiro_references import validate as validate_winspiro_references
+        validate_winspiro_references(source)
     if source.get('origin') == 'breeze':
         predicted = source.get('predicted', {})
         if (not isinstance(predicted, dict) or any(key not in METRICS or not _numeric(value) or value <= 0
@@ -215,6 +223,12 @@ def validate(study):
             raise TransferError('Curva SVC/MVV inválida')
         if any(b[0]<=a[0] for a,b in zip(curve,curve[1:])):
             raise TransferError('Tiempos de curva SVC/MVV inválidos')
+        if 'svc_reference_adjustment' in result or 'svc_reference_history' in result:
+            from app.svc_reference import validate_adjustment
+            try:
+                validate_adjustment(result)
+            except (ValueError,TypeError) as exc:
+                raise TransferError(str(exc)) from exc
         if not isinstance(_load(measurement['samples_json']),list):
             raise TransferError('Muestras SVC/MVV inválidas')
     if len(study.maneuvers) > 10000:
@@ -239,6 +253,16 @@ def validate(study):
         samples = _load(maneuver['samples_json'])
         if not isinstance(params, dict) or not isinstance(errors, list) or any(not isinstance(x, str) for x in errors) or not isinstance(samples, list):
             raise TransferError('Procesamiento de maniobra inválido')
+        if 'winspiro_drawing' in params:
+            drawing=params['winspiro_drawing']
+            if not isinstance(drawing,dict):raise TransferError('Dibujo Winspiro inválido')
+            for key in ('flow_volume','volume_time'):
+                points=drawing.get(key)
+                if (not isinstance(points,list) or len(points)>1000000 or any(
+                    not isinstance(p,list) or len(p)!=2 or not all(_numeric(v) for v in p) for p in points)):
+                    raise TransferError('Puntos Winspiro inválidos')
+            if any(b[0]<a[0] for a,b in zip(drawing['volume_time'],drawing['volume_time'][1:])):
+                raise TransferError('Tiempos Winspiro inválidos')
         for key in ('acq_curve', 'vol_curve'):
             curve = params.get(key, [])
             if not isinstance(curve, list) or len(curve) > 1000000:
@@ -248,6 +272,12 @@ def validate(study):
                 if not isinstance(point, list) or len(point) != 3 or not all(_numeric(x) for x in point) or point[0] < last:
                     raise TransferError('Curva con tiempos o valores inválidos')
                 last = point[0]
+        if 'mir_quality_review' in params or 'mir_quality_reviews' in params:
+            from app.devices.mir_review import validate_review
+            try:
+                validate_review(params)
+            except (ValueError, TypeError) as exc:
+                raise TransferError(str(exc)) from exc
         if 'quality_version' in params:
             from app.fvc_quality import validate_quality
             try:
@@ -377,19 +407,54 @@ def read_package(path):
         raise TransferError('No se pudo leer el paquete .espiro') from exc
 
 
-def _patient_match(conn, study):
+def _patient_match(conn, study, choice=None):
     p = study.patient
+    link=conn.execute('SELECT * FROM import_patient_links WHERE source_uid=?',(p['transfer_uid'],)).fetchone()
+    if choice:
+        if choice.get('source_identity')!=identity(p):
+            raise TransferError('La identidad de origen cambió. Volvé a revisar el paciente.')
+        target=conn.execute('SELECT * FROM patients WHERE id=?',(choice.get('patient_id'),)).fetchone() if choice.get('patient_id') else None
+        if choice.get('patient_id') and (target is None or identity(dict(target))!=choice.get('target_identity')):
+            raise TransferError('La ficha de destino cambió. Volvé a revisar el paciente.')
+        owner=conn.execute('SELECT id FROM patients WHERE transfer_uid=?',(p['transfer_uid'],)).fetchone()
+        if owner and (owner['id']!=(target['id'] if target else link['patient_id'] if link else None)):
+            raise TransferError('El identificador de origen ya pertenece a otra ficha; no se pueden trasladar sus estudios.')
+        if link:
+            if (target and target['id']!=link['patient_id']) or (not target and link['identity_json']!=identity(p)):
+                raise TransferError('La vinculación guardada del paciente cambió; revisá su identidad.')
+            return conn.execute('SELECT * FROM patients WHERE id=?',(link['patient_id'],)).fetchone()
+        if target:return target
+        if choice.get('create_new'):
+            dni=choice.get('dni') or None
+            if dni and conn.execute('SELECT 1 FROM patients WHERE dni=?',(dni,)).fetchone():
+                raise TransferError('El DNI de la ficha nueva ya existe. Elegí la ficha existente u otro DNI.')
+            return None
+        raise TransferError('Falta elegir la ficha de destino')
+    if link:
+        if link['identity_json']!=identity(p):
+            direct=conn.execute('SELECT * FROM patients WHERE transfer_uid=?',(p['transfer_uid'],)).fetchone()
+            if direct and identity(dict(direct))==identity(p):return direct
+            raise TransferError('La identidad de origen difiere de la vinculación guardada; requiere revisión.')
+        target=conn.execute('SELECT * FROM patients WHERE id=?',(link['patient_id'],)).fetchone()
+        if target is None:raise TransferError('La ficha vinculada ya no existe; requiere revisión.')
+        return target
     by_uid = conn.execute('SELECT * FROM patients WHERE transfer_uid = ?', (p['transfer_uid'],)).fetchone()
     by_dni = conn.execute('SELECT * FROM patients WHERE dni = ?', (p['dni'],)).fetchone() if p['dni'] else None
     if by_uid and by_dni and by_uid['id'] != by_dni['id']:
         raise TransferError('Conflicto de identidad: el ID y el DNI corresponden a pacientes diferentes')
     if by_uid and (by_uid['dni'] or '') != (p['dni'] or ''):
         raise TransferError('El identificador del paciente coincide pero su DNI cambió; revisá la ficha')
+    if by_dni and not by_uid and _load(study.session.get('source_json') or '{}').get('origin')=='winspiro':
+        # SubjectCode is a source identifier, not necessarily a national ID.
+        # Never attach another person's tests merely because that code collides.
+        if (any(normal(by_dni[k])!=normal(p[k]) for k in ('first_name','last_name')) or
+                (by_dni['birth_date'] and p['birth_date'] and by_dni['birth_date']!=p['birth_date'])):
+            raise TransferError('El DNI/ID de Winspiro coincide con una ficha de otra identidad. Revisá SubjectCode y la ficha antes de importar.')
     return by_uid or by_dni
 
 
-def _duplicate(conn, study):
-    patient = _patient_match(conn, study)
+def _duplicate(conn, study, choice=None):
+    patient = _patient_match(conn, study,choice)
     exact = conn.execute('SELECT * FROM sessions WHERE transfer_uid = ?', (study.uid,)).fetchone()
     if exact:
         if not patient or exact['patient_id'] != patient['id']:
@@ -410,30 +475,49 @@ def scan_folder(folder, progress=None, cancelled=None, spool=False):
     directory = tempfile.TemporaryDirectory(prefix='neumoflow-import-') if spool else None
     paths = []
     _checkpoint(progress, cancelled, 'Buscando archivos', 0, 0)
-    for path in Path(folder).iterdir():
+    selected=Path(folder)
+    for path in ([selected] if selected.is_file() else selected.iterdir()):
         _checkpoint(None, cancelled, '', 0, 0)
-        if path.suffix.lower() in ('.cow', '.espiro') and path.is_file():
+        if path.suffix.lower() in ('.cow', '.espiro', '.wdb', '.wsp') and path.is_file():
             paths.append(path)
     paths.sort()
     with db.connect() as conn:
+        patients=PatientIndex(conn)
         for number, path in enumerate(paths, 1):
             _checkpoint(progress, cancelled, 'Leyendo y comprobando duplicados', number-1, len(paths), path.name)
             try:
-                found = [read_breeze(path)] if path.suffix.lower() == '.cow' else read_package(path)
+                if path.suffix.lower() in ('.wdb','.wsp'):
+                    from app.winspiro_import import read_winspiro
+                    found,observations=read_winspiro(path,progress,cancelled)
+                    errors.extend(observations)
+                else:
+                    found = [read_breeze(path)] if path.suffix.lower() == '.cow' else read_package(path)
                 for study in found:
-                    study.duplicate_id = _duplicate(conn, study)
-                    natural = (study.patient['dni'] or study.patient['transfer_uid'], study.session['created_at'])
+                    study.patient_review=patients.review(study.patient)
+                    try:
+                        study.duplicate_id = _duplicate(conn, study)
+                    except TransferError as exc:
+                        study.patient_review['required']=True
+                        study.patient_review['error']=str(exc)
+                        study.duplicate_id=None
+                    natural = (study.patient['transfer_uid'], study.session['created_at'])
                     if study.uid in seen or natural in seen:
                         errors.append((path.name, 'El estudio ya figura en otro archivo de esta carpeta; se muestra una sola vez.'))
                         continue
                     seen.add(study.uid)
                     seen.add(natural)
-                    if _patient_match(conn, study):
+                    if study.patient_review.get('match_id'):
                         study.warnings.append('Ficha existente: se conservan sus datos personales.')
                     studies.append(StoredStudy(study, directory, len(studies)) if spool else study)
+            except TransferCancelled:
+                raise
             except (ValueError, OSError, sqlite3.Error) as exc:
                 errors.append((path.name, str(exc)))
             _checkpoint(progress, cancelled, 'Leyendo y comprobando duplicados', number, len(paths), path.name)
+    conflicts=batch_conflicts(studies)
+    for study in studies:
+        if study.patient['transfer_uid'] in conflicts:
+            study.patient_review.update(required=True,error=conflicts[study.patient['transfer_uid']],batch_conflict=True)
     return studies, errors
 
 
@@ -445,7 +529,12 @@ def _insert(conn, table, fields, record, extra=None):
                         tuple(values.values())).lastrowid
 
 
-def import_studies(studies, replace=False, progress=None, cancelled=None):
+def _remember_patient_choice(conn,study,patient_id):
+    conn.execute('''INSERT OR REPLACE INTO import_patient_links(source_uid,identity_json,patient_id,created_at)
+        VALUES(?,?,?,?)''',(study.patient['transfer_uid'],identity(study.patient),patient_id,datetime.now().isoformat()))
+
+
+def import_studies(studies, replace=False, progress=None, cancelled=None,patient_choices=None):
     if not studies:
         raise TransferError('No hay estudios seleccionados')
     for index, study in enumerate(studies):
@@ -453,7 +542,8 @@ def import_studies(studies, replace=False, progress=None, cancelled=None):
         validate(materialize(study))
     if len({s.uid for s in studies}) != len(studies):
         raise TransferError('La selección contiene estudios repetidos')
-    if len({(s.patient['dni'] or s.patient['transfer_uid'], s.session['created_at']) for s in studies}) != len(studies):
+    patient_choices=patient_choices or {}
+    if len({((patient_choices.get(s.patient['transfer_uid']) or {}).get('patient_id') or s.patient['transfer_uid'], s.session['created_at']) for s in studies}) != len(studies):
         raise TransferError('La selección contiene estudios del mismo paciente y fecha repetidos')
     backup, imported, skipped, replaced = None, 0, 0, 0
     session_ids = {}
@@ -461,10 +551,21 @@ def import_studies(studies, replace=False, progress=None, cancelled=None):
         # All writers in this process use SQLite; recheck matches under the lock.
         conn.execute('BEGIN IMMEDIATE')
         try:
+            patients=PatientIndex(conn)
+            conflicts=batch_conflicts(studies)
+            source_identities={}
+            for study in studies:
+                uid=study.patient['transfer_uid'];snapshot=identity(study.patient)
+                if uid in source_identities and source_identities[uid]!=snapshot:
+                    raise TransferError('Hay fichas de origen diferentes con el mismo identificador; revisá los archivos.')
+                source_identities[uid]=snapshot
+                review=patients.review(study.patient)
+                if (review['required'] or uid in conflicts) and uid not in patient_choices:
+                    raise TransferError('Posible coincidencia con otro paciente u otra identidad: revisá el paciente antes de importar.')
             duplicates = []
             for index, study in enumerate(studies):
                 _checkpoint(progress, cancelled, 'Comprobando duplicados', index, len(studies), study.filename)
-                duplicates.append(_duplicate(conn, study))
+                duplicates.append(_duplicate(conn, study,patient_choices.get(study.patient['transfer_uid'])))
             if replace and any(duplicates):
                 _checkpoint(progress, cancelled, 'Creando copia de seguridad', 0, 0)
                 backup_dir = Path(db.DB_PATH).parent / 'backups'
@@ -476,19 +577,33 @@ def import_studies(studies, replace=False, progress=None, cancelled=None):
             for index, preview in enumerate(studies):
                 _checkpoint(progress, cancelled, 'Importando estudios', index, len(studies), preview.filename)
                 study = materialize(preview)
-                duplicate = _duplicate(conn, study)
+                choice=patient_choices.get(study.patient['transfer_uid'])
+                duplicate = _duplicate(conn, study,choice)
                 if duplicate and not replace:
+                    if choice:
+                        patient=_patient_match(conn,study,choice)
+                        _remember_patient_choice(conn,study,patient['id'])
                     session_ids[study.uid] = duplicate
                     skipped += 1
                     continue
-                patient = _patient_match(conn, study)
-                patient_id = patient['id'] if patient else _insert(conn, 'patients', PATIENT_FIELDS, study.patient)
+                patient = _patient_match(conn, study,choice)
+                personal={**study.patient}
+                if choice and choice.get('create_new'):personal['dni']=choice.get('dni') or None
+                patient_id = patient['id'] if patient else _insert(conn, 'patients', PATIENT_FIELDS, personal)
+                if choice:
+                    _remember_patient_choice(conn,study,patient_id)
+                session_record=study.session
+                if choice or (patient and patient['transfer_uid']!=study.patient['transfer_uid']):
+                    source=_load(study.session['source_json'] or '{}')
+                    source['patient_import']={'source_patient':study.patient,'decision':'existing' if patient else 'new',
+                                              'destination_uid':patient['transfer_uid'] if patient else personal['transfer_uid']}
+                    session_record={**study.session,'source_json':_json(source)}
                 if duplicate:
                     conn.execute('DELETE FROM respiratory_measurements WHERE session_id = ?', (duplicate,))
                     conn.execute('DELETE FROM maneuvers WHERE session_id = ?', (duplicate,))
                     conn.execute('DELETE FROM sessions WHERE id = ?', (duplicate,))
                     replaced += 1
-                session_id = _insert(conn, 'sessions', SESSION_FIELDS, study.session, {'patient_id': patient_id})
+                session_id = _insert(conn, 'sessions', SESSION_FIELDS, session_record, {'patient_id': patient_id})
                 session_ids[study.uid] = session_id
                 for maneuver in study.maneuvers:
                     _insert(conn, 'maneuvers', MANEUVER_FIELDS, maneuver, {'session_id': session_id})

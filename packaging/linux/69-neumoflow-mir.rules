@@ -1,0 +1,2 @@
+# MIR MiniSpir II experimental. Sólo el usuario de la sesión local activa.
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="152b", ATTR{idProduct}=="0003", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"

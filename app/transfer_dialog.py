@@ -48,6 +48,7 @@ class TransferDialog(QDialog):
         self.changed = False
         self.task = None
         self.items = []
+        self.patient_choices = {}
         self.rendering = False
         self.cancel_render = False
         self.fill_timer = QTimer(self)
@@ -58,7 +59,7 @@ class TransferDialog(QDialog):
         layout = QVBoxLayout(self)
         intro = QLabel('Elegí los estudios que querés guardar en un archivo .espiro. Incluye pacientes, '
                        'resultados, curvas e informes para volver a importarlos en esta aplicación.' if exporting else
-                       'Elegí una carpeta con archivos COW de Breeze (6.2 / 6.4.1) o paquetes .espiro. '
+                       'Elegí una base Winspiro (.wdb/.wsp) o una carpeta con bases Winspiro, COW de Breeze (6.2 / 6.4.1) o paquetes .espiro. '
                        'Revisá la lista y seleccioná los estudios antes de importar. Se leen los archivos de esa carpeta, sin subcarpetas.')
         intro.setWordWrap(True)
         layout.addWidget(intro)
@@ -66,8 +67,12 @@ class TransferDialog(QDialog):
         self.folder_button = QPushButton('Elegir carpeta…')
         set_button_icon(self.folder_button, QStyle.SP_DialogOpenButton)
         self.folder_button.clicked.connect(self.choose_folder)
+        self.winspiro_button=QPushButton('Elegir base Winspiro…')
+        set_button_icon(self.winspiro_button,QStyle.SP_DialogOpenButton)
+        self.winspiro_button.clicked.connect(self.choose_winspiro)
         if not exporting:
             tools.addWidget(self.folder_button)
+            tools.addWidget(self.winspiro_button)
         self.location = QLabel('')
         self.location.setWordWrap(True)
         tools.addWidget(self.location, 1)
@@ -77,6 +82,10 @@ class TransferDialog(QDialog):
         self.select_none.clicked.connect(lambda: self.select_rows(False))
         tools.addWidget(self.select_all)
         tools.addWidget(self.select_none)
+        self.review_button=QPushButton('Revisar pacientes…')
+        self.review_button.setVisible(not exporting)
+        self.review_button.clicked.connect(lambda:self.review_patients())
+        tools.addWidget(self.review_button)
         layout.addLayout(tools)
         self.table = QTableWidget(0, 8)
         self.table.setHorizontalHeaderLabels(['Elegir', 'Paciente', 'DNI / ID', 'Fecha del estudio', 'Maniobras', 'Formato', 'Estado', 'Archivo'])
@@ -124,8 +133,8 @@ class TransferDialog(QDialog):
             self.fill_table()
 
     def set_busy(self, busy):
-        for widget in (self.action, self.folder_button, self.select_all, self.select_none,
-                       self.replace_box, self.close_button, self.table):
+        for widget in (self.action, self.folder_button, self.winspiro_button, self.select_all, self.select_none,
+                       self.replace_box, self.close_button, self.table,self.review_button):
             widget.setEnabled(not busy)
         self.action.setEnabled(not busy and bool(self.items))
         self.progress_bar.setVisible(busy)
@@ -183,13 +192,24 @@ class TransferDialog(QDialog):
             super().closeEvent(event)
 
     def choose_folder(self):
-        dialog = file_dialog(self, 'Carpeta de estudios para importar', 'Estudios (*.cow *.espiro)')
+        dialog = file_dialog(self, 'Carpeta de estudios para importar', 'Estudios (*.cow *.espiro *.wdb *.wsp)')
         dialog.setFileMode(QFileDialog.Directory)
         dialog.setOption(QFileDialog.ShowDirsOnly, True)
         folder = dialog.selectedFiles()[0] if dialog.exec() == QDialog.Accepted else ''
         dialog.deleteLater()
+        self.scan_location(folder)
+
+    def choose_winspiro(self):
+        dialog=file_dialog(self,'Base Winspiro para importar','Winspiro (*.wdb *.wsp)')
+        dialog.setFileMode(QFileDialog.ExistingFile)
+        path=dialog.selectedFiles()[0] if dialog.exec()==QDialog.Accepted else ''
+        dialog.deleteLater()
+        self.scan_location(path)
+
+    def scan_location(self,folder):
         if folder:
             self.items = []
+            self.patient_choices = {}
             self.errors = []
             self.table.setRowCount(0)
             self.location.setText(folder)
@@ -211,7 +231,7 @@ class TransferDialog(QDialog):
         if self.errors:
             # Keep errors visible after selecting a row as well.
             self.status.setToolTip(messages)
-            self.status.setText(self.status.text()+f' {len(self.errors)} archivos omitidos o con observaciones; detalles debajo.')
+            self.status.setText(self.status.text()+f' {len(self.errors)} observaciones de archivos o sesiones; detalles debajo.')
 
     def fill_table(self, callback=None):
         self.fill_callback = callback
@@ -249,9 +269,14 @@ class TransferDialog(QDialog):
                 values = ['', f"{item.patient['last_name']}, {item.patient['first_name']}", item.patient['dni'] or '',
                           item.session['created_at'], str(item.maneuver_count if isinstance(item, transfer.StoredStudy)
                                                          else len(item.maneuvers)+len(item.respiratory)),
-                          'Breeze COW' if item.filename.lower().endswith('.cow') else '.espiro',
-                          'Duplicado · se omite' if item.duplicate_id else 'Nuevo', item.filename]
+                          'Breeze COW' if item.filename.lower().endswith('.cow') else
+                          'Winspiro' if item.filename.lower().endswith(('.wdb','.wsp')) else '.espiro',
+                          self.import_state(item), item.filename]
                 duplicate = bool(item.duplicate_id)
+            try:
+                values[3] = datetime.fromisoformat(values[3]).strftime('%d/%m/%Y %H:%M')
+            except (TypeError, ValueError):
+                pass
             for j, value in enumerate(values):
                 cell = QTableWidgetItem(value)
                 if j == 0:
@@ -287,7 +312,59 @@ class TransferDialog(QDialog):
         # No implicit selection of duplicates: replacement needs the option AND the row.
         for i, item in enumerate(self.items):
             if not self.exporting and item.duplicate_id:
-                self.table.item(i, 6).setText('Duplicado · reemplazable' if enabled else 'Duplicado · se omite')
+                self.table.item(i, 6).setText(self.import_state(item))
+
+    def import_state(self,item):
+        if item.patient_review.get('required') and item.patient['transfer_uid'] not in self.patient_choices:
+            return 'Revisar paciente'
+        state=('Duplicado · reemplazable' if self.replace_box.isChecked() else 'Duplicado · se omite') if item.duplicate_id else 'Nuevo'
+        if item.patient['transfer_uid'] in self.patient_choices:state+=' · paciente revisado'
+        return state
+
+    def review_patients(self,required_only=False):
+        from app.import_identity import PatientIndex,batch_conflicts
+        from app.import_patient_dialog import ImportPatientDialog
+        selected=[item for i,item in enumerate(self.items) if self.table.item(i,0).checkState()==Qt.Checked]
+        if not selected:
+            QMessageBox.information(self,self.windowTitle(),'Seleccioná los estudios cuyos pacientes querés revisar.');return False
+        with transfer.db.connect() as conn:index=PatientIndex(conn)
+        conflicts=batch_conflicts(selected)
+        groups={}
+        for item in selected:groups.setdefault(item.patient['transfer_uid'],[]).append(item)
+        choices=dict(self.patient_choices);omitted=set();duplicates={}
+        reviewed=0
+        for uid,items in groups.items():
+            review=index.review(items[0].patient)
+            if uid in conflicts:review.update(required=True,error=conflicts[uid],batch_conflict=True)
+            if items[0].patient_review.get('error'):
+                review.update(required=True,error=items[0].patient_review['error'])
+            if required_only and (not review['required'] or uid in choices):continue
+            if not required_only and not review['required'] and not review['candidates']:continue
+            dialog=ImportPatientDialog(items[0].patient,review,self,len(items))
+            try:
+                if dialog.exec()!=QDialog.Accepted:return False
+                reviewed+=1
+                if dialog.omit:omitted.add(uid);continue
+                choice=dialog.choice
+                with transfer.db.connect() as conn:
+                    for item in self.items:
+                        if item.patient['transfer_uid']==uid:
+                            duplicates[item.uid]=transfer._duplicate(conn,item,choice)
+                choices[uid]=choice
+            except transfer.TransferError as exc:
+                QMessageBox.information(self,'Revisar paciente',str(exc));return False
+            finally:dialog.deleteLater()
+        self.patient_choices=choices
+        for row,item in enumerate(self.items):
+            if item.patient['transfer_uid'] in omitted:self.table.item(row,0).setCheckState(Qt.Unchecked)
+            if item.uid in duplicates:
+                if duplicates[item.uid] and not item.duplicate_id:self.table.item(row,0).setCheckState(Qt.Unchecked)
+                item.duplicate_id=duplicates[item.uid]
+            self.table.item(row,6).setText(self.import_state(item))
+        if not required_only and not reviewed:
+            QMessageBox.information(self,'Revisar pacientes','No se encontraron coincidencias con las fichas existentes entre los estudios seleccionados.')
+        self.show_details()
+        return True
 
     def show_details(self):
         if self.rendering:
@@ -297,9 +374,18 @@ class TransferDialog(QDialog):
             return
         item = transfer.materialize(self.items[row])
         text = [item.filename, f"{len(item.maneuvers)} FVC, {len(item.respiratory)} SVC/MVV; "
-                f"{sum(m['accepted'] for m in item.maneuvers)} incluidas en el sumario original."] + item.warnings
+                f"{sum(m['accepted'] for m in item.maneuvers)+sum(m['included'] for m in item.respiratory)} maniobras incluidas al importar."] + item.warnings
         if item.duplicate_id:
             text.append('Reemplazar sustituye las maniobras y el informe de este estudio. La ficha personal existente se conserva.')
+        choice=self.patient_choices.get(item.patient['transfer_uid'])
+        if choice:
+            if choice.get('patient_id'):
+                from app.import_identity import patient_label
+                target=transfer.db.get_patient(choice['patient_id'])
+                text.append('Destino elegido: '+(patient_label(dict(target)) if target else 'Ficha eliminada; volvé a revisar el paciente.'))
+            else:text.append('Destino elegido: ficha nueva · DNI: '+(choice.get('dni') or 'sin DNI'))
+        elif self.items[row].patient_review.get('required'):
+            text.append('Posible paciente duplicado: requiere revisión antes de importar.')
         if getattr(self, 'errors', []):
             text += ['', 'Archivos omitidos / observaciones (hasta 200):'] + [f'{name}: {message}' for name, message in self.errors[:200]]
         self.details.setPlainText('\n'.join(text))
@@ -321,10 +407,14 @@ class TransferDialog(QDialog):
             self.status.setText('Exportando y verificando el paquete…')
             self.start_task(lambda: (transfer.export_studies(path, [s['id'] for s in selected]), path), self.exported)
         else:
+            if not self.review_patients(required_only=True):return
+            selected=[item for i,item in enumerate(self.items) if self.table.item(i,0).checkState()==Qt.Checked]
+            if not selected:
+                self.status.setText('No quedan estudios seleccionados para importar.');return
             replace = self.replace_box.isChecked()
             self.status.setText('Importando estudios…')
             self.start_task(lambda progress, cancelled: transfer.import_studies(selected, replace=replace,
-                            progress=progress, cancelled=cancelled), self.imported, reporting=True)
+                            progress=progress, cancelled=cancelled,patient_choices=dict(self.patient_choices)), self.imported, reporting=True)
 
     def exported(self, result):
         count, path = result

@@ -1,6 +1,7 @@
 """Validate release tags and the exact assets published by GitHub Actions."""
 import argparse
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -11,6 +12,13 @@ def release_version(tag):
     if not match or any(len(p) > 5 or int(p) > 65535 for p in match.groups()):
         raise ValueError('Usar una etiqueta vX.Y.Z, con componentes entre 0 y 65535.')
     return tag[1:]
+
+
+def write_runtime_version(path,version):
+    version=release_version('v'+version)
+    path=Path(path);path.parent.mkdir(parents=True,exist_ok=True)
+    path.write_text(json.dumps({'version':version})+'\n',encoding='utf-8')
+    return path
 
 
 def verify_assets(directory, tag):

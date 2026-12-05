@@ -8,7 +8,7 @@ sin Internet.
 ## Estado
 
 Una versión anterior de la app Python y del ejecutable fue probada en la VM
-Windows 10 del mantenedor. El nuevo instalador NeumoFlow 1.0.2 debe compilarse
+Windows 10 del mantenedor. El nuevo instalador NeumoFlow 1.0.11 debe compilarse
 y probarse en Windows; las comprobaciones de fuentes en Linux no sustituyen esa prueba.
 El instalador integra ahora el paquete WinUSB exportado de esa VM, con su
 certificado público y coinstaladores originales. **Falta probar el instalador,
@@ -25,7 +25,7 @@ Requiere Internet para descargar dependencias al construir.
 2. Ejecutar `packaging\crear-instalador.cmd` en Windows.
 3. El script comprueba hashes y firma USB, ejecuta pruebas, empaqueta con
    PyInstaller, comprueba recursos/DLL del EXE y compila Inno Setup.
-4. Salida: `dist-installer\NeumoFlowSetup-1.0.2.exe`, junto con su SHA256.
+4. Salida: `dist-installer\NeumoFlowSetup-1.0.11.exe`, junto con su SHA256.
 5. Copiar ese EXE a Windows para probar la instalación completa.
 
 La primera vez se crea `.venv-win`. El paquete `libusb-package` usa el wheel
@@ -100,3 +100,14 @@ el nuevo EXE/instalador en Windows.
 - https://github.com/pbatard/libwdi/wiki/Zadig
 - https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/pnputil-command-syntax
 - https://doc.qt.io/qt-6.11/supported-platforms.html
+
+## Versión de la aplicación
+
+La versión visible en la aplicación y en los PDF se resuelve en `app/version.py`:
+en el checkout usa la etiqueta Git alcanzable; en los ejecutables usa el recurso
+`app/_build_version.json` incorporado por PyInstaller. `-Version` en Windows y
+`--version` en Linux fijan ese recurso y el número del instalador. GitHub Actions
+ya pasa la versión de la etiqueta de publicación a ambos compiladores.
+El self-test informa la versión efectiva y los compiladores comprueban que
+coincida con la del instalador. Una copia instalada conserva su propio número
+sin consultar las publicaciones nuevas por red.

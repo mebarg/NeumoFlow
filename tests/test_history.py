@@ -56,13 +56,60 @@ class HistoryTests(unittest.TestCase):
         sid=self.visit('2024-01-01T10:00:00')
         for svc,ic,erv,included in [(4.,2.,2.,True),(3.8,1.8,2.,True),(9.,5.,4.,False)]:
             mid=db.save_respiratory_measurement(sid,'svc','pre',dict(measurement_type="svc",svc=svc,ic=ic,erv=erv),[])
-            if included:db.include_respiratory_measurement(mid,True)
+            db.include_respiratory_measurement(mid,included)
         mid=db.save_respiratory_measurement(sid,'mvv','post',dict(measurement_type="mvv",mvv=None,mvv_estimate=100.),[])
         db.include_respiratory_measurement(mid,True)
         rows=patient_history(self.pid)
         self.assertEqual(rows[0]['values']['svc'],4.);self.assertAlmostEqual(rows[0]['values']['ic'],1.9)
         self.assertEqual(rows[0]['values']['erv'],2.);self.assertIsNone(rows[1]['values']['mvv'])
         self.assertEqual(patient_history(-1),[])
+
+    def test_svc_mvv_have_their_own_charts_and_print_without_losing_filters_or_patient_isolation(self):
+        from PySide6.QtCore import QThread,Qt
+        from PySide6.QtWidgets import QApplication
+        from app.main_window import MainWindow
+        qt=QApplication.instance() or QApplication([])
+        visits=[self.visit(f'{year}-01-01T10:00:00') for year in (2022,2023,2024)]
+        for index,sid in enumerate(visits):
+            self.maneuver(sid,3.,2.)
+            for kind,value in (('svc',4.+index/10),('mvv',100.+index*10)):
+                for phase in ('pre','post'):
+                    if index==1 and kind=='mvv':continue
+                    db.save_respiratory_measurement(sid,kind,phase,{'measurement_type':kind,kind:value+(0.1 if phase=='post' else 0)},[])
+            mid=db.save_respiratory_measurement(sid,'mvv','pre',{'measurement_type':'mvv','mvv':999.},[])
+            db.include_respiratory_measurement(mid,False)
+        before=[db.list_respiratory_measurements(sid) for sid in visits]
+        with patch.object(QThread,'start'):
+            w=MainWindow()
+            try:
+                w.current_patient_id=self.pid;w.show_patient_detail();page=w.history_page
+                self.assertEqual([c.key for c in page.charts],['fev1','fvc','pef','svc','mvv'])
+                for key,count in (('svc',6),('mvv',4)):
+                    chart=next(c for c in page.charts if c.key==key)
+                    chart.grab()
+                    self.assertEqual(len(chart.targets),count)
+                    self.assertTrue(all(r['values'][key]!=999. for _,r in chart.targets))
+                page.post.setChecked(False)
+                page.table.item(0,0).setCheckState(Qt.Unchecked)
+                payload=w._history_report_payload()
+                self.assertEqual(payload['chart_keys'],['fev1','fvc','pef','svc','mvv'])
+                self.assertEqual({r['session_id'] for r in payload['records']},set(visits[1:]))
+                self.assertEqual({r['phase'] for r in payload['records']},{'pre'})
+                path=Path(self.tmp.name)/'svc-mvv-trend.pdf';w.export_history_pdf(path)
+                with loaded_pdf(path) as pdf:
+                    texts=[pdf.getAllText(i).text() for i in range(pdf.pageCount())]
+                    self.assertGreaterEqual(pdf.pageCount(),2)
+                    self.assertIn('SVC',texts[-1]);self.assertIn('MVV',texts[-1])
+                    self.assertIn('L/min',texts[-1]);self.assertNotIn('999.00','\n'.join(texts))
+                other=db.create_patient('Otro','Paciente',dni='OTRO-TENDENCIA')
+                page.load(other)
+                self.assertEqual([c.key for c in page.charts],['fev1','fvc','pef'])
+                for key,container,combo,chart in page.chart_rows:
+                    if key in ('svc','mvv'):
+                        self.assertTrue(container.isHidden());self.assertEqual(chart.records,[])
+                        self.assertEqual(chart.targets,[])
+                self.assertEqual([db.list_respiratory_measurements(sid) for sid in visits],before)
+            finally:w.close()
 
     def test_ui_tab_chart_filters_point_selection_navigation_and_summary_match(self):
         from PySide6.QtCore import QThread, Qt

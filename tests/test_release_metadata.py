@@ -1,8 +1,14 @@
 import hashlib
 import importlib.util
+import json
+import os
+import runpy
+import sys
+from types import ModuleType,SimpleNamespace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location('release_metadata', ROOT/'packaging/release_metadata.py')
@@ -11,6 +17,38 @@ spec.loader.exec_module(release)
 
 
 class ReleaseMetadataTests(unittest.TestCase):
+    def test_windows_and_linux_specs_embed_the_requested_build_version(self):
+        hooks=ModuleType('PyInstaller.utils.hooks')
+        hooks.collect_data_files=lambda *args:[]
+        hooks.collect_dynamic_libs=lambda *args:[]
+        hooks.copy_metadata=lambda *args:[]
+        modules={'PyInstaller':ModuleType('PyInstaller'),'PyInstaller.utils':ModuleType('PyInstaller.utils'),
+                 'PyInstaller.utils.hooks':hooks}
+        for spec_name in ('espirometro.spec','neumoflow-linux.spec'):
+            with self.subTest(spec=spec_name),TemporaryDirectory() as folder:
+                root=Path(folder);(root/'app/data/devices').mkdir(parents=True);(root/'packaging').mkdir()
+                (root/'packaging/release_metadata.py').write_text((ROOT/'packaging/release_metadata.py').read_text())
+                captured=[]
+                def analysis(*args,**kwargs):
+                    captured.extend(kwargs['datas'])
+                    return SimpleNamespace(pure=[],scripts=[],binaries=[],datas=kwargs['datas'],zipfiles=[])
+                with patch.dict(sys.modules,modules),patch.object(sys,'path',list(sys.path)), \
+                     patch.dict(os.environ,{'NEUMOFLOW_BUILD_VERSION':'1.0.12'}):
+                    runpy.run_path(str(ROOT/'packaging'/spec_name),init_globals={
+                        'SPECPATH':str(root/'packaging'),'Analysis':analysis,
+                        'PYZ':lambda *args,**kwargs:None,'EXE':lambda *args,**kwargs:None,
+                        'COLLECT':lambda *args,**kwargs:None})
+                version_file=root/'build/_build_version.json'
+                self.assertEqual(json.loads(version_file.read_text()),{'version':'1.0.12'})
+                self.assertIn((str(version_file),'app'),[(str(p),d) for p,d in captured])
+
+    def test_runtime_version_resource_matches_explicit_installer_version(self):
+        with TemporaryDirectory() as folder:
+            path=release.write_runtime_version(Path(folder)/'build/_build_version.json','1.0.12')
+            self.assertEqual(json.loads(path.read_text()),{'version':'1.0.12'})
+            with self.assertRaises(ValueError):release.write_runtime_version(path,'1.0.12-beta')
+            self.assertEqual(json.loads(path.read_text()),{'version':'1.0.12'})
+
     def test_tag_requires_portable_numeric_version(self):
         self.assertEqual(release.release_version('v1.0.3'), '1.0.3')
         self.assertEqual(release.release_version('v65535.0.1'), '65535.0.1')

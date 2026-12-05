@@ -6,6 +6,33 @@ from PySide6.QtGui import QColor, QFont, QPalette, QAction
 from PySide6.QtWidgets import QLabel, QWidget, QHBoxLayout, QPushButton, QButtonGroup, QFileDialog, QStyleFactory, QToolButton, QDialogButtonBox, QStyle, QComboBox, QApplication, QDialog, QAbstractButton, QStyledItemDelegate, QStyleOptionViewItem
 
 
+class PatientStudyLink(QLabel):
+    activated = Signal()
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setTextFormat(Qt.PlainText)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFocusPolicy(Qt.StrongFocus)
+        self.setToolTip('Ver estudios del paciente')
+        self.setAccessibleName('Ver estudios del paciente')
+        self.setProperty('patientLink', True)
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.LeftButton and self.rect().contains(event.position().toPoint()):
+            self.activated.emit()
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+    def keyPressEvent(self, event):
+        if event.key() in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space):
+            self.activated.emit()
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+
 class PhaseTableDelegate(QStyledItemDelegate):
     """Keep predicted/stage/summary row colors visible under the application stylesheet."""
     def paint(self, painter, option, index):
@@ -252,6 +279,7 @@ QWidget#phaseControl { background: #e7edef; border-radius: 7px; }
 QLabel { background: transparent; }
 QLabel[role="muted"] { color: #627480; font-size: 12px; }
 QLabel[role="pageTitle"] { font-size: 24px; font-weight: 600; }
+QLabel[patientLink="true"]:hover { color: #087f83; text-decoration: underline; }
 QLabel[role="sectionTitle"] { font-size: 14px; font-weight: 600; }
 QLabel[role="eyebrow"] { color: #627480; font-size: 12px; }
 QLabel[role="timer"] { font-size: 23px; font-weight: 500; min-width: 64px; }
@@ -281,6 +309,7 @@ QFrame#sidebar QPushButton#newPatient { background: #087f83; color: #ffffff;
 QFrame#sidebar QPushButton#newPatient:hover { background: #0c9094; }
 QLabel#deviceStatus { color: #b6c8d1; font-size: 11px; }
 QLabel#deviceStatus[state="ready"] { color: #87ddc7; }
+QLabel#deviceStatus[state="offline"] { color: #f2bd87; }
 QPushButton { background: #ffffff; color: #20303d; border: 1px solid #cedbe1;
     border-radius: 7px; padding: 8px 13px; min-height: 18px; }
 QPushButton:hover { background: #edf4f5; border-color: #98b4bd; }
@@ -294,6 +323,10 @@ QPushButton[role="primary"][recording="true"] { background: #b63845; border-colo
 QPushButton[role="primary"]:disabled { background: #cbdadd; border-color: #cbdadd; color: #566d76; }
 QPushButton[role="link"] { background: transparent; color: #087f83; border: none;
     padding: 4px 6px; font-size: 12px; }
+QPushButton[role="danger"] { background: #fff5f5; color: #b42318; border: 1px solid #eab4b4; }
+QPushButton[role="danger"]:hover { background: #fee4e2; border-color: #d9857e; }
+QPushButton[role="danger"]:pressed { background: #fecdca; }
+QPushButton[role="danger"]:disabled { background: #f0f3f5; color: #85949d; border-color: #dbe4e8; }
 QPushButton[role="studyTab"] { background: transparent; border: none; border-radius: 0;
     border-bottom: 2px solid transparent; color: #627480; padding: 7px 2px; }
 QPushButton[role="studyTab"]:checked { color: #087f83; border-bottom-color: #087f83; }

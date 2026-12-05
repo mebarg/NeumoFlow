@@ -3,6 +3,7 @@ import re
 import sys
 
 from PySide6.QtWidgets import QApplication
+from app import __version__
 
 from app.main_window import MainWindow
 from app.branding import APP_NAME, app_icon
@@ -26,6 +27,7 @@ def main(argv=None):
         return run(options.self_test)
     app = QApplication([sys.argv[0], *qt_args])
     app.setApplicationName(APP_NAME)
+    app.setApplicationVersion(__version__)
     app.setApplicationDisplayName(APP_NAME)
     app.setWindowIcon(app_icon())
     window = MainWindow()

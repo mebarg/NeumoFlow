@@ -2,7 +2,7 @@ import math
 
 from app.plot_markers import draw_zscore_marker
 
-from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QWidget
 
@@ -32,6 +32,7 @@ CURVE_COLORS = [
 
 
 class CurveWidget(QWidget):
+    referencePicked = Signal(float)
     def __init__(self, mode, parent=None):
         super().__init__(parent)
         self.mode = mode
@@ -39,6 +40,10 @@ class CurveWidget(QWidget):
         self.curve_colors = []
         self.highlighted_curve = None
         self.quality_regions = []
+        self.time_markers = []
+        self.reference_levels = []
+        self.reference_editable = False
+        self._reference_geometry = None
         self.print_mode = False
         self.calibration_mode = False
         self._study_limits = None
@@ -62,6 +67,24 @@ class CurveWidget(QWidget):
     def set_quality_regions(self, regions):
         self.quality_regions = list(regions or [])
         self.update()
+
+    def set_time_markers(self, markers):
+        self.time_markers = [(float(t), str(label)) for t, label in markers if math.isfinite(t)]
+        self.update()
+
+    def set_reference_levels(self, levels):
+        self.reference_levels = [(float(v), str(label)) for v, label in levels if math.isfinite(v)]
+        self.update()
+
+    def mousePressEvent(self, event):
+        if self.reference_editable and event.button() == Qt.LeftButton and self._reference_geometry:
+            bounds, minimum, span = self._reference_geometry
+            if bounds.contains(event.position()):
+                value = minimum + (bounds.bottom()-event.position().y())/bounds.height()*span
+                self.referencePicked.emit(value)
+                event.accept()
+                return
+        super().mousePressEvent(event)
 
     def configure_study_axes(self, volume_l, time_s=10., flow_lps=12.):
         """Reserve both signs before capture; grow only when data exceed bounds."""
@@ -165,6 +188,8 @@ class CurveWidget(QWidget):
         span_x = max_x - min_x or 1.0
         span_y = max_y - min_y or 1.0
 
+        self._reference_geometry = (QRectF(bounds), min_y, span_y)
+
         def map_point(x, y):
             px = bounds.left() + ((x - min_x) / span_x) * bounds.width()
             py = bounds.bottom() - ((y - min_y) / span_y) * bounds.height()
@@ -216,6 +241,20 @@ class CurveWidget(QWidget):
                     painter.drawLine(px,bounds.top(),px,bounds.bottom())
                     painter.setPen(QColor(axis_color))
                     painter.drawText(QRectF(px-18,bounds.bottom()+4,36,16),Qt.AlignCenter,f'{value:g}')
+
+        if self.mode == 'volume_time':
+            for value, label in self.reference_levels:
+                if min_y <= value <= max_y:
+                    y = map_point(0, value).y()
+                    painter.setPen(QPen(QColor('#b45309'), 1.2, Qt.DashLine))
+                    painter.drawLine(QPointF(bounds.left(), y), QPointF(bounds.right(), y))
+                    painter.drawText(QRectF(bounds.left()+5, max(bounds.top()+3, y-21), 230, 20), Qt.AlignLeft, label)
+            for t, label in self.time_markers:
+                if min_x <= t <= max_x:
+                    x = map_point(t, 0).x()
+                    painter.setPen(QPen(QColor('#0f766e'), 1.2, Qt.DashLine))
+                    painter.drawLine(QPointF(x, bounds.top()), QPointF(x, bounds.bottom()))
+                    painter.drawText(QRectF(min(x+5, bounds.right()-115), bounds.top()+4, 112, 20), Qt.AlignLeft, label)
 
         for idx, curve in enumerate(self.curves):
             if self.mode == "flow_volume":

@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
-from PySide6.QtCore import QThread
+from PySide6.QtCore import QThread, Qt
 from PySide6.QtWidgets import QApplication, QDialog
 from app import db, spirometry
 from app.cpfs_signal import FlowSample
@@ -53,21 +53,21 @@ class FvcQualityTests(unittest.TestCase):
         self.assertEqual(assessment(params)['fev1']['state'], 'review')
         self.assertEqual(assessment(params)['fvc']['state'], 'clear')
 
-    def test_late_cough_does_not_invalidate_fev1_but_flow_indices_wait_for_review(self):
+    def test_late_cough_warns_without_excluding_flow_indices(self):
         params = curve_params('cough', 1.2)
         self.assertTrue(params['quality_events'])
         self.assertTrue(all(e['start_t0'] > 1 for e in params['quality_events']))
         for metric in ('fev1', 'fvc'):
             self.assertTrue(metric_eligible(record(params), metric))
         for metric in ('pef', 'fef2575'):
-            self.assertFalse(metric_eligible(record(params), metric))
+            self.assertTrue(metric_eligible(record(params), metric))
 
     def test_confirm_and_dismiss_early_cough_separates_fev1_and_fvc(self):
         original = curve_params('cough')
         confirmed = apply_decisions(original, {e['id']:'confirmed' for e in original['quality_events']}, '2026-01-01')
         self.assertEqual(assessment(confirmed)['fev1']['state'], 'unusable')
         self.assertEqual(assessment(confirmed)['fvc']['state'], 'clear')
-        self.assertFalse(metric_eligible(record(confirmed), 'fev1'))
+        self.assertTrue(metric_eligible(record(confirmed), 'fev1'))
         self.assertTrue(metric_eligible(record(confirmed), 'fvc'))
         dismissed = apply_decisions(confirmed, {e['id']:'dismissed' for e in original['quality_events']}, '2026-01-02')
         self.assertTrue(metric_eligible(record(dismissed), 'fev1'))
@@ -86,15 +86,15 @@ class FvcQualityTests(unittest.TestCase):
             self.assertEqual(states['fvc']['state'], 'unusable')
             self.assertEqual(states['fev1']['state'], 'unusable' if at < 1 else 'clear')
 
-    def test_final_plateau_does_not_block_fev1_and_bad_start_blocks_both(self):
+    def test_bad_final_and_start_warn_without_dropping_measured_values(self):
         params = curve_params()
         params['meseta_eofe'] = False
         self.assertTrue(metric_eligible(record(params), 'fev1'))
-        self.assertFalse(metric_eligible(record(params), 'fvc'))
+        self.assertTrue(metric_eligible(record(params), 'fvc'))
         params['inicio_aceptable'] = False
-        self.assertFalse(metric_eligible(record(params), 'fev1'))
+        self.assertTrue(metric_eligible(record(params), 'fev1'))
 
-    def test_summary_uses_only_eligible_value_for_each_metric_and_legacy_stays_original(self):
+    def test_summary_uses_included_values_despite_alerts_and_respects_manual_exclusion(self):
         suspect = curve_params('cough')
         suspect['fvc'] = 5.
         suspect['fev1'] = 4.
@@ -103,8 +103,11 @@ class FvcQualityTests(unittest.TestCase):
         clean['fev1'] = 2.
         result = fvc_summary([record(suspect), record(clean)])
         self.assertEqual(result['fvc'], 5.)
-        self.assertEqual(result['fev1'], 2.)
-        self.assertAlmostEqual(result['fev1_fvc'], .4)
+        self.assertEqual(result['fev1'], 4.)
+        self.assertAlmostEqual(result['fev1_fvc'], .8)
+        excluded = dict(record(suspect), review_status='excluded')
+        self.assertEqual(fvc_summary([excluded, record(clean)])['fvc'], 3.)
+        self.assertEqual(fvc_summary([excluded, record(clean)])['fev1'], 2.)
         legacy = dict(fvc=6., fev1=4., pef=5., fef2575=3., processing_json='{"origin":"breeze"}')
         self.assertEqual(fvc_summary([legacy])['fvc'], 6.)
         with self.assertRaises(ValueError):
@@ -131,7 +134,7 @@ class FvcQualityTests(unittest.TestCase):
         self.assertAlmostEqual(params['fvc'], 8.)
         self.assertAlmostEqual(params['fev1'], 4.)
 
-    def test_interpretation_requires_three_eligible_values_per_metric(self):
+    def test_interpretation_keeps_selected_values_and_quality_warnings_separate(self):
         from test_interpretation import records, PATIENT, SESSION, refs
         from app.interpretation import generate_report
         rows = records()+records()[:1]
@@ -144,8 +147,9 @@ class FvcQualityTests(unittest.TestCase):
         rows[0]['processing_json'] = json.dumps(suspect)
         rows[0]['quality_errors_json'] = json.dumps(suspect['calidad_errores'])
         text = generate_report(PATIENT, SESSION, rows, references=refs)
-        self.assertIn('FEV1: 3, FVC: 4', text)
-        self.assertNotIn('Interpretación del patrón no emitida', text)
+        self.assertIn('FEV1: 4, FVC: 4', text)
+        self.assertIn('alertas de calidad pendientes de revisión', text)
+        self.assertIn('Interpretación del patrón no emitida', text)
         text = generate_report(PATIENT, SESSION, rows[:3], references=refs)
         self.assertIn('Interpretación del patrón no emitida', text)
 
@@ -167,7 +171,6 @@ class QualityReviewUiTests(unittest.TestCase):
 
     def test_operator_review_persists_reopens_and_export_preserves_original_measurements(self):
         from app.main_window import MainWindow
-        from app.quality_dialog import QualityReviewDialog
         with TemporaryDirectory() as tmp, patch.object(db, 'DB_PATH', Path(tmp)/'db.sqlite'), patch.object(QThread,'start'):
             w = MainWindow()
             try:
@@ -183,18 +186,12 @@ class QualityReviewUiTests(unittest.TestCase):
                 w.maneuver_table.selectRow(w._row_for_maneuver(key))
                 self.qt.processEvents()
                 from PySide6.QtWidgets import QPushButton
-                self.assertFalse(any(button.text().startswith('Revisar calidad')
+                self.assertFalse(any(button.text() in ('Revisar calidad', 'Calidad FVC/FEV1')
                                      for button in w.findChildren(QPushButton)))
                 self.assertTrue(w.volume_time_chart.quality_regions)
-                self.assertIsNone(w._summary_best_values([before])['fev1'])
-                dialog = QualityReviewDialog(params, w)
-                try:
-                    for choice in dialog.selectors.values():
-                        choice.setCurrentIndex(choice.findData('dismissed'))
-                    self.assertIn('Sin alertas automáticas', dialog.evaluation.text())
-                    db.review_maneuver_quality(key, params, dialog.decisions())
-                finally:
-                    dialog.close()
+                self.assertEqual(w._summary_best_values([before])['fev1'], params['fev1'])
+                # Legacy decisions remain readable; no operator dialog is exposed.
+                db.review_maneuver_quality(key, params, {e['id']:'dismissed' for e in params['quality_events']})
                 after = dict(db.list_maneuvers_for_session(session)[0])
                 for field in ('fvc','fev1','pef','fef2575','samples_json','accepted','review_status'):
                     self.assertEqual(before[field], after[field])
@@ -221,15 +218,26 @@ class QualityReviewUiTests(unittest.TestCase):
                     validate(bad)
                 with self.assertRaises(ValueError):
                     db.review_maneuver_quality(key, params, {e['id']:'confirmed' for e in params['quality_events']})
-                def confirm_dialog(dialog):
-                    for choice in dialog.selectors.values():
-                        choice.setCurrentIndex(choice.findData('confirmed'))
-                    return QDialog.Accepted
-                with patch.object(QualityReviewDialog, 'exec', confirm_dialog):
-                    w.review_selected_quality()
+                db.review_maneuver_quality(key, json.loads(after['processing_json']),
+                                          {e['id']:'confirmed' for e in params['quality_events']})
+                w.load_study(session)
+                w.maneuver_table.selectRow(w._row_for_maneuver(key))
                 latest = dict(db.list_maneuvers_for_session(session)[0])
-                self.assertIsNone(w._summary_best_values([latest])['fev1'])
+                self.assertEqual(w._summary_best_values([latest])['fev1'], params['fev1'])
                 self.assertEqual(w._summary_best_values([latest])['fvc'], params['fvc'])
                 self.assertTrue(all(r['confirmed'] for r in w.volume_time_chart.quality_regions))
+                include = w.maneuver_table.item(w._row_for_maneuver(key), 2)
+                self.assertEqual(include.checkState(), Qt.Checked)
+                include.setCheckState(Qt.Unchecked)
+                excluded = dict(db.list_maneuvers_for_session(session)[0])
+                self.assertEqual(excluded['review_status'], 'excluded')
+                self.assertIsNone(w._summary_best_values([excluded])['fvc'])
+                self.assertIsNone(w._summary_best_values([excluded])['fev1'])
+                self.assertEqual(excluded['fvc'], before['fvc'])
+                self.assertEqual(excluded['samples_json'], before['samples_json'])
+                include.setCheckState(Qt.Checked)
+                included = dict(db.list_maneuvers_for_session(session)[0])
+                self.assertEqual(w._summary_best_values([included])['fvc'], params['fvc'])
+                self.assertEqual(w._summary_best_values([included])['fev1'], params['fev1'])
             finally:
                 w.close()

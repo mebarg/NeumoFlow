@@ -36,6 +36,9 @@ def gli2012_for_maneuver(patient, session, params):
     source = json.loads(dict(session).get('source_json') or '{}')
     if source.get('origin') == 'breeze':
         return breeze_references(dict(session).get('source_json'), params, bool(dict(patient).get('no_btps')))
+    if source.get('origin') == 'winspiro':
+        from app.winspiro_references import references
+        return references(dict(session).get('source_json'),params,('fvc','fev1','fev1_fvc','fef2575','pef'),bool(dict(patient).get('no_btps')))
     policy = study_policy(session)
     sex = {"F": 0, "M": 1}.get(patient["sex"])
     ethnicity = ETHNICITY_LABELS.get((policy["ethnicity"] if policy else patient["ethnicity"]) or "")
@@ -95,6 +98,9 @@ def respiratory_references(patient,session,values):
     """Only the native study's saved SVC/MVV policy; historical studies stay unchanged."""
     from app import gli_volumes,mvv_reference
     from app.reference_policy import VOLUMES,FVC_REFERENCE,POLGAR,ZAPLETAL,ITS
+    if json.loads(dict(session).get('source_json') or '{}').get('origin')=='winspiro':
+        from app.winspiro_references import references
+        return references(dict(session).get('source_json'),values,('svc','ic','erv','mvv'),bool(dict(patient).get('no_btps')))
     policy=study_policy(session)
     if policy is None or bool(dict(patient).get('no_btps')):
         return {}

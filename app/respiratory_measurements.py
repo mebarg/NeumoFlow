@@ -1,6 +1,6 @@
 """Signed-flow SVC/MVV analysis. Positive flow is expiration.
 
-Preserves the full acquisition and explicit operator marker. Quality checks do
+Preserves the full acquisition and the estimated or legacy operator marker. Quality checks do
 not certify maximality, leaks, or clinical acceptability. No FVC substitutions.
 """
 import math
@@ -8,7 +8,7 @@ from statistics import mean, median
 
 RATE = 100
 DT = 1/RATE
-VERSION = 'svc-mvv-v1'
+VERSION = 'svc-mvv-v3'
 
 
 def acquisition_curve(samples):
@@ -51,45 +51,113 @@ def tidal_baseline(curve):
     cycles=phases(curve)
     ends=[];volumes=[]
     for i,(sign,a,b) in enumerate(cycles):
-        if sign==1 and i>0 and i+1<len(cycles) and cycles[i-1][0]==-1 and cycles[i+1][0]==-1:
+        active = next((j for j in range(len(curve)-1,-1,-1) if abs(curve[j][2]) > .02), None) if i == len(cycles)-1 else None
+        paused = active is not None and curve[-1][0]-curve[active][0] >= .20-1e-9
+        completed = (b+1<len(curve) and curve[b+1][2]<-.02) or paused
+        if sign==1 and i>0 and cycles[i-1][0]==-1 and completed:
             ends.append(curve[b][1]);volumes.append(curve[b][1]-curve[a][1])
-    last=ends[-3:];vt=median(volumes[-3:]) if volumes else None
-    stable=len(last)==3 and max(last)-min(last) <= .15*vt
+    last=ends[-4:];vt=median(volumes[-4:]) if volumes else None
+    stable=len(last)==4 and max(last)-min(last) <= .15*vt+1e-9
+    consecutive=0
+    for count in range(1,min(4,len(ends))+1):
+        recent=ends[-count:]
+        if max(recent)-min(recent)>.15*median(volumes[-count:])+1e-9:break
+        consecutive=count
     return {'tidal_breaths':len(ends),'baseline_stable':stable,
+            'stable_tidal_breaths':consecutive,
             'baseline_volume':mean(last) if stable else None,
-            'vt':mean(volumes[-3:]) if len(volumes)>=3 else None}
+            'vt':mean(volumes[-4:]) if len(volumes)>=4 else None}
+
+
+def estimate_svc_start(curve, direction='evc'):
+    """Engineering onset estimate, not a test of maximal effort or acceptability.
+
+    Detect growth after four consecutive stable tidal breaths. Auto accepts
+    either order of the slow maximal excursion without an operator selector.
+    The candidate is located retrospectively; raw acquisition is unchanged.
+    """
+    if direction not in ('evc','ivc','auto'):
+        raise ValueError('Dirección SVC inválida')
+    preparation = None if direction=='auto' else -1 if direction == 'evc' else 1
+    previous = {-1:[],1:[]}
+    for sign, a, b in phases(curve):
+        if preparation is not None and sign != preparation:
+            continue
+        excursion = abs(curve[b][1]-curve[a][1])
+        if len(previous[sign]) >= 2:
+            typical = median(previous[sign][-4:])
+            if excursion >= max(1.8*typical, typical+.20):
+                baseline=tidal_baseline(curve[:a+2])
+                if baseline['baseline_stable']:
+                    return {'time':curve[a][0], 'source':'automatic',
+                            'algorithm':'svc-excursion-onset-v2',
+                            'direction':'evc' if sign==-1 else 'ivc','baseline':baseline,
+                            'reference_excursion_l':typical}
+        previous[sign].append(excursion)
+    return None
 
 
 def analyze_curve(curve, mode, marker_time=None, direction='evc', target_seconds=12):
-    if mode not in ('svc','mvv') or direction not in ('evc','ivc') or target_seconds not in (12,15):
+    if (mode not in ('svc','mvv') or direction not in ('evc','ivc','auto') or
+            (direction=='auto' and mode!='svc') or target_seconds not in (12,15)):
         raise ValueError('Configuración de medición no válida.')
     result={'measurement_type':mode,'algorithm':VERSION,'acq_curve':curve,
             'marker_time':marker_time,'direction':direction,'target_seconds':target_seconds,
             'duration':curve[-1][0] if curve else 0.,'warnings':[], 'svc':None,'ic':None,'erv':None,
             'vt':None,'mvv':None,'mvv_estimate':None,'frequency':None,'expired_volume':None}
+    if mode=='svc' and direction=='auto':result['protocol']='svc-single-v1'
+    onset = estimate_svc_start(curve, direction) if mode == 'svc' and (marker_time is None or direction=='auto') else None
+    if direction=='auto' and onset is None:
+        marker_time=None;result['marker_time']=None
+    if onset is not None:
+        marker_time = onset['time']
+        result.update(marker_time=marker_time, onset=onset, marker_source='automatic')
+        if direction=='auto':
+            direction=onset['direction'];result['direction']=direction
+    elif marker_time is not None:
+        result['marker_source'] = 'operator'
     if not curve or marker_time is None:
-        result['warnings'].append('No se marcó el comienzo del esfuerzo.' if mode=='svc' else 'No se inició el intervalo MVV.')
+        result['warnings'].append('No se pudo estimar el inicio: registrá cuatro respiraciones consecutivas estables antes del esfuerzo.' if mode=='svc' else 'No se inició el intervalo MVV.')
         return result
     index=min(range(len(curve)),key=lambda i:abs(curve[i][0]-marker_time))
-    baseline=tidal_baseline(curve[:index+1])
+    baseline=onset['baseline'] if onset else tidal_baseline(curve[:index+1])
     if mode=='svc':
         result.update(baseline)
         segment=curve[index:]
         if len(segment)<2:
             result['warnings'].append('No hay esfuerzo después de la marca.')
             return result
-        candidates=[p for p in phases(segment) if p[0]==(1 if direction=='evc' else -1)]
+        automatic_direction=result.get('protocol')=='svc-single-v1'
+        candidates=[p for p in phases(segment) if automatic_direction or p[0]==(1 if direction=='evc' else -1)]
         if not candidates:
             result['warnings'].append('No se detectó el esfuerzo lento seleccionado.')
             return result
-        _,a,b=max(candidates,key=lambda p:abs(segment[p[2]][1]-segment[p[1]][1]))
-        if direction=='evc':
-            low=min(range(a+1),key=lambda i:(segment[i][1],-segment[i][0]))
-            high=max(range(low,b+1),key=lambda i:(segment[i][1],segment[i][0]))
+        if automatic_direction:
+            measured=[]
+            for sign,a,b in candidates:
+                if sign==1:
+                    low=min(range(a+1),key=lambda i:(segment[i][1],-segment[i][0]))
+                    high=max(range(low,b+1),key=lambda i:(segment[i][1],segment[i][0]))
+                else:
+                    high=max(range(a+1),key=lambda i:segment[i][1])
+                    low=min(range(high,b+1),key=lambda i:(segment[i][1],-segment[i][0]))
+                measured.append((segment[high][1]-segment[low][1],sign,a,b,low,high))
+            _,sign,a,b,low,high=max(measured,key=lambda value:value[0])
+            direction='evc' if sign==1 else 'ivc';result['direction']=direction
         else:
-            high=max(range(a+1),key=lambda i:segment[i][1])
-            low=min(range(high,b+1),key=lambda i:(segment[i][1],-segment[i][0]))
+            _,a,b=max(candidates,key=lambda p:abs(segment[p[2]][1]-segment[p[1]][1]))
+            if direction=='evc':
+                low=min(range(a+1),key=lambda i:(segment[i][1],-segment[i][0]))
+                high=max(range(low,b+1),key=lambda i:(segment[i][1],segment[i][0]))
+            else:
+                high=max(range(a+1),key=lambda i:segment[i][1])
+                low=min(range(high,b+1),key=lambda i:(segment[i][1],-segment[i][0]))
         vc=segment[high][1]-segment[low][1]
+        result['svc_bounds'] = {'low':segment[low][1], 'high':segment[high][1]}
+        previous_phases = phases(curve[:index+1])
+        result['preparatory_breaths'] = sum(sign == 1 and i > 0 and previous_phases[i-1][0] == -1 for i,(sign,a,b) in enumerate(previous_phases))
+        if result['preparatory_breaths'] < 4:
+            result['warnings'].append('Menos de cuatro respiraciones preparatorias registradas.')
         result.update(svc=vc if vc>.025 else None,effort_start=marker_time,
                       effort_end=segment[b][0],effort_duration=segment[b][0]-segment[a][0])
         if baseline['baseline_stable']:
@@ -142,10 +210,13 @@ def summary(records):
             candidates=[r for r in selected if r['kind']==mode and r['result'].get(key) is not None]
             best=max(candidates,key=lambda r:r['result'][key]) if candidates else None
             if best:
-                for metric in (('svc','erv','vt') if mode=='svc' else ('mvv','frequency')):
+                for metric in (('svc','erv','vt','ve','respiratory_rate','ti','te','vt_ti','ti_ttot') if mode=='svc' else ('mvv','frequency')):
                     out[(phase,metric)]=best['result'].get(metric)
                 # ATS/ERS 2019: IC is the average of the acceptable maneuvers.
                 if mode=='svc':
                     ics=[r['result']['ic'] for r in candidates if r['result'].get('ic') is not None]
                     out[(phase,'ic')]=mean(ics) if ics else None
+                    for direction in ('evc','ivc'):
+                        directional=[r['result'][direction] for r in candidates if r['result'].get(direction) is not None]
+                        out[(phase,direction)]=max(directional) if directional else None
     return out

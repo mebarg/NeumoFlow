@@ -3,7 +3,7 @@ $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
 if ($env:OS -ne "Windows_NT") { throw "Este script debe ejecutarse en Windows x64." }
 $savedEnvironment = @{}
-foreach ($name in @("LOCALAPPDATA", "APPDATA", "XDG_DATA_HOME", "QT_QPA_PLATFORM", "PYTHONUTF8", "PYTHONIOENCODING")) {
+foreach ($name in @("LOCALAPPDATA", "APPDATA", "XDG_DATA_HOME", "QT_QPA_PLATFORM", "PYTHONUTF8", "PYTHONIOENCODING", "NEUMOFLOW_BUILD_VERSION")) {
     $savedEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, "Process")
 }
 $savedConsoleEncoding = [Console]::OutputEncoding
@@ -23,9 +23,12 @@ try {
     $env:PYTHONIOENCODING = "utf-8"
     [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
     $OutputEncoding = [Console]::OutputEncoding
-    $versionLine = Select-String -Path "packaging\espirometro.iss" -Pattern '^#define MyAppVersion "([0-9.]+)"$'
-    if (-not $versionLine) { throw "No se pudo leer la version del instalador." }
-    $appVersion = $versionLine.Matches[0].Groups[1].Value
+    $bootstrap = "py"
+    $bootstrapArgs = @("-3.12")
+    if ($PythonExe) { $bootstrap = $PythonExe; $bootstrapArgs = @() }
+    $appVersion = & $bootstrap ($bootstrapArgs + @("-c", "from app import __version__; print(__version__)"))
+    if ($LASTEXITCODE -ne 0) { throw "No se pudo leer la version de NeumoFlow." }
+    $appVersion = ([string]$appVersion).Trim()
     if ($Version) { $appVersion = $Version }
     if ($appVersion -cnotmatch "^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$") { throw "Version invalida: usar X.Y.Z." }
     foreach ($part in $appVersion.Split(".")) {
@@ -53,9 +56,6 @@ try {
         }
     }
     New-Item -ItemType Directory -Force "build" | Out-Null
-    $bootstrap = "py"
-    $bootstrapArgs = @("-3.12")
-    if ($PythonExe) { $bootstrap = $PythonExe; $bootstrapArgs = @() }
     Invoke-Checked $bootstrap ($bootstrapArgs + @("-c", "import sys,struct; assert struct.calcsize('P') == 8, 'Se requiere Python x64'; assert sys.version_info[:2] == (3,12)"))
     if (-not (Test-Path ".venv-win\Scripts\python.exe")) {
         Invoke-Checked $bootstrap ($bootstrapArgs + @("-m", "venv", ".venv-win"))
@@ -87,6 +87,7 @@ try {
     Write-Host "Ejecutando pruebas: se muestra el nombre de cada prueba."
     Invoke-Checked $python @("-u", "-m", "unittest", "discover", "-s", "tests", "-v")
     Write-Host "Pruebas terminadas. Generando ejecutable con PyInstaller..."
+    $env:NEUMOFLOW_BUILD_VERSION = $appVersion
     Invoke-Checked $python @("-m", "PyInstaller", "--clean", "--noconfirm", "packaging\espirometro.spec")
 
     $report = Join-Path $repo "build\windows-self-test.json"
@@ -99,6 +100,7 @@ try {
     }
     $check = Get-Content $report -Raw | ConvertFrom-Json
     if (-not $check.ok) { throw "Fallo la comprobacion de recursos: $($check.error)" }
+    if ($check.version -ne $appVersion) { throw "La version del ejecutable no coincide con la del instalador." }
     $packages = & $python -m pip freeze --all
     if ($LASTEXITCODE -ne 0) { throw "No se pudo registrar la version de las dependencias." }
     $packages | Set-Content -Encoding UTF8 "build\windows-packages.txt"

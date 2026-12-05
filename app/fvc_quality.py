@@ -4,7 +4,6 @@ Artifact rules are engineering heuristics. A flag is a suspicion, not a diagnosi
 Timing is relative to the saved back-extrapolated T0; raw curves are never changed.
 """
 from copy import deepcopy
-from functools import lru_cache
 import json
 import math
 
@@ -12,6 +11,13 @@ VERSION = 1
 LABELS = {'cough': 'tos', 'glottic': 'cierre glótico', 'interruption': 'interrupción'}
 STATES = {'clear': 'Sin alertas automáticas', 'review': 'Revisar',
           'unusable': 'No utilizable', 'unknown': 'Sin evaluación separada'}
+
+
+def compatible_native_quality(params):
+    device = params.get('device') or {}
+    # Historical native records retain their existing policy. New controllers
+    # explicitly opt in only after validating this quality profile and clock.
+    return not device or device.get('quality_profile') == 'neumoflow-fvc-100hz-v1'
 
 
 def processing(record):
@@ -101,6 +107,8 @@ def annotate(params):
     result = deepcopy(params)
     if result.get('origin') == 'breeze':
         raise ValueError('Se conserva la calidad original de los estudios importados de Breeze.')
+    if not compatible_native_quality(result):
+        raise ValueError('El controlador no declara un perfil compatible para evaluar artefactos.')
     result['quality_version'] = VERSION
     result['quality_events'] = detect_events(result)
     result['tos_detectada'] = any(e['kind']=='cough' for e in result['quality_events'])
@@ -118,7 +126,11 @@ def errors(params):
 
 
 def assessment(params):
-    if params.get('quality_version') != VERSION or params.get('origin') == 'breeze':
+    from app.devices.mir_review import is_mir, assessment as mir_assessment
+    if is_mir(params):
+        return mir_assessment(params)
+    if (params.get('quality_version') != VERSION or params.get('origin') == 'breeze'
+            or not compatible_native_quality(params)):
         return {key: dict(state='unknown', reasons=[]) for key in ('fev1', 'fvc')}
     result = {key: dict(state='clear', reasons=[]) for key in ('fev1', 'fvc')}
 
@@ -146,40 +158,32 @@ def assessment(params):
     return result
 
 
-def _eligibility(params):
-    states = assessment(params)
-    allowed = {key: states[key]['state'] in ('clear', 'unknown') for key in states}
-    active = any(e.get('decision') != 'dismissed' for e in params.get('quality_events', []))
-    allowed['pef'] = allowed['fef2575'] = not active and all(allowed.values())
-    return allowed
-
-
-@lru_cache(maxsize=32)
-def _saved_eligibility(raw):
-    return _eligibility(processing({'processing_json': raw}))
-
-
 def metric_eligible(record, key):
-    if key not in ('fev1', 'fvc', 'pef', 'fef2575'):
-        return True
-    data = dict(record)
-    raw = data.get('processing_json')
-    if isinstance(raw, str):
-        # Old/imported curves can contain large source blobs. No new quality
-        # metadata means their historical selection policy is unchanged.
-        if '"quality_version"' not in raw:
-            return True
-        return _saved_eligibility(raw).get(key, True)
-    return _eligibility(data).get(key, True)
+    """Only the operator's Include checkbox excludes measured parameters.
+
+    Quality assessment remains available for warnings and feedback, but it
+    cannot silently drop a parameter from an included maneuver. Callers
+    still check whether the requested numerical value exists.
+    """
+    return dict(record).get('review_status', 'accepted') == 'accepted'
 
 
 def quality_text(params):
-    if params.get('quality_version') != VERSION:
-        return '; '.join(params.get('calidad_errores', [])) or 'Sin alertas registradas'
-    states = assessment(params)
-    text = ' · '.join(key.upper()+': '+STATES[states[key]['state']] for key in ('fev1', 'fvc'))
-    pending = [event_label(e) for e in params.get('quality_events', []) if e.get('decision') != 'dismissed']
-    return text + (' · '+'; '.join(pending) if pending else '')
+    if (params.get('device') or {}).get('driver_id') == 'mir-minispir-ii':
+        from app.devices.mir_quality import text
+        from app.devices.mir_messages import measurement_notice
+        mir_text = text(params)
+        notice=measurement_notice(params.get('validation_notice',''))
+        return ' · '.join(filter(None,(mir_text,notice))) or 'Calidad del equipo · revisar la curva'
+    if params.get('validation_notice'):
+        return params['validation_notice']
+    if not compatible_native_quality(params):
+        return 'Calidad del controlador · sin evaluación automática de NeumoFlow'
+    bev = params.get('bev')
+    parts = [f'Volumen extrapolado (BEV): {bev*1000:.0f} mL'] if type(bev) in (int,float) and math.isfinite(bev) and bev >= 0 else []
+    notices = errors(params) if params.get('quality_version') == VERSION else params.get('calidad_errores', [])
+    parts.extend(dict.fromkeys(notices))
+    return ' · '.join(parts) if notices else ' · '.join([*parts, 'Sin alertas registradas'])
 
 
 def apply_decisions(params, decisions, reviewed_at):
@@ -198,7 +202,7 @@ def apply_decisions(params, decisions, reviewed_at):
 
 
 def plot_regions(params, acquisition=False):
-    if params.get('quality_version') != VERSION:
+    if params.get('quality_version') != VERSION or not compatible_native_quality(params):
         return []
     curve = (params.get('acq_curve') if acquisition else params.get('vol_curve')) or params.get('vol_curve') or []
     offset = params.get('inicio_idx', 0)*.01 if acquisition and params.get('acq_curve') else 0.

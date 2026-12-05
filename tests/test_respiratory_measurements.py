@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch, Mock
 
 from app import db
-from app.respiratory_measurements import analyze_curve, analyze_samples, acquisition_curve, tidal_baseline, summary
+from app.respiratory_measurements import analyze_curve, analyze_samples, acquisition_curve, tidal_baseline, summary, estimate_svc_start
 from app.cpfs_signal import FlowSample
 from app.study_transfer import import_studies, export_studies, read_package, validate, TransferError
 from test_study_transfer import fixture
@@ -48,6 +48,40 @@ class RespiratoryCalculationTests(unittest.TestCase):
             self.assertTrue(r['plateau'])
             self.assertEqual(r['acq_curve'],curve)
 
+    def test_automatic_onset_preserves_full_trace_and_matches_explicit_svc_values(self):
+        for ivc in (False,True):
+            curve,marker=svc_curve(ivc=ivc)
+            original=copy.deepcopy(curve)
+            direction='ivc' if ivc else 'evc'
+            automatic=analyze_curve(curve,'svc',direction=direction)
+            explicit=analyze_curve(curve,'svc',marker,direction)
+            self.assertEqual(automatic['marker_source'],'automatic')
+            self.assertEqual(automatic['onset']['algorithm'],'svc-excursion-onset-v2')
+            for key in ('svc','ic','erv','vt'):
+                self.assertAlmostEqual(automatic[key],explicit[key],places=9)
+            self.assertAlmostEqual(automatic['marker_time'],8.2 if ivc else 8.,places=9)
+            self.assertEqual(curve,original)
+            self.assertEqual(automatic['acq_curve'],original)
+
+    def test_automatic_onset_is_retrospective_and_never_marks_quiet_breathing(self):
+        curve,_=svc_curve()
+        self.assertIsNone(estimate_svc_start(curve[:801]))
+        detected=estimate_svc_start(curve[:1001])
+        self.assertIsNotNone(detected)
+        self.assertAlmostEqual(detected['time'],8.)
+        self.assertLess(detected['time'],curve[1000][0])
+        quiet=curve_for([(1.,-.5),(1.,.5)]*8)
+        self.assertIsNone(estimate_svc_start(quiet))
+        self.assertIsNone(analyze_curve(quiet,'svc')['svc'])
+        no_reference=curve_for([(2.,-1.),(4.,1.)])
+        self.assertIsNone(estimate_svc_start(no_reference))
+        self.assertIn('No se pudo estimar',analyze_curve(no_reference,'svc')['warnings'][0])
+        # Returning to tidal breathing cannot move the earlier onset.
+        returned=curve_for([(1.,-.5),(1.,.5)]*4+[(2.,-1.),(4.,1.),(4.,-1.),(1.,.5)])
+        self.assertAlmostEqual(estimate_svc_start(returned)['time'],8.)
+        # MVV continues to require an explicitly selected interval.
+        self.assertIsNone(analyze_curve(quiet,'mvv')['marker_time'])
+
     def test_unstable_baseline_suppresses_ic_and_erv_but_not_svc(self):
         curve,marker=svc_curve(drift=.1)
         r=analyze_curve(curve,'svc',marker)
@@ -56,9 +90,52 @@ class RespiratoryCalculationTests(unittest.TestCase):
         self.assertAlmostEqual(r['svc'],4.,places=9)
         self.assertTrue(r['warnings'])
 
+    def test_single_svc_detects_either_order_after_four_stable_breaths(self):
+        for ivc in (False,True):
+            curve,_=svc_curve(ivc=ivc);original=copy.deepcopy(curve)
+            result=analyze_curve(curve,'svc',direction='auto')
+            self.assertEqual(result['protocol'],'svc-single-v1')
+            self.assertEqual(result['direction'],'ivc' if ivc else 'evc')
+            self.assertAlmostEqual(result['svc'],4.)
+            self.assertAlmostEqual(result['ic'],2.)
+            self.assertAlmostEqual(result['erv'],2.)
+            self.assertEqual(result['stable_tidal_breaths'],4)
+            self.assertEqual(result['acq_curve'],original)
+
+    def test_four_consecutive_stable_breaths_are_required_not_three_or_total_count(self):
+        quiet=[(1.,-.5),(1.,.5)]
+        three=curve_for(quiet*3+[(.3,0.)])
+        self.assertFalse(tidal_baseline(three)['baseline_stable'])
+        self.assertEqual(tidal_baseline(three)['stable_tidal_breaths'],3)
+        # Last three end-expiratory levels agree, but the oldest of four differs.
+        preparation=quiet+[(1.,-.5),(1.,.7)]+quiet*2
+        unstable=curve_for(preparation+[(.3,0.)])
+        self.assertEqual(tidal_baseline(unstable)['tidal_breaths'],4)
+        self.assertFalse(tidal_baseline(unstable)['baseline_stable'])
+        self.assertEqual(tidal_baseline(unstable)['stable_tidal_breaths'],3)
+        stable=curve_for(preparation+quiet+[(.3,0.)])
+        self.assertTrue(tidal_baseline(stable)['baseline_stable'])
+        for before in (quiet*3,preparation):
+            effort=curve_for(before+[(2.,-1.),(4.,1.),(1.2,0.)])
+            self.assertIsNone(estimate_svc_start(effort,'auto'))
+            result=analyze_curve(effort,'svc',direction='auto')
+            self.assertIsNone(result['svc']);self.assertIsNone(result['ic']);self.assertIsNone(result['erv'])
+        ready=curve_for(preparation+quiet+[(2.,-1.),(4.,1.),(1.2,0.)])
+        self.assertAlmostEqual(analyze_curve(ready,'svc',direction='auto')['svc'],4.)
+
+    def test_single_mixed_svc_keeps_the_largest_excursion_including_final_inspiration(self):
+        curve=curve_for([(1.,-.5),(1.,.5)]*4+[(2.,-1.),(4.,1.),(4.5,-1.),(1.2,0.)])
+        result=analyze_curve(curve,'svc',direction='auto')
+        self.assertAlmostEqual(result['svc'],4.5)
+        self.assertAlmostEqual(result['ic'],2.5)
+        self.assertAlmostEqual(result['erv'],2.)
+        self.assertEqual(result['direction'],'ivc')
+        self.assertTrue(result['plateau'])
+        self.assertEqual(result['acq_curve'],curve)
+
     def test_marker_and_correct_direction_required(self):
         curve,marker=svc_curve()
-        self.assertIsNone(analyze_curve(curve,'svc')['svc'])
+        self.assertAlmostEqual(analyze_curve(curve,'svc')['svc'],4.,places=9)
         self.assertIsNone(analyze_curve(curve_for([(10.,0.)]),'svc',2.)['svc'])
         self.assertIsNone(analyze_curve(curve_for([(2.,-1.)]),'svc',0.,'evc')['svc'])
 
@@ -101,12 +178,93 @@ class RespiratoryPersistenceUiTests(unittest.TestCase):
         from PySide6.QtWidgets import QApplication
         cls.qt=QApplication.instance() or QApplication([])
 
+    def test_cpfs_single_svc_cues_only_after_four_stable_breaths(self):
+        from PySide6.QtCore import QThread
+        from PySide6.QtWidgets import QApplication
+        from app.main_window import MainWindow
+        with TemporaryDirectory() as tmp,patch.object(db,'DB_PATH',Path(tmp)/'test.db'),patch.object(QThread,'start'),patch('usb.core.find',return_value=None):
+            db.init_db();pid=db.create_patient('SVC','Estabilidad');sid=db.create_session(pid)
+            w=MainWindow()
+            try:
+                w.load_study(sid);page=w.svc_page
+                self.assertTrue(page.option.isHidden());self.assertEqual(page.svc_direction(),'auto')
+                quiet=[(1.,-.5),(1.,.5)]
+                unstable=quiet+[(1.,-.5),(1.,.7)]+quiet*2
+                with patch.object(QApplication,'beep') as beep:
+                    page.progress(curve_for(quiet*3+[(.3,0.)]))
+                    self.assertIn('3/4',page.status.text());beep.assert_not_called()
+                    page.progress(curve_for(unstable+[(.3,0.)]))
+                    self.assertIn('3/4',page.status.text());beep.assert_not_called()
+                    page.progress(curve_for(unstable+quiet+[(.3,0.)]))
+                    self.assertIn('4/4',page.status.text());beep.assert_called_once()
+                    page.progress(curve_for(unstable+quiet+[(.3,0.)]))
+                    beep.assert_called_once()
+                for ivc in (False,True):
+                    curve,_=svc_curve(ivc=ivc)
+                    db.save_respiratory_measurement(sid,'svc','pre',analyze_curve(curve,'svc',direction='auto'),[])
+                page.load()
+                self.assertIn('PRE SVC: 2 incluidas',page.repeatability.text())
+                self.assertNotIn('PRE EVC',page.repeatability.text())
+                w._device_requested=False;w.measurement_thread_finished()
+                w.driver_combo.setCurrentIndex(w.driver_combo.findData('mir-minispir-ii'))
+                self.assertTrue(page.option.isHidden())
+                self.assertEqual(page.svc_direction(),'auto')
+            finally:w._device_requested=False;w.close()
+
+    def test_valid_defaults_and_delete_excluded_preserve_checked_other_kind_and_study(self):
+        from PySide6.QtCore import QThread,Qt
+        from PySide6.QtWidgets import QMessageBox
+        from app.main_window import MainWindow
+        with TemporaryDirectory() as tmp,patch.object(db,'DB_PATH',Path(tmp)/'test.db'),patch.object(QThread,'start'),patch('usb.core.find',return_value=None):
+            db.init_db();pid=db.create_patient('Prueba','Excluidas',birth_date='1980-01-01',sex='M')
+            curve,marker=svc_curve()
+            results={'svc':analyze_curve(curve,'svc',marker),
+                     'mvv':analyze_curve(curve_for([(.5,-1.),(.5,1.)]*13),'mvv',0.)}
+            w=MainWindow()
+            try:
+                for kind in ('svc','mvv'):
+                    with self.subTest(kind=kind):
+                        sid=db.create_session(pid,height_cm=175.)
+                        other_sid=db.create_session(pid,height_cm=175.)
+                        other_kind='mvv' if kind=='svc' else 'svc'
+                        keep=db.save_respiratory_measurement(sid,kind,'pre',results[kind],[])
+                        exclude=db.save_respiratory_measurement(sid,kind,'post',results[kind],[])
+                        incomplete={**results[kind],kind:None}
+                        partial=db.save_respiratory_measurement(sid,kind,'pre',incomplete,[])
+                        unrelated=db.save_respiratory_measurement(sid,other_kind,'pre',{**results[other_kind],other_kind:None},[])
+                        other_study=db.save_respiratory_measurement(other_sid,kind,'pre',incomplete,[])
+                        records={r['id']:r for r in db.list_respiratory_measurements(sid)}
+                        self.assertTrue(records[keep]['included']);self.assertTrue(records[exclude]['included'])
+                        self.assertFalse(records[partial]['included'])
+                        w.load_study(sid);page=getattr(w,kind+'_page')
+                        # Deselect one valid measurement, while highlighting the
+                        # included row: deletion follows checkboxes, not focus.
+                        page.table.item(1,2).setCheckState(Qt.Unchecked)
+                        page.table.selectRow(0)
+                        self.assertEqual(page.remove.text(),'Borrar excluidas')
+                        with patch('app.respiratory_page.QMessageBox.question',return_value=QMessageBox.No):page.remove.click()
+                        self.assertEqual(len(db.list_respiratory_measurements(sid,kind)),3)
+                        with patch('app.respiratory_page.QMessageBox.question',return_value=QMessageBox.Yes) as confirm:page.remove.click()
+                        confirm.assert_called_once()
+                        remaining=db.list_respiratory_measurements(sid,kind)
+                        self.assertEqual([r['id'] for r in remaining],[keep])
+                        self.assertTrue(remaining[0]['included'])
+                        self.assertEqual(page.table.rowCount(),1)
+                        self.assertEqual(page.table.item(0,2).checkState(),Qt.Checked)
+                        self.assertFalse(page.remove.isEnabled())
+                        self.assertEqual(db.list_respiratory_measurements(sid,other_kind)[0]['id'],unrelated)
+                        self.assertEqual(db.list_respiratory_measurements(other_sid,kind)[0]['id'],other_study)
+                        self.assertTrue(w._report_payload()['respiratory_charts'])
+                        w.load_study(sid)
+                        self.assertTrue(db.list_respiratory_measurements(sid,kind)[0]['included'])
+            finally:w._device_requested=False;w.close()
+
     def test_store_reopen_select_export_replace_and_rollback_preserve_separate_measurements(self):
         with TemporaryDirectory() as tmp,patch.object(db,'DB_PATH',Path(tmp)/'test.db'):
             db.init_db();s=fixture();import_studies([s]);pid=db.list_patients()[0]['id'];sid=db.list_sessions_for_patient(pid)[0]['id']
             curve,marker=svc_curve();result=json.loads(json.dumps(analyze_curve(curve,'svc',marker)))
             mid=db.save_respiratory_measurement(sid,'svc','pre',result,[])
-            self.assertFalse(db.list_respiratory_measurements(sid)[0]['included'])
+            self.assertTrue(db.list_respiratory_measurements(sid)[0]['included'])
             db.include_respiratory_measurement(mid,True)
             before=db.list_respiratory_measurements(sid)[0]
             self.assertEqual(before['result'],result)
@@ -148,15 +306,23 @@ class RespiratoryPersistenceUiTests(unittest.TestCase):
                      patch.object(window,'measurement_environment',return_value={}):
                     QTest.keyClick(window,Qt.Key_Space);self.qt.processEvents()
                     self.assertTrue(window.capture_active);self.assertIs(window._capture_page,window.svc_page)
-                    start.assert_called_once_with({},mode='svc',direction='evc',target_seconds=12)
+                    start.assert_called_once_with({},mode='svc',direction='auto',target_seconds=12)
+                    self.assertTrue(window.svc_page.option.isHidden())
                     self.assertFalse(window.mvv_tab.isEnabled())
-                    window.svc_page.mark.click();mark.assert_called_once()
+                    self.assertTrue(window.svc_page.mark.isHidden())
+                    curve,marker=svc_curve()
+                    window.svc_page.progress(curve)
+                    self.assertEqual(window.svc_page.chart.curves,[curve])
+                    self.assertTrue(window.svc_page.chart.time_markers)
+                    mark.assert_not_called()
                     QTest.keyClick(window,Qt.Key_Space);stop.assert_called_once()
-                    curve,marker=svc_curve();result=analyze_curve(curve,'svc',marker)
+                    curve,marker=svc_curve();result=analyze_curve(curve,'svc')
                     window._device_requested=True;window._device_study_id=sid
                     window.study_capture_finished([],result);window.capture_closed()
                 self.assertEqual(len(db.list_maneuvers_for_session(sid)),0)
                 self.assertEqual(window.svc_page.table.rowCount(),1)
+                self.assertEqual(window.svc_page.chart.curves,[result['acq_curve']])
+                self.assertEqual(window.svc_page.chart.time_markers[0][1],'Inicio estimado')
                 window.svc_page.table.item(0,2).setCheckState(Qt.Checked)
                 window.show_summary();self.qt.processEvents()
                 labels=[window.summary_table.item(i,0).text() for i in range(window.summary_table.rowCount())]

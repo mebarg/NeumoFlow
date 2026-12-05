@@ -100,6 +100,10 @@ class WindowsPackagingTests(unittest.TestCase):
                     self.assertIn('app/data/brand/neumoflow.'+extension,manifest)
                 self.assertIn('app/data/brand/neumoflow-source.png',manifest)
                 self.assertIn('app/data/brand/neumoflow-transparent.png',manifest)
+                self.assertIn('app/devices/mir.py',manifest)
+                self.assertIn('app/data/devices/mir-minispir-ii.png',manifest)
+                for fixture in (ROOT/'tests/fixtures').glob('mir_*.json'):
+                    self.assertIn(fixture.relative_to(ROOT).as_posix(),manifest)
                 self.assertEqual(json.loads(archive.read(prefix+'source-manifest.json')),manifest)
                 for name,digest in manifest.items():
                     self.assertNotIn('\\',name, 'ZIP paths must use forward slashes on Windows too')

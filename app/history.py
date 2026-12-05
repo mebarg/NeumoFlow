@@ -28,14 +28,16 @@ def display_value(key, value):
     return f'{value*100:.1f}' if key=='fev1_fvc' else f'{value:.2f}'
 
 
-def patient_history(patient_id):
+def patient_history(patient_id,session_ids=None):
     """One chronological row per visit/phase, including empty visits without zeros.
 
     References and source results are preserved; no new equations or BTPS applied.
     No device is opened, no current study state is changed, and no rows are written.
     """
     rows=[]
-    sessions=sorted(db.list_sessions_for_patient(patient_id),key=lambda s:(datetime.fromisoformat(s['created_at']).timestamp(),s['id']))
+    sessions=db.list_sessions_for_patient(patient_id) if session_ids is None else [
+        s for sid in session_ids if (s:=db.get_session(sid)) is not None and s['patient_id']==patient_id]
+    sessions=sorted(sessions,key=lambda s:(datetime.fromisoformat(s['created_at']).timestamp(),s['id']))
     for session in sessions:
         maneuvers=[dict(m) for m in db.list_maneuvers_for_session(session['id']) if m['review_status']=='accepted']
         respiratory=db.list_respiratory_measurements(session['id'])
@@ -50,6 +52,6 @@ def patient_history(patient_id):
             values={key:value if value is not None and math.isfinite(value) else None for key,value in values.items()}
             rows.append(dict(session_id=session['id'],created_at=session['created_at'],phase=phase,
                 values=values,reference=reference_label(session),reference_note=reference_description(session),
-                origin='Breeze' if source.get('origin')=='breeze' else 'NeumoFlow',
+                origin={'breeze':'Breeze','winspiro':'Winspiro'}.get(source.get('origin'),'NeumoFlow'),
                 included_count=len(included)+sum(r['included'] for r in respiratory if r['phase']==phase)))
     return rows

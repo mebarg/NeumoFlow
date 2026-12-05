@@ -126,7 +126,7 @@ def refresh_button_icon(button):
         return
     dark = button.property('iconSurface') == 'dark'
     primary = button.property('role') == 'primary'
-    color = '#ffffff' if dark or primary else '#087f83' if button.property('role') == 'link' else '#20303d'
+    color = '#ffffff' if dark or primary else '#b42318' if button.property('role')=='danger' else '#087f83' if button.property('role') == 'link' else '#20303d'
     disabled = '#8195a0' if dark else '#566d76' if primary else '#85949d'
     button.setIcon(QIcon(LineIconEngine(kind, color, disabled)))
 

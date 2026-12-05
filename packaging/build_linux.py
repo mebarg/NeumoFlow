@@ -20,7 +20,9 @@ import tarfile
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parent.parent
-VERSION = '1.0.2'
+sys.path.insert(0,str(ROOT))
+from app import __version__
+VERSION = __version__
 TARGET_GLIBC = (2, 35)
 DEPENDENCIES = (
     'libc6 (>= 2.35), libstdc++6, libgcc-s1, libatomic1, libusb-1.0-0, '
@@ -202,6 +204,7 @@ def create_deb(bundle, destination, version=VERSION, root=ROOT):
         ('usr/share/applications/neumoflow.desktop', assets / 'neumoflow.desktop', 0o644),
         ('usr/share/icons/hicolor/256x256/apps/neumoflow.png', root / 'app/data/brand/neumoflow.png', 0o644),
         ('usr/lib/udev/rules.d/69-neumoflow-cpfs.rules', assets / '69-neumoflow-cpfs.rules', 0o644),
+        ('usr/lib/udev/rules.d/69-neumoflow-mir.rules', assets / '69-neumoflow-mir.rules', 0o644),
         ('usr/share/doc/neumoflow/README.md', assets / 'README.md', 0o644),
         ('usr/share/doc/neumoflow/GLI-NOTICE.txt', root / 'app/data/GLI-NOTICE.txt', 0o644),
     ]
@@ -268,15 +271,23 @@ def build(args):
         if not args.repackage:
             checked([sys.executable, '-m', 'PyInstaller', '--clean', '--noconfirm',
                      '--workpath', build_dir / 'pyinstaller', '--distpath', ROOT / 'dist/linux',
-                     ROOT / 'packaging/neumoflow-linux.spec'], cwd=ROOT)
+                     ROOT / 'packaging/neumoflow-linux.spec'], cwd=ROOT,
+                    env=dict(os.environ,NEUMOFLOW_BUILD_VERSION=args.version))
         bundle = ROOT / 'dist/linux/NeumoFlow'
         validate_bundle(bundle)
+        runtime_file=bundle/'_internal/app/_build_version.json'
+        if args.repackage and runtime_file.exists():
+            if runtime_file.is_symlink():raise ValueError('Los metadatos de versión no pueden ser un enlace.')
+            runtime_file.write_text(json.dumps({'version':args.version})+'\n',encoding='utf-8')
         glibc = check_glibc(bundle)
         report = build_dir / 'self-test.json'
         report.unlink(missing_ok=True)
         checked([bundle / 'NeumoFlow', '--self-test', report], env=environment)
-        if not json.loads(report.read_text()).get('ok'):
+        runtime_check=json.loads(report.read_text())
+        if not runtime_check.get('ok'):
             raise ValueError('Falló la comprobación de arranque del ejecutable.')
+        if runtime_check.get('version') is not None and runtime_check['version']!=args.version:
+            raise ValueError('La versión del ejecutable no coincide con la del instalador.')
     output = create_deb(bundle, destination, args.version, root=ROOT)
     if not args.repackage:
         packages = subprocess.check_output([sys.executable, '-m', 'pip', 'freeze', '--all'], text=True)

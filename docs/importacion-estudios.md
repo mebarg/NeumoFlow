@@ -2,7 +2,7 @@
 
 En **Configuración → Importar / exportar** hay dos acciones:
 
-- **Importar estudios desde una carpeta:** lee los archivos `.cow` y `.espiro` de esa carpeta, sin recorrer subcarpetas. Muestra paciente, DNI/ID, fecha, cantidad de maniobras, origen, archivo y duplicados. Permite elegir filas. Los errores de archivos individuales aparecen en los detalles sin impedir revisar los demás.
+- **Importar estudios desde una carpeta:** lee `.cow`, `.espiro`, `.wdb` y `.wsp`, sin recorrer subcarpetas. **Elegir base Winspiro…** permite seleccionar directamente una base. Muestra paciente, DNI/ID, fecha, cantidad de maniobras, origen, archivo y duplicados. Permite elegir filas. Los errores de archivos o sesiones aparecen en los detalles sin impedir revisar los demás.
 - **Exportar estudios (.espiro):** permite seleccionar estudios de la base y guardarlos juntos. Para trasladarlos, llevar el archivo a otra instalación y elegir su carpeta desde Importar.
 
 Los duplicados existentes se muestran desmarcados. Sin activar **Reemplazar los estudios duplicados seleccionados**, se omiten aunque se marque su fila. Activar la opción no selecciona filas automáticamente. La coincidencia se vuelve a comprobar al guardar, dentro de una transacción. Se compara el identificador estable del estudio y, como alternativa, paciente más fecha/hora exacta.
@@ -45,6 +45,51 @@ Se preservan las fechas, informes, condiciones ambientales, referencia históric
 Las casillas de inclusión reflejan EffortSelected. Todas las maniobras reales se guardan, aunque Breeze no las haya seleccionado: en ese caso aparecen inicialmente sin incluir en el sumario y se pueden seleccionar desde la pantalla de medición. Se informa esto en la vista previa. El sumario de la aplicación se arma con las maniobras incluidas, no se copia como una segunda maniobra el compuesto de Breeze.
 
 Los predichos recuperados se usan como **Breeze original**, sin reemplazarlos por GLI. Los z-scores se calculan como **(medido − predicho) / desviación estándar**, usando los registros originales Predicted (tipo 1) y StandardDeviation (tipo 5). El cociente FEV1/FVC y su desviación se convierten juntos de porcentaje a razón. Se muestran en medición, sumario e informe, indicando su procedencia. Si falta una desviación positiva válida, hay registros de referencia ambiguos o es un estudio de jeringa, se muestra «–». Los estudios ya importados recuperan la desviación del COW conservado, comprobando su hash y correspondencia, sin reimportar ni modificar mediciones. El formato `.espiro` conserva estas referencias. No se infieren límites normales históricos ni calidad ATS/ERS moderna. Los códigos de catálogo de sexo y etnia se conservan en la procedencia, pero quedan sin asignar en fichas nuevas hasta revisión manual. En fichas existentes se mantienen sus datos personales. La configuración y la calibración activa del equipo no se modifican al importar.
+
+## Winspiro
+
+1. Cerrá Winspiro y copiá `WinSpiroPRO.wdb`, o exportá una base de pacientes
+   desde Winspiro. Se admiten `.wdb`/`.wsp` de formato Jet con las tablas
+   verificadas; la extensión por sí sola no garantiza compatibilidad.
+2. En Importar pulsá **Elegir base Winspiro…**, o elegí la carpeta que la contiene.
+3. Revisá pacientes, fechas, duplicados y observaciones; importá las filas deseadas.
+4. Abrí cada estudio y revisá las curvas. Las maniobras marcadas **Aceptable o Mejor**
+   en Winspiro ya tendrán **Incluir** activado; podés modificar esa selección.
+
+Se recuperan FVC, VC lenta (SVC) y MVV de fases PRE/POST, sus fechas y horas,
+antropometría de la visita, informes y notas, resultados, calidad y equipo de
+origen, predichos y LIN guardados. No se recalculan resultados, BTPS ni referencias.
+Las fórmulas de z-score se conservan como texto: no se ejecutan ni se sustituyen
+por GLI. Las etapas de provocación y otras modalidades se señalan como omitidas.
+
+`SubjectCode` se copia a DNI/ID; hay que comprobar que sea el documento. Si ese
+código coincide con una ficha de distinto nombre o nacimiento se rechaza la
+unión. La ficha existente no se sobrescribe. **Aceptable o Mejor** activa el tilde
+Incluir en FVC, SVC y MVV: `Acceptable=1`, `BestChoosen=1` o el identificador de
+mejor maniobra de la sesión (`BestTrialID`, `VCBestTrialID`, `MVVBestTrialID`)
+para el tipo correspondiente. Sin ninguna de esas marcas queda sin incluir
+(FVC pendiente). El orden y los códigos de calidad se conservan como
+procedencia; no se usan como sustitutos de las marcas explícitas.
+
+Las curvas FVC BYTE usan el modelo de dibujo Winspiro ya comprobado para MIR.
+SVC/MVV reconocidas conservan volumen e intervalo originales y se muestran
+con inspiración hacia abajo. La duración de la curva MVV no se toma como
+ventana de cálculo. Si una codificación no es compatible, se conservan sus
+bytes y resultados con un aviso, sin inventar una curva.
+
+El lector Python `access-parser` se incluye en Linux/Windows; el operador no
+necesita Access, ODBC ni MDB Tools. Sólo se lee una copia temporal y se rechazan
+bases con bloqueo o que cambien durante la copia/lectura. Límite: 512 MiB.
+Cancelar se atiende entre tablas/sesiones; la importación usa la transacción y
+el control de duplicados existentes. Exportar como `.espiro` conserva estos datos.
+
+En la base proporcionada se recuperaron 975 estudios, 2.651 FVC y diez SVC/MVV
+de 708 pacientes. Se informaron 27 sesiones sin pruebas compatibles y dos curvas
+antiguas SVC/MVV sin dibujo. Se comprobó la importación en SQLite temporal,
+975 duplicados al repetirla y el hash original sin cambios. Una lectura
+independiente con MDB Tools contrastó tablas y blobs. El adaptador respeta la
+longitud declarada de campos largos Jet: el lector 0.0.6 devuelve bytes extra
+en ciertos desbordamientos. No se incluyen bases reales en las pruebas.
 
 ## Formato propio, versión 3 (lectura compatible con versiones 1 y 2)
 
@@ -113,3 +158,29 @@ sus curvas completas y su escala temporal propia.
 Las pruebas cubren desfases temporales, rama espiratoria independiente,
 recuperación consistente del origen, metadatos incompletos, conservación de
 los blobs y resultados guardados, colores y selección, Sumario y captura en vivo.
+
+## Revisión de pacientes antes de importar
+
+La vista previa identifica posibles coincidencias con fichas existentes mediante
+DNI/ID, nombre y fecha de nacimiento, tolerando acentos, mayúsculas y espacios.
+También señala documentos con distinta puntuación. Una coincidencia dudosa se
+marca **Revisar paciente** y conserva el estudio en la lista, incluso si el
+DNI de Winspiro coincide con una persona de nombre diferente.
+
+**Revisar pacientes…** permite resolver los pacientes de los estudios marcados.
+Al pulsar **Importar seleccionados**, la revisión se abre automáticamente para
+las identidades que todavía lo requieren. Por cada paciente se puede:
+
+- Elegir una ficha existente, con búsqueda por nombre o DNI.
+- Crear una ficha nueva. Si el DNI/ID ya existe, se pide el DNI correcto o se
+  permite dejarlo vacío; el identificador de origen queda conservado.
+- Omitir sus estudios, o cancelar la revisión sin iniciar la importación.
+
+La decisión se aplica a todas las visitas seleccionadas de esa identidad. No
+se sobrescriben los datos personales de la ficha de destino. Se conservan la
+identidad de origen en la procedencia del estudio y una vinculación local para
+futuras importaciones. Las vinculaciones y estudios se guardan en la misma
+transacción; si cambia la ficha elegida durante la revisión, se exige revisarla
+de nuevo. La vinculación no permite trasladar un estudio ya asignado a otra
+persona ni reemplazarlo por uno de un paciente diferente. Los duplicados de
+estudios siguen requiriendo la opción explícita de reemplazo, con copia previa.

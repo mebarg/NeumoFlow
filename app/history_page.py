@@ -128,6 +128,9 @@ class HistoryPage(QWidget):
         controls.addWidget(self.print_button);controls.addWidget(self.pdf_button)
         self.open_button=QPushButton('Abrir estudio seleccionado');self.open_button.clicked.connect(self.open_selected)
         controls.addWidget(self.open_button);layout.addLayout(controls)
+        self.compare_button=QPushButton('Comparar dos estudios…')
+        self.compare_button.clicked.connect(self.compare_studies)
+        controls.addWidget(self.compare_button)
         self.note=QLabel('Valores absolutos de maniobras incluidas, iguales al sumario. Cada estudio conserva sus referencias. Las ausencias cortan las líneas; no se grafican como cero.')
         self.note.setWordWrap(True);self.note.setProperty('role','muted');layout.addWidget(self.note)
         splitter=QSplitter(Qt.Vertical)
@@ -142,14 +145,16 @@ class HistoryPage(QWidget):
         self.table.itemChanged.connect(self.plot_changed)
         self.table.doubleClicked.connect(lambda index:self.open_selected() if index.column()!=0 else None);splitter.addWidget(self.table)
         graphs=QWidget();gl=QVBoxLayout(graphs);gl.setContentsMargins(0,0,0,0);gl.setSpacing(6)
-        self.charts=[];self.selectors=[]
-        for key in ('fev1','fvc','pef'):
+        self.charts=[];self.selectors=[];self.chart_rows=[]
+        for key in ('fev1','fvc','pef','svc','mvv'):
             combo=QComboBox();combo.setProperty('referenceSelector',True)
             for metric,(label,unit) in METRICS.items():combo.addItem(label+' · '+unit,metric)
             combo.setCurrentIndex(combo.findData(key));self.selectors.append(combo)
             chart=TrendChart(key);chart.selected.connect(self.select_point);self.charts.append(chart)
             combo.currentIndexChanged.connect(lambda _,c=combo,g=chart:self.change_metric(g,c.currentData()))
-            row=QHBoxLayout();combo.setFixedWidth(125);row.addWidget(combo);row.addWidget(chart,1);gl.addLayout(row,1)
+            container=QWidget();row=QHBoxLayout(container);row.setContentsMargins(0,0,0,0)
+            combo.setFixedWidth(125);row.addWidget(combo);row.addWidget(chart,1);gl.addWidget(container,1)
+            self.chart_rows.append((key,container,combo,chart))
         self.graph_scroll=window._scroll_content(graphs)
         splitter.addWidget(self.graph_scroll);splitter.setSizes([180,380]);splitter.setCollapsible(0,False);splitter.setCollapsible(1,False)
         layout.addWidget(splitter,1)
@@ -158,6 +163,13 @@ class HistoryPage(QWidget):
     def load(self,patient_id):
         self.patient_id=patient_id
         self.records=patient_history(patient_id)
+        self.charts=[];self.selectors=[]
+        for key,container,combo,chart in self.chart_rows:
+            visible=key not in ('svc','mvv') or any(r['values'].get(key) is not None for r in self.records)
+            container.setVisible(visible)
+            # Clear hidden rows when changing patients, including hit targets.
+            chart.records=[];chart.targets=[];chart.date_labels=[];chart.selection=None
+            if visible:self.charts.append(chart);self.selectors.append(combo)
         self.selected_studies={record['session_id'] for record in self.records}
         with QSignalBlocker(self.table):
             self.table.clearSelection();self.table.setCurrentCell(-1,-1);self.table.setRowCount(len(self.records))
@@ -197,6 +209,7 @@ class HistoryPage(QWidget):
         self.status.setText(f"{len(self.selected_studies)} de {len({r['session_id'] for r in self.records})} estudios seleccionados · Doble clic en una fila para abrir el estudio." if self.records else 'Este paciente todavía no tiene estudios.')
         can_print=bool(self.report_records())
         self.print_button.setEnabled(can_print);self.pdf_button.setEnabled(can_print)
+        self.compare_button.setEnabled(len({r['session_id'] for r in self.records})>=2)
         self.selection_changed()
 
     def report_records(self):
@@ -222,3 +235,9 @@ class HistoryPage(QWidget):
     def open_selected(self):
         row=self.table.currentRow()
         if 0<=row<len(self.records) and not self.table.isRowHidden(row):self.open_study.emit(self.records[row]['session_id'])
+
+    def compare_studies(self):
+        from app.study_comparison import StudyComparisonDialog
+        ids=sorted(self.selected_studies,key=lambda sid:(next(r['created_at'] for r in self.records if r['session_id']==sid),sid))
+        dialog=StudyComparisonDialog(self.patient_id,self,selected=ids[-2:])
+        dialog.exec();dialog.deleteLater()

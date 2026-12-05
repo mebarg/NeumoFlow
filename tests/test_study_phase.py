@@ -38,7 +38,7 @@ class StudyPhaseTests(unittest.TestCase):
         w.phase_selector.setCurrentIndex(w.phase_selector.findData('pre'));self.assertEqual(w.current_phase,'post')
         QTest.keyClick(w.phase_selector,Qt.Key_Left);self.assertEqual(w.phase_selector.currentData(),'post')
         for page in (w.svc_page,w.mvv_page):
-            self.assertFalse(page.phase.model().item(page.phase.findData('pre')).isEnabled())
+            self.assertFalse(page.phase._group.button(page.phase.findData('pre')).isEnabled())
             page.phase.setCurrentIndex(page.phase.findData('pre'))
             self.assertEqual(page.phase.currentData(),'post');self.assertEqual(w.current_phase,'post')
         after=json.loads(db.get_session(self.sid)['source_json']);self.assertEqual(after.pop('workflow'),{'post_started':True})

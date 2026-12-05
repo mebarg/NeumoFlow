@@ -46,11 +46,17 @@ dist-installer/
 *.jpg
 *.jpeg
 !app/data/brand/*.png
+!app/data/devices/*.png
+!app/data/devices/*.jpg
 !tests/fixtures/*.csv
 
 # La documentación publicada contiene guías y fuentes de referencia.
 /docs/*
 !/docs/ecuaciones-referencia.md
+!/docs/controladores-espirometros.md
+!/docs/mir-minispir.md
+!/docs/mir-svc.md
+!/docs/mir-mvv.md
 !/docs/gli-global-sources.json
 !/docs/gli-volumes-sources.md
 !/docs/importacion-estudios.md
@@ -59,9 +65,10 @@ dist-installer/
 !/docs/tabla-etapas-fvc.md
 !/docs/tendencia-paciente.md
 
-# Sólo herramientas de mantenimiento de recursos propios.
+# Herramientas de mantenimiento y diagnóstico del equipo.
 /tools/*
 !/tools/build_brand_assets.py
 !/tools/build_gli_volumes_data.py
+!/tools/mir_read_conditions.py
 
 !/docs/publicar-versiones.md

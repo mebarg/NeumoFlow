@@ -38,21 +38,24 @@ class HistoryReportRenderer(SpirometryReportRenderer):
                 for _,index,values,height in group:
                     self._table_row(x,y,width,height,values,index);y+=height
             y+=self._u(10)
-            chart_minimum=self._u(3*84+24)
-            if self.bottom-y<chart_minimum:
-                self._next_page();x,y,width,_=self._page_content_rect();y=self._page_heading(x,y,width)
-            painter.setFont(QFont(self.family,9,QFont.Bold));painter.setPen(QColor('#20303d'))
-            painter.drawText(QRectF(x,y,width,self._u(18)),Qt.AlignLeft,'Evolución · '+self.payload['phase_label'])
-            y+=self._u(20)
-            height=min(self._u(110),(self.bottom-y-self._u(8))/3)
-            for key in self.payload['chart_keys']:
-                chart=TrendChart(key)
-                chart.records=self.payload['plot_records'];chart.phases=set(self.payload['phases'])
-                painter.save();painter.translate(x,y)
-                factor=width/1000.;painter.scale(factor,factor)
-                font=QFont(self.family);font.setPixelSize(12);painter.setFont(font)
-                chart.draw_chart(painter,1000,height/factor)
-                painter.restore();chart.deleteLater();y+=height
+            keys=self.payload['chart_keys']
+            for start in range(0,len(keys),3):
+                group=keys[start:start+3]
+                chart_minimum=self._u(len(group)*84+24)
+                if start or self.bottom-y<chart_minimum:
+                    self._next_page();x,y,width,_=self._page_content_rect();y=self._page_heading(x,y,width)
+                painter.setFont(QFont(self.family,9,QFont.Bold));painter.setPen(QColor('#20303d'))
+                painter.drawText(QRectF(x,y,width,self._u(18)),Qt.AlignLeft,'Evolución · '+self.payload['phase_label'])
+                y+=self._u(20)
+                height=min(self._u(110),(self.bottom-y-self._u(8))/len(group))
+                for key in group:
+                    chart=TrendChart(key)
+                    chart.records=self.payload['plot_records'];chart.phases=set(self.payload['phases'])
+                    painter.save();painter.translate(x,y)
+                    factor=width/1000.;painter.scale(factor,factor)
+                    font=QFont(self.family);font.setPixelSize(12);painter.setFont(font)
+                    chart.draw_chart(painter,1000,height/factor)
+                    painter.restore();chart.deleteLater();y+=height
             self._footer()
         finally:painter.restore()
 

@@ -46,9 +46,12 @@ class SessionQualityTests(unittest.TestCase):
         rows=[row(),row(3.95,2.95),row(3.9,2.9,artifact='cough')]
         result=session_feedback(rows,'pre',40)
         self.assertEqual(result['metrics']['fvc']['count'],3)
-        self.assertEqual(result['metrics']['fev1']['count'],2)
+        self.assertEqual(result['metrics']['fev1']['count'],3)
+        self.assertIn('valores incluidos según el tilde',result['text'])
         self.assertFalse(result['ready'])
         rows.append(row(3.85,2.85))
+        self.assertFalse(session_feedback(rows,'pre',40)['ready'])
+        rows[2]['review_status']='excluded'
         self.assertTrue(session_feedback(rows,'pre',40)['ready'])
 
     def test_pre_post_and_excluded_rows_do_not_mix(self):
