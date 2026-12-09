@@ -30,6 +30,7 @@ from datetime import datetime
 from pathlib import Path
 
 from app.paths import ensure_user_data_dir
+from app.number_format import format_percent
 from app.cpfs_signal import (
     MODEL_ID, TABLE_SHA256, FlowProcessor, StreamSession, estimate_zero,
 )
@@ -1071,7 +1072,7 @@ def guardar_curvas_html(vol_curve, parametros, fname):
   <h1>Curvas espirométricas</h1>
   <div class="meta">
     FVC {parametros['fvc']:.2f} L · FEV1 {parametros['fev1']:.2f} L ·
-    PEF {parametros['pef']:.2f} L/s · FEV1/FVC {parametros['fev1_fvc']*100:.1f}%
+    PEF {parametros['pef']:.2f} L/s · FEV1/FVC {format_percent(parametros['fev1_fvc']*100)}%
     · {descripcion_ambiente(parametros.get('environment', {}))}
   </div>
   <div class="grid">
@@ -1210,8 +1211,8 @@ def modo_calibrar(dev, umbral):
     print()
     print(f"  {'':16}  {'Golpes':>6}  {'Vol modelo':>12}  {'Factor diario':>14}  {'Error max'}")
     print(f"  {'-'*62}")
-    print(f"  {'Espiratoria':<16}  {len(vols_push):>6}  {prom_push:>12.3f}  {factor_esp:>14.6f}  {err_esp:.2f}%")
-    print(f"  {'Inspiratoria':<16}  {len(vols_pull):>6}  {prom_pull:>12.3f}  {factor_ins:>14.6f}  {err_ins:.2f}%")
+    print(f"  {'Espiratoria':<16}  {len(vols_push):>6}  {prom_push:>12.3f}  {factor_esp:>14.6f}  {format_percent(err_esp)}%")
+    print(f"  {'Inspiratoria':<16}  {len(vols_pull):>6}  {prom_pull:>12.3f}  {factor_ins:>14.6f}  {format_percent(err_ins)}%")
     print()
     if ok_ats:
         print(f"  ✓ Calibración dentro del criterio diario (error ≤ 3.0%)")
@@ -1221,9 +1222,9 @@ def modo_calibrar(dev, umbral):
     pct_esp = (factor_esp - FACTOR_ESP) / FACTOR_ESP * 100 if FACTOR_ESP else 0
     pct_ins = (factor_ins - FACTOR_INS) / FACTOR_INS * 100 if FACTOR_INS else 0
     print(f"\n  Factor esp anterior: {FACTOR_ESP:.6f}")
-    print(f"  Factor esp nuevo:    {factor_esp:.6f}  ({pct_esp:+.1f}%)")
+    print(f"  Factor esp nuevo:    {factor_esp:.6f}  ({format_percent(pct_esp,signed=True)}%)")
     print(f"  Factor ins anterior: {FACTOR_INS:.6f}")
-    print(f"  Factor ins nuevo:    {factor_ins:.6f}  ({pct_ins:+.1f}%)")
+    print(f"  Factor ins nuevo:    {factor_ins:.6f}  ({format_percent(pct_ins,signed=True)}%)")
     if abs(pct_esp) >= 6 or abs(pct_ins) >= 6:
         print("  ⚠ Cambio >= 6% respecto de la calibración previa: revisar montaje/sensor.")
 
@@ -1279,7 +1280,7 @@ def mostrar_resultados(muestras, umbral=5000):
         print(f"  {'PEF':<12} {p['pef']:>10.2f}  L/s  ({p['pef']*60:.0f} L/min)")
         print(f"  {'FVC':<12} {p['fvc']:>10.2f}  L")
         print(f"  {'FEV1':<12} {p['fev1']:>10.2f}  L")
-        print(f"  {'FEV1/FVC':<12} {p['fev1_fvc']*100:>10.1f}  %")
+        print(f"  {'FEV1/FVC':<12} {format_percent(p['fev1_fvc']*100):>10}  %")
         print(f"  {'FEF25-75':<12} {fef_str:>10}")
         print(f"  {'t_exp':<12} {p['duracion']:>10.2f}  s")
         print(f"  {'Umbral':<12} {p['umbral_usado']*SCALE:>10.3f}  L/s")

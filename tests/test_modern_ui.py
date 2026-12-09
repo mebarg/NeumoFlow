@@ -52,6 +52,9 @@ class ModernUiTests(TestCase):
         for expanded in (False, True):
             w.maneuver_details_button.setChecked(expanded)
             self.assertEqual(w.maneuver_table.isColumnHidden(6),not expanded)
+            for column,label in ((5,'FVC %'),(8,'FEV1 %')):
+                self.assertFalse(w.maneuver_table.isColumnHidden(column))
+                self.assertEqual(w.maneuver_table.horizontalHeaderItem(column).text(),label)
             for phase in ('pre','post'):
                 w.phase_selector.setCurrentIndex(w.phase_selector.findData(phase))
                 self.assertEqual(visible_ids(),self.keys)
@@ -71,7 +74,7 @@ class ModernUiTests(TestCase):
         pre=w._phase_summary_row('pre');post=w._phase_summary_row('post')
         self.assertEqual(w.maneuver_table.item(pre,4).text(),'3.50')
         self.assertEqual(w.maneuver_table.item(pre,7).text(),'2.90')
-        self.assertEqual(w.maneuver_table.item(pre,10).text(),f'{2.9/3.5*100:.1f}%')
+        self.assertEqual(w.maneuver_table.item(pre,10).text(),'83%')
         self.assertEqual(w.maneuver_table.item(post,4).text(),'3.00')
         self.assertLess(w._row_for_maneuver(a),pre)
         self.assertLess(pre,w._row_for_maneuver(self.keys[-1]))

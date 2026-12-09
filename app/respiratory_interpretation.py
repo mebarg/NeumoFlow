@@ -6,6 +6,7 @@ These checks do not establish visual acceptability or diagnose disease.
 """
 from datetime import datetime
 import math
+from app.number_format import format_percent
 from app.devices.mir_messages import measurement_warnings
 from app.reference_values import age_years,respiratory_references
 from app.respiratory_measurements import summary
@@ -19,7 +20,7 @@ def _metric(label,value,unit,reference=None):
     text=f'{label} {value:.2f} {unit}'
     ref=reference or {}
     if valid_value(ref.get('predicted')):
-        text+=f" ({value/ref['predicted']*100:.1f}% del predicho)"
+        text+=f" ({format_percent(value/ref['predicted']*100)}% del predicho)"
     if type(ref.get('zscore')) in (int,float) and math.isfinite(ref['zscore']):
         text+=f"; z {ref['zscore']:.2f}"
     return text
@@ -97,7 +98,7 @@ def generate_sections(patient,session,records,reference_provider=respiratory_ref
                 if len(ordered)<2:lines.append('MVV: se requieren al menos dos maniobras para comparar los resultados.')
                 else:
                     variation=(ordered[0]-ordered[1])/ordered[0]*100
-                    lines.append(f'Diferencia entre las dos mayores MVV: {variation:.1f}%.'+
+                    lines.append(f'Diferencia entre las dos mayores MVV: {format_percent(variation)}%.'+
                                  (' Supera el 20%; considerar otra maniobra.' if variation>20+1e-9 else ' Variabilidad no superior al 20%.'))
                 if valid_value(ref.get('predicted')):
                     lines.append('La referencia MVV seleccionada aporta predicho y porcentaje, sin LIN para establecer normalidad.')
@@ -113,7 +114,7 @@ def generate_sections(patient,session,records,reference_provider=respiratory_ref
         pre,post=values.get(('pre',kind)),values.get(('post',kind))
         if valid_value(pre) and valid_value(post):
             unit='L' if kind=='svc' else 'L/min'
-            comparisons.append(f'{kind.upper()}: {post-pre:+.2f} {unit} ({(post-pre)/pre*100:+.1f}% respecto de PRE).')
+            comparisons.append(f'{kind.upper()}: {post-pre:+.2f} {unit} ({format_percent((post-pre)/pre*100,signed=True)}% respecto de PRE).')
     if comparisons:
         lines+=['','Comparación PRE/POST de SVC/MVV:',*comparisons,
                 'Variaciones descriptivas; no constituyen por sí solas una evaluación de respuesta broncodilatadora.']

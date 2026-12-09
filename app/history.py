@@ -3,6 +3,7 @@ import json
 import math
 from datetime import datetime
 from app import db
+from app.number_format import format_percent
 from app.fvc_quality import metric_eligible
 from app.reference_policy import reference_label, reference_description
 from app.respiratory_measurements import summary as respiratory_summary
@@ -25,7 +26,7 @@ def fvc_summary(maneuvers):
 
 def display_value(key, value):
     if value is None or not math.isfinite(value): return '–'
-    return f'{value*100:.1f}' if key=='fev1_fvc' else f'{value:.2f}'
+    return format_percent(value*100) if key=='fev1_fvc' else f'{value:.2f}'
 
 
 def patient_history(patient_id,session_ids=None):

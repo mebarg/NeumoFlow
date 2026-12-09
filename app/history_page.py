@@ -6,6 +6,7 @@ from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QWidget,QVBoxLayout,QHBoxLayout,QLabel,QTableWidget,QTableWidgetItem,
     QHeaderView,QAbstractItemView,QCheckBox,QComboBox,QPushButton,QSplitter,QToolTip)
 from app.history import METRICS, display_value, patient_history
+from app.number_format import format_percent
 
 COLORS={'pre':'#2563eb','post':'#0f8a74'}
 
@@ -48,7 +49,9 @@ class TrendChart(QWidget):
             y=area.bottom()-area.height()*fraction
             painter.setPen(QPen(QColor('#e3ebf0'),1));painter.drawLine(QPointF(area.left(),y),QPointF(area.right(),y))
             painter.setPen(QColor('#617985'))
-            painter.drawText(QRectF(0,y-8,58,16),Qt.AlignRight|Qt.AlignVCenter,f'{vmin+(vmax-vmin)*fraction:.1f}')
+            tick=vmin+(vmax-vmin)*fraction
+            painter.drawText(QRectF(0,y-8,58,16),Qt.AlignRight|Qt.AlignVCenter,
+                             format_percent(tick) if self.key=='fev1_fvc' else f'{tick:.1f}')
         # Labels come only from actual plotted visits, never synthetic midpoints.
         ticks=[]
         for stamp in sorted({datetime.fromisoformat(r['created_at']).timestamp() for r in points}):

@@ -233,7 +233,7 @@ class MirCalibrationUiTests(unittest.TestCase):
                     window.refresh_calibration_result()
                     window.save_calibration()
                     calculate.assert_not_called(); save.assert_not_called()
-                self.assertEqual(window.calibration_table.item(0, 5).text(), '+5.00%')
+                self.assertEqual(window.calibration_table.item(0, 5).text(), '+5%')
                 self.assertIn('3.150', window.calibration_result_label.text())
                 with patch.object(QThread, 'start'):
                     window.start_calibration_session()

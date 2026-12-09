@@ -52,8 +52,8 @@ class ComparisonTests(unittest.TestCase):
         with db.connect() as c:
             # Only the explicitly created other patient differs from the snapshot.
             self.assertEqual(c.execute('SELECT COUNT(*) FROM sessions').fetchone()[0],2)
-        self.assertEqual(difference('fvc',3.,4.),('+1.00','+33.3%'))
-        self.assertEqual(difference('fev1_fvc',.7,.8),('+10.0 pp','+14.3%'))
+        self.assertEqual(difference('fvc',3.,4.),('+1.00','+33%'))
+        self.assertEqual(difference('fev1_fvc',.7,.8),('+10 pp','+14%'))
         self.assertEqual(difference('mvv',0.,4.),('+4.00','–'))
         self.assertEqual(difference('svc',None,4.),('–','–'))
 

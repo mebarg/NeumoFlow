@@ -10,6 +10,8 @@ from app.fvc_display import validation_notices, display_curves, respiratory_vali
 from app.respiratory_display import volume_time_curve as respiratory_display_curve, volume_sign
 from app.report_metadata import equipment_label
 from app import __version__
+from app.number_format import format_percent
+from app.patient_model import PatientModel
 from app.fvc_quality import (processing as quality_processing, quality_text, metric_eligible, plot_regions)
 from datetime import datetime
 
@@ -37,6 +39,7 @@ from PySide6.QtWidgets import (
     QStyle,
     QTabWidget,
     QTableWidget,
+    QTableView,
     QTableWidgetItem,
     QTextEdit,
     QSpinBox,
@@ -61,13 +64,6 @@ from app.interpretation import generate_report
 from app.ui_icons import set_button_icon, refresh_button_icon
 from app.branding import APP_NAME, app_icon
 from app.ui_theme import PatientStudyLink, PhaseSelector, StatusLabel, PhaseTableDelegate, apply_theme, role, repolish, file_dialog, install_dialog_theme
-
-
-class PatientTableItem(QTableWidgetItem):
-    """Sort patient values independently of their displayed date format."""
-
-    def __lt__(self, other):
-        return self.data(Qt.UserRole) < other.data(Qt.UserRole)
 
 
 class MainWindow(QMainWindow):
@@ -412,14 +408,17 @@ class MainWindow(QMainWindow):
         search_row.addWidget(self.patient_count_label)
         layout.addLayout(search_row)
 
-        self.patient_table = QTableWidget(0, 5)
-        self.patient_table.setHorizontalHeaderLabels(["ID", "Nombre", "Apellido", "DNI", "Ultima espirometria"])
+        self.patient_model=PatientModel(self)
+        self.patient_table = QTableView()
+        self.patient_table.setModel(self.patient_model)
+        self._set_light_result_palette(self.patient_table)
         self.patient_table.setColumnHidden(0, True)
         self.patient_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.patient_table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.patient_table.setSelectionMode(QAbstractItemView.SingleSelection)
         self.patient_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.patient_table.setSortingEnabled(True)
-        self.patient_table.sortItems(4, Qt.DescendingOrder)
+        self.patient_table.sortByColumn(4, Qt.DescendingOrder)
         self.patient_table.doubleClicked.connect(lambda _index: self.open_selected_patient())
         layout.addWidget(self.patient_table)
 
@@ -645,9 +644,9 @@ class MainWindow(QMainWindow):
         self.maneuver_table.setItemDelegate(PhaseTableDelegate(self.maneuver_table))
         self._set_light_result_palette(self.maneuver_table)
         self.maneuver_table.setHorizontalHeaderLabels([
-            "ID", "Hora", "Incluir", "Imprimir", "FVC (L)", "FVC % teo", "FVC z",
-            "FEV1 (L)", "FEV1 % teo", "FEV1 z", "FEV1/FVC", "Rel z",
-            "FEF 25–75", "FEF % teo", "FEF z", "PEF (L/s)", "Duración (s)", "Calidad",
+            "ID", "Hora", "Incluir", "Imprimir", "FVC (L)", "FVC %", "FVC z",
+            "FEV1 (L)", "FEV1 %", "FEV1 z", "FEV1/FVC", "Rel z",
+            "FEF 25–75", "FEF %", "FEF z", "PEF (L/s)", "Duración (s)", "Calidad",
         ])
         self.maneuver_table.setColumnHidden(0, True)
         self.maneuver_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
@@ -658,7 +657,7 @@ class MainWindow(QMainWindow):
         self.maneuver_table.verticalHeader().setDefaultSectionSize(33)
         self.maneuver_table.horizontalHeader().setSectionResizeMode(QHeaderView.Fixed)
         self.maneuver_table.horizontalHeader().setSectionResizeMode(17, QHeaderView.Stretch)
-        for col, width in {1:96, 2:58, 3:66, 4:84, 5:90, 6:65, 7:84, 8:90, 9:65,
+        for col, width in {1:96, 2:58, 3:66, 4:84, 5:72, 6:65, 7:84, 8:72, 9:65,
                            10:92, 11:65, 12:88, 13:90, 14:65, 15:90, 16:90}.items():
             self.maneuver_table.setColumnWidth(col, width)
         self.maneuver_table.setMinimumHeight(88)
@@ -703,7 +702,8 @@ class MainWindow(QMainWindow):
         expanded = self.maneuver_details_button.isChecked()
         self.maneuver_details_button.setText("Vista compacta" if expanded else "Ver más parámetros")
         self.maneuver_table.verticalHeader().setDefaultSectionSize(26)
-        for column in (5, 6, 8, 9, 11, 12, 13, 14, 16):
+        for column in (5,8):self.maneuver_table.setColumnHidden(column,False)
+        for column in (6, 9, 11, 12, 13, 14, 16):
             self.maneuver_table.setColumnHidden(column, not expanded)
         count = 0
         for row in range(self.maneuver_table.rowCount()):
@@ -1305,7 +1305,7 @@ class MainWindow(QMainWindow):
 
     def show_patients(self):
         self.editing_patient_id = None
-        self.patient_search_input.clear()
+        with QSignalBlocker(self.patient_search_input):self.patient_search_input.clear()
         self.refresh_patients()
         self.stack.setCurrentWidget(self.patient_list_page)
 
@@ -1367,8 +1367,8 @@ class MainWindow(QMainWindow):
     def calibration_device_applied(self, info):
         self.calibration_status_label.setText('Correcciones MIR aplicadas')
         self.calibration_result_label.setText(
-            f"MIR · Correcciones aplicadas y comprobadas por lectura: esp {info['expiration_pct']:.2f}% · "
-            f"ins {info['inspiration_pct']:.2f}%. Falta verificar los volúmenes y la persistencia al reconectar el equipo.")
+            f"MIR · Correcciones aplicadas y comprobadas por lectura: esp {format_percent(info['expiration_pct'])}% · "
+            f"ins {format_percent(info['inspiration_pct'])}%. Falta verificar los volúmenes y la persistencia al reconectar el equipo.")
         self.calibration_save_button.setEnabled(False)
 
     def calibration_recording_saved(self, path):
@@ -1466,7 +1466,7 @@ class MainWindow(QMainWindow):
                 f"{stroke['vol_modelo']:+.3f}",
                 f"{stroke['pico']:.2f}",
                 f"{stroke['duracion']:.2f}",
-                (f"{(abs(stroke['vol_modelo']) / self._mir_calibration_target() - 1) * 100:+.2f}%"
+                (f"{format_percent((abs(stroke['vol_modelo']) / self._mir_calibration_target() - 1) * 100,signed=True)}%"
                  if self.selected_driver().calibration_profile == 'mir-verification' and self._mir_calibration_target() else ''),
             ]
             for col, value in enumerate(values):
@@ -1522,7 +1522,7 @@ class MainWindow(QMainWindow):
                              (f" · promedio {stats['mean_l']:.3f} L" if stats['count'] else ''))
             info = getattr(self, 'calibration_info', None)
             if info:
-                parts.append(f"Correcciones leídas: esp {info['expiration_pct']:+.2f}% · ins {info['inspiration_pct']:+.2f}% · BTPS equipo {info['device_btps']:.3f}")
+                parts.append(f"Correcciones leídas: esp {format_percent(info['expiration_pct'],signed=True)}% · ins {format_percent(info['inspiration_pct'],signed=True)}% · BTPS equipo {info['device_btps']:.3f}")
             parts.append('Verificación experimental · coeficientes conservados · ajuste pendiente')
             if self.calibration_mir_mode.currentData() == 'mir-adjust':
                 proposal = next((s.get('calibration_proposal') for s in reversed(self.calibration_strokes)), None)
@@ -1530,7 +1530,7 @@ class MainWindow(QMainWindow):
                              all(result[k]['count'] >= 3 for k in result))
                 capture_ended = self.calibration_status_label.text() == 'Captura MIR finalizada'
                 can_apply = ready and self.calibration_worker is not None and not capture_ended
-                parts[-1] = ('Correcciones propuestas: esp ' + f"{proposal['expiration_pct']:.2f}% · ins {proposal['inspiration_pct']:.2f}%"
+                parts[-1] = ('Correcciones propuestas: esp ' + f"{format_percent(proposal['expiration_pct'])}% · ins {format_percent(proposal['inspiration_pct'])}%"
                              if proposal else 'Pendiente de recorridos completos en ambos sentidos')
                 rejected = {direction: sum(
                     stroke.get('direction') == direction and stroke.get('calibration_accepted') is False
@@ -1608,8 +1608,8 @@ class MainWindow(QMainWindow):
             self.calibration_save_button.setEnabled(False)
             return
         self.calibration_result_label.setText(
-            f"PUSH {len(pushes)} prom {result['prom_push']:.3f} L error {result['err_esp']:.1f}%    "
-            f"PULL {len(pulls)} prom {result['prom_pull']:.3f} L error {result['err_ins']:.1f}%    "
+            f"PUSH {len(pushes)} prom {result['prom_push']:.3f} L error {format_percent(result['err_esp'])}%    "
+            f"PULL {len(pulls)} prom {result['prom_pull']:.3f} L error {format_percent(result['err_ins'])}%    "
             f"Nuevo: esp {result['factor_esp']:.6f} ins {result['factor_ins']:.6f}    "
             f"{'Dentro de tolerancia' if result['ok_ats'] else 'Fuera de tolerancia'}"
         )
@@ -1673,6 +1673,7 @@ class MainWindow(QMainWindow):
 
     def refresh_patients(self):
         self.patients = list(db.list_patients())
+        self.patient_model.load_patients(self.patients,self.patient_search_input.text())
         self.filter_patients(self.patient_search_input.text() if hasattr(self, "patient_search_input") else "")
 
     def show_new_patient(self):
@@ -1690,41 +1691,12 @@ class MainWindow(QMainWindow):
 
     def filter_patients(self, text):
         needle = text.strip().lower()
-        rows = [
-            patient
-            for patient in self.patients
-            if not needle
-            or needle in (patient["first_name"] or "").lower()
-            or needle in (patient["last_name"] or "").lower()
-            or needle in (patient["dni"] or "").lower()
-            or ("/" in needle and patient["last_spirometry_at"]
-                and needle in self._fmt_study_datetime(patient["last_spirometry_at"]).split(" ")[0])
-        ]
+        self.patient_model.set_query(text)
+        count=self.patient_model.rowCount()
         self.patient_count_label.setText(
-            f"Pacientes: {len(rows)} / {len(self.patients)}" if needle
+            f"Pacientes: {count} / {len(self.patients)}" if needle
             else f"Total de pacientes: {len(self.patients)}"
         )
-        # Sorting during insertion can move a partially filled patient row.
-        self.patient_table.setSortingEnabled(False)
-        try:
-            self.patient_table.clearContents()
-            self.patient_table.setRowCount(len(rows))
-            for row, patient in enumerate(rows):
-                last_visit = patient["last_spirometry_at"]
-                try:
-                    date_key = datetime.fromisoformat(last_visit).timestamp() if last_visit else float('-inf')
-                except ValueError:
-                    date_key = float('-inf')
-                values = [patient["id"], patient["first_name"], patient["last_name"],
-                          patient["dni"], self._fmt_study_datetime(last_visit)]
-                for col, value in enumerate(values):
-                    item = PatientTableItem(str(value or ""))
-                    key = (date_key if col == 4 else patient["id"] if col == 0
-                           else str(value or "").casefold())
-                    item.setData(Qt.UserRole, key)
-                    self.patient_table.setItem(row, col, item)
-        finally:
-            self.patient_table.setSortingEnabled(True)
 
     def save_patient(self):
         last_name = self.last_name_input.text().strip()
@@ -1780,17 +1752,17 @@ class MainWindow(QMainWindow):
         self.save_patient()
 
     def open_selected_patient(self):
-        row = self.patient_table.currentRow()
-        if row < 0:
+        index = self.patient_table.currentIndex()
+        if not index.isValid():
             return
-        self.current_patient_id = int(self.patient_table.item(row, 0).text())
+        self.current_patient_id = index.sibling(index.row(),0).data(Qt.UserRole)
         self.show_patient_detail()
 
     def edit_selected_patient(self):
-        row = self.patient_table.currentRow()
-        if row < 0:
+        index = self.patient_table.currentIndex()
+        if not index.isValid():
             return
-        patient_id = int(self.patient_table.item(row, 0).text())
+        patient_id = index.sibling(index.row(),0).data(Qt.UserRole)
         patient = db.get_patient(patient_id)
         if patient is None:
             self.refresh_patients()
@@ -2352,7 +2324,7 @@ class MainWindow(QMainWindow):
             self._fmt_metric(maneuver["fev1"]),
             self._fmt_reference(references, "fev1", "percent"),
             self._fmt_reference(references, "fev1", "zscore"),
-            "-" if maneuver["fev1_fvc"] is None else f"{maneuver['fev1_fvc']*100:.1f}%",
+            "-" if maneuver["fev1_fvc"] is None else f"{format_percent(maneuver['fev1_fvc']*100)}%",
             self._fmt_reference(references, "fev1_fvc", "zscore"),
             self._fmt_metric(maneuver["fef2575"]),
             self._fmt_reference(references, "fef2575", "percent"),
@@ -2692,7 +2664,7 @@ class MainWindow(QMainWindow):
             self._fmt_metric(params.get("fev1")),
             self._fmt_reference(references, "fev1", "percent"),
             self._fmt_reference(references, "fev1", "zscore"),
-            "-" if params.get("fev1_fvc") is None else f"{params['fev1_fvc']*100:.1f}%",
+            "-" if params.get("fev1_fvc") is None else f"{format_percent(params['fev1_fvc']*100)}%",
             self._fmt_reference(references, "fev1_fvc", "zscore"),
             self._fmt_metric(params.get("fef2575")),
             self._fmt_reference(references, "fef2575", "percent"),
@@ -2894,7 +2866,7 @@ class MainWindow(QMainWindow):
             self._fmt_metric(predicted.get("fev1")),
             "-",
             self._fmt_reference(references, "fev1", "zscore"),
-            "-" if predicted.get("fev1_fvc") is None else f"{predicted['fev1_fvc']*100:.1f}%",
+            "-" if predicted.get("fev1_fvc") is None else f"{format_percent(predicted['fev1_fvc']*100)}%",
             self._fmt_reference(references, "fev1_fvc", "zscore"),
             self._fmt_metric(predicted.get("fef2575")),
             "-",
@@ -2983,11 +2955,11 @@ class MainWindow(QMainWindow):
         best_post_fef2575 = self._best_metric(accepted_post, "fef2575")
         best_post_pef = self._best_metric(accepted_post, "pef")
         if best_pre_fvc and best_post_fvc:
-            parts.append(f"Cambio FVC {self._percent_change(best_pre_fvc['fvc'], best_post_fvc['fvc']):+.1f}%")
+            parts.append(f"Cambio FVC {format_percent(self._percent_change(best_pre_fvc['fvc'], best_post_fvc['fvc']),signed=True)}%")
         if best_pre_fev1 and best_post_fev1:
-            parts.append(f"Cambio FEV1 {self._percent_change(best_pre_fev1['fev1'], best_post_fev1['fev1']):+.1f}%")
+            parts.append(f"Cambio FEV1 {format_percent(self._percent_change(best_pre_fev1['fev1'], best_post_fev1['fev1']),signed=True)}%")
         if best_pre_fef2575 and best_post_fef2575:
-            parts.append(f"Cambio FEF25-75 {self._percent_change(best_pre_fef2575['fef2575'], best_post_fef2575['fef2575']):+.1f}%")
+            parts.append(f"Cambio FEF25-75 {format_percent(self._percent_change(best_pre_fef2575['fef2575'], best_post_fef2575['fef2575']),signed=True)}%")
 
         best_ids = {
             ("pre", "fvc"): best_pre_fvc["id"] if best_pre_fvc else None,
@@ -3012,13 +2984,13 @@ class MainWindow(QMainWindow):
                 fev1_percent = self._metric_percent_of_predicted(maneuver, "fev1")
                 fef_percent = self._metric_percent_of_predicted(maneuver, "fef2575")
                 fvc_item.setText(
-                    "-" if not best_pre_fvc or fvc is None else f"{fvc_percent} ({self._percent_change(best_pre_fvc['fvc'], fvc):+.1f})"
+                    "-" if not best_pre_fvc or fvc is None else f"{fvc_percent} ({format_percent(self._percent_change(best_pre_fvc['fvc'], fvc),signed=True)})"
                 )
                 fev1_item.setText(
-                    "-" if not best_pre_fev1 or fev1 is None else f"{fev1_percent} ({self._percent_change(best_pre_fev1['fev1'], fev1):+.1f})"
+                    "-" if not best_pre_fev1 or fev1 is None else f"{fev1_percent} ({format_percent(self._percent_change(best_pre_fev1['fev1'], fev1),signed=True)})"
                 )
                 fef_item.setText(
-                    "-" if not best_pre_fef2575 or fef2575 is None else f"{fef_percent} ({self._percent_change(best_pre_fef2575['fef2575'], fef2575):+.1f})"
+                    "-" if not best_pre_fef2575 or fef2575 is None else f"{fef_percent} ({format_percent(self._percent_change(best_pre_fef2575['fef2575'], fef2575),signed=True)})"
                 )
             else:
                 maneuver = maneuvers_by_id[maneuver_id]
@@ -3125,7 +3097,7 @@ class MainWindow(QMainWindow):
             7: self._fmt_metric(best_fev1["fev1"] if best_fev1 else None),
             8: self._summary_percent(best_fev1, baseline_fev1, "fev1"),
             9: fev1_z,
-            10: "-" if best_ratio is None else f"{best_ratio*100:.1f}%",
+            10: "-" if best_ratio is None else f"{format_percent(best_ratio*100)}%",
             12: self._fmt_metric(best_fef2575["fef2575"] if best_fef2575 else None),
             13: self._summary_percent(best_fef2575, baseline_fef2575, "fef2575"),
             14: fef2575_z,
@@ -3149,13 +3121,13 @@ class MainWindow(QMainWindow):
         if not baseline:
             return predicted_percent
         change = self._percent_change(baseline[key], maneuver[key])
-        return f"{predicted_percent} ({change:+.1f})"
+        return f"{predicted_percent} ({format_percent(change,signed=True)})"
 
     def _metric_percent_of_predicted(self, maneuver, key):
         predicted = (self.predicted_values or {}).get(key)
         if not predicted or maneuver[key] is None:
             return "-"
-        return f"{(maneuver[key] / predicted) * 100:.1f}"
+        return format_percent((maneuver[key] / predicted) * 100)
 
     def _ensure_print_selection(self, best_ids, maneuvers_by_id):
         for phase in ("pre", "post"):
@@ -3276,7 +3248,7 @@ class MainWindow(QMainWindow):
                 self._fmt_summary_value(key, post_value),
                 self._summary_value_percent(post_value, predicted) if has_predicted_percent else "-",
                 self._fmt_reference(post_references,key,"zscore"),
-                "-" if pre_value is None or post_value is None else f"{self._percent_change(pre_value, post_value):+.1f}",
+                "-" if pre_value is None or post_value is None else format_percent(self._percent_change(pre_value, post_value),signed=True),
             ]
             for col, value in enumerate(values):
                 item = QTableWidgetItem(value)
@@ -3363,13 +3335,13 @@ class MainWindow(QMainWindow):
     def _fmt_summary_value(key, value):
         if value is None:
             return "-"
-        return f"{value*100:.1f}%" if key == "fev1_fvc" else f"{value:.2f}"
+        return f"{format_percent(value*100)}%" if key == "fev1_fvc" else f"{value:.2f}"
 
     @staticmethod
     def _summary_value_percent(value, predicted):
         if value is None or not predicted:
             return "-"
-        return f"{(value / predicted) * 100:.1f}"
+        return format_percent((value / predicted) * 100)
 
     @staticmethod
     def _fmt_quality(errors):
@@ -3539,4 +3511,4 @@ class MainWindow(QMainWindow):
         value = references[key].get(field)
         if value is None:
             return "-"
-        return f"{value:.1f}" if field == "percent" else f"{value:.2f}"
+        return format_percent(value) if field == "percent" else f"{value:.2f}"

@@ -9,7 +9,7 @@ import re
 import subprocess
 import sys
 
-FALLBACK_VERSION='1.0.12'
+FALLBACK_VERSION='1.0.13'
 
 
 def valid_version(value):

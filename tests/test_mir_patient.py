@@ -150,7 +150,7 @@ class MirPatientTests(unittest.TestCase):
                 self.assertEqual(window._summary_best_values([saved])['fvc'],3.10)
                 notices=validation_notices([saved],db.get_patient(pid),db.get_session(sid))
                 self.assertTrue(any('sin reaplicación' in n for n in notices))
-                self.assertTrue(any('C07416' in n and '-2.75' in n for n in notices))
+                self.assertTrue(any('C07416' in n and 'esp -3 %' in n for n in notices))
                 export=Path(folder)/'patient.espiro'
                 export_studies(export,[sid])
                 imported=read_package(export)[0].maneuvers[0]

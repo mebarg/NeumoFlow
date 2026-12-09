@@ -13,6 +13,7 @@ from app.fvc_quality import metric_eligible
 from app.respiratory_display import volume_time_curve
 from app.charts import CurveWidget
 from app.ui_theme import apply_theme
+from app.number_format import format_percent
 
 COLORS=('#2563eb','#dc2626')
 
@@ -48,8 +49,8 @@ def comparison_study(patient_id,session_id,phase):
 def difference(key,a,b):
     if a is None or b is None:return '–','–'
     delta=0. if math.isclose(a,b,rel_tol=1e-12,abs_tol=1e-12) else b-a
-    change=f'{delta*100:+.1f} pp' if key=='fev1_fvc' else f'{delta:+.2f}'
-    return change,(f'{delta/a*100:+.1f}%' if a else '–')
+    change=f'{format_percent(delta*100,signed=True)} pp' if key=='fev1_fvc' else f'{delta:+.2f}'
+    return change,(f'{format_percent(delta/a*100,signed=True)}%' if a else '–')
 
 
 class StudyComparisonDialog(QDialog):

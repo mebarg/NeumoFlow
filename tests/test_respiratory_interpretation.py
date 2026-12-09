@@ -64,7 +64,7 @@ class RespiratoryInterpretationTests(unittest.TestCase):
         for other,expected in ((80.,'no superior al 20%'),(79.99,'Supera el 20%')):
             text=self.report([row('mvv',100.,curve_duration_s=10.82),row('mvv',other)])
             self.assertIn(expected,text)
-            self.assertIn('83.3% del predicho',text)
+            self.assertIn('83% del predicho',text)
             self.assertIn('sin LIN para establecer normalidad',text)
             self.assertNotIn('Intervalo analizado',text)
             self.assertNotIn('Frecuencia durante',text)
@@ -89,8 +89,8 @@ class RespiratoryInterpretationTests(unittest.TestCase):
     def test_pre_post_changes_descriptive_and_syringe_not_interpreted(self):
         rows=[row('svc',4.),row('svc',4.4,'post'),row('mvv',100.),row('mvv',110.,'post')]
         text=self.report(rows)
-        self.assertIn('SVC: +0.40 L (+10.0% respecto de PRE)',text)
-        self.assertIn('MVV: +10.00 L/min (+10.0% respecto de PRE)',text)
+        self.assertIn('SVC: +0.40 L (+10% respecto de PRE)',text)
+        self.assertIn('MVV: +10.00 L/min (+10% respecto de PRE)',text)
         self.assertIn('Variaciones descriptivas',text)
         self.assertNotIn('Respuesta significativa según',text)
         self.assertNotIn('MVV 100',self.report(rows,patient={**PATIENT,'no_btps':True}))
@@ -105,7 +105,8 @@ class RespiratoryInterpretationTests(unittest.TestCase):
         expected=respiratory_references(PATIENT,session,{'svc':4.,'mvv':100.})
         text=generate_report(PATIENT,session,[],respiratory_records=rows)
         for kind,value in (('svc',4.),('mvv',100.)):
-            self.assertIn(f"{value/expected[kind]['predicted']*100:.1f}% del predicho",text)
+            from app.number_format import format_percent
+            self.assertIn(f"{format_percent(value/expected[kind]['predicted']*100)}% del predicho",text)
         self.assertIn('SVC: GLI 2021 volúmenes',text)
         self.assertNotIn('FEV1:',text)
         rows[1]['included']=False

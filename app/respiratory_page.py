@@ -4,6 +4,7 @@ from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (QWidget,QVBoxLayout,QHBoxLayout,QLabel,QComboBox,
                               QPushButton,QTableWidget,QTableWidgetItem,QHeaderView,QAbstractItemView,QMessageBox,QApplication,QDialog,QStyle)
 from app import db
+from app.number_format import format_percent
 from app.charts import CurveWidget, CURVE_COLORS
 from app.ui_theme import role,PhaseSelector
 from app.respiratory_measurements import tidal_baseline, estimate_svc_start
@@ -228,7 +229,7 @@ class RespiratoryPage(QWidget):
             else:values += [fmt(r.get(k)) for k in ('mvv','vt','frequency')]+[fmt(r.get('interval_seconds') if r.get('interval_seconds') is not None else r.get('curve_duration_s'))]
             refs=respiratory_references(patient,session,r)
             ref=refs.get(self.kind) or {}
-            values += [fmt(ref.get(k)) for k in ('predicted','percent','zscore')]
+            values += [format_percent(ref.get(k)) if k=='percent' else fmt(ref.get(k)) for k in ('predicted','percent','zscore')]
             if self.kind=='svc':
                 values += [fmt(r.get(k)) for k in ('ve','respiratory_rate','ti','te','vt_ti','ti_ttot','evc','ivc')]
             values += [(r.get('direction','').upper()+' · ' if self.kind=='svc' and r.get('protocol')!='svc-single-v1' else '') + ('; '.join(measurement_warnings(r)) or ('Incluida' if record['included'] else 'No incluida'))]
@@ -243,7 +244,7 @@ class RespiratoryPage(QWidget):
                     metric=self.kind if col==3 else ('ic' if col==4 else 'erv') if self.kind=='svc' else None
                     detail=refs.get(metric) or {}
                     if detail:
-                        item.setToolTip(EQUATIONS[detail['equation']]+f". Predicho: {fmt(detail.get('predicted'))}; %: {fmt(detail.get('percent'))}; z: {fmt(detail.get('zscore'))}. "+detail.get('note',''))
+                        item.setToolTip(EQUATIONS[detail['equation']]+f". Predicho: {fmt(detail.get('predicted'))}; %: {format_percent(detail.get('percent'))}; z: {fmt(detail.get('zscore'))}. "+detail.get('note',''))
                 self.table.setItem(row,col,item)
                 if self.kind=='mvv' and col==6 and r.get('curve_duration_s') is not None:
                     item.setToolTip('Duración de la curva muestreada del equipo; no se supone que sea su ventana de cálculo MVV.')
@@ -340,7 +341,7 @@ class RespiratoryPage(QWidget):
                         age=age_years(patient['birth_date'],datetime.fromisoformat(session['created_at']).date())
                         limit=min(.100 if age is not None and age<=6 else .150,.1*values[0]) if age is not None else None
                         text+=f' · diferencia {delta:.3f} L'+(f' · límite {limit:.3f} L' if limit is not None else ' · revisar edad')
-                    else:text+=f' · diferencia {delta/values[0]*100:.1f}%'
+                    else:text+=f' · diferencia {format_percent(delta/values[0]*100)}%'
                 lines.append(text)
         self.repeatability.setText(' | '.join(lines)+' · Incluir exige revisar curvas y esfuerzo; no certifica calidad ATS/ERS.')
 

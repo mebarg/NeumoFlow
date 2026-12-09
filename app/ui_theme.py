@@ -342,11 +342,11 @@ QComboBox[referenceSelector="true"]::down-arrow { image: url("@ICONS@/chevron-do
 QComboBox QAbstractItemView { background: #ffffff; color: #20303d;
     border: none; outline: none;
     selection-background-color: #dcefee; selection-color: #163b40; }
-QTableWidget { background: #ffffff; alternate-background-color: #f8fafb; color: #1f2937;
+QTableWidget, QTableView { background: #ffffff; alternate-background-color: #f8fafb; color: #1f2937;
     border: 1px solid #dfe7eb; border-radius: 8px; gridline-color: #edf1f3;
     selection-background-color: #eaf5f4; selection-color: #163b40; }
-QTableWidget::item { padding: 4px 6px; border-bottom: 1px solid #edf1f3; }
-QTableWidget::item:selected { background: #eaf5f4; }
+QTableWidget::item, QTableView::item { padding: 4px 6px; border-bottom: 1px solid #edf1f3; }
+QTableWidget::item:selected, QTableView::item:selected { background: #eaf5f4; }
 QTableWidget#maneuverTable { border: none; border-radius: 0; }
 QHeaderView, QHeaderView > QWidget { background: #f7fafb; color: #526875; }
 QHeaderView::section { background: #f7fafb; color: #526875; border: none;

@@ -7,6 +7,7 @@ This module does not certify curve acceptability or diagnose disease.
 from datetime import datetime
 import json
 import math
+from app.number_format import format_percent
 
 from app.fvc_quality import metric_eligible, processing as quality_processing, assessment
 from app.reference_values import age_years, gli2012_for_maneuver
@@ -163,7 +164,7 @@ def generate_report(patient, session, maneuvers, references=gli2012_for_maneuver
                 key.upper()+': '+str(sum(metric_eligible(m, key) and _finite(m.get(key)) for m in records))
                 for key in ('fev1', 'fvc'))+'. Las alertas de calidad no excluyen parámetros; la selección se controla con el tilde Incluir.')
         if all(_finite(values[k]) for k in ('fvc','fev1','fev1_fvc')):
-            lines.append(f"FVC {values['fvc']:.2f} L; FEV1 {values['fev1']:.2f} L; FEV1/FVC {values['fev1_fvc']*100:.1f}%.")
+            lines.append(f"FVC {values['fvc']:.2f} L; FEV1 {values['fev1']:.2f} L; FEV1/FVC {format_percent(values['fev1_fvc']*100)}%.")
         if len(records)>=2:
             for key in ('fvc','fev1'):
                 ordered=sorted((m[key] for m in records if _finite(m.get(key)) and metric_eligible(m, key)),reverse=True)
@@ -190,7 +191,7 @@ def generate_report(patient, session, maneuvers, references=gli2012_for_maneuver
             lines.append('Respuesta broncodilatadora no evaluada: las condiciones de adquisición PRE/POST no coinciden.')
         else:
             changes={k:100*(post[k]-pre[k])/refs[k]['predicted'] for k in ('fev1','fvc')}
-            lines.append('; '.join(f"Δ{k.upper()} {(post[k]-pre[k])*1000:+.0f} mL ({changes[k]:+.2f}% del predicho)" for k in changes)+'.')
+            lines.append('; '.join(f"Δ{k.upper()} {(post[k]-pre[k])*1000:+.0f} mL ({format_percent(changes[k],signed=True)}% del predicho)" for k in changes)+'.')
             positive=any(v>10+1e-12 for v in changes.values())
             lines.append('Respuesta significativa según criterio ERS/ATS 2022 (>10% del predicho en FEV1 o FVC).'
                          if positive else 'No alcanza el criterio ERS/ATS 2022 de respuesta significativa (>10% del predicho en FEV1 o FVC).')

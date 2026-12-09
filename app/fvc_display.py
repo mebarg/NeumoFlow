@@ -3,6 +3,7 @@ import base64
 import math
 import json
 import logging
+from app.number_format import format_percent
 from copy import deepcopy
 from app.breeze_cow import CowFormatError
 from app.breeze_source import decode_source_blob
@@ -81,8 +82,8 @@ def validation_notices(records, patient=None, session=None):
                     continue
                 trace = (f"MIR serie {identity['serial']} · firmware {identity['firmware']} · "
                          f"lectura {conditions['read_at_utc']} · "
-                         f"correcciones esp {conditions['expiration_pct']:+.2f} %, "
-                         f"ins {conditions['inspiration_pct']:+.2f} % · "
+                         f"correcciones esp {format_percent(conditions['expiration_pct'],signed=True)} %, "
+                         f"ins {format_percent(conditions['inspiration_pct'],signed=True)} % · "
                          'BTPS del equipo; sin reaplicación en NeumoFlow')
                 if trace not in notices:
                     notices.append(trace)
