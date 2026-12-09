@@ -12,6 +12,7 @@ from app.report_metadata import equipment_label
 from app import __version__
 from app.number_format import format_percent
 from app.patient_model import PatientModel
+from app.devices.discovery import USBDiscoveryThread
 from app.fvc_quality import (processing as quality_processing, quality_text, metric_eligible, plot_regions)
 from datetime import datetime
 
@@ -97,6 +98,11 @@ class MainWindow(QMainWindow):
         self.capture_active = False
         self._capture_page = None
         self._device_requested = False
+        self._usb_snapshot=()
+        self._usb_last_attempt=None
+        self._usb_pending_driver=None
+        self._usb_scanner=None
+        self._usb_closing=False
         self._device_study_id = None
         self._pending_calibration_start = False
         self.maneuver_started_at = None
@@ -116,6 +122,48 @@ class MainWindow(QMainWindow):
         self.show_patients()
         available = self.screen().availableGeometry()
         self.resize(min(1280, available.width() - 24), min(840, available.height() - 48))
+        self.usb_detection_timer=QTimer(self)
+        self.usb_detection_timer.setInterval(1500)
+        self.usb_detection_timer.timeout.connect(self.poll_usb_devices)
+        self.usb_detection_timer.start()
+
+    def poll_usb_devices(self):
+        if self._usb_closing or not self.isVisible() or self._usb_scanner is not None or self.capture_active or self.calibration_worker is not None:return
+        scanner=USBDiscoveryThread(self);self._usb_scanner=scanner
+        scanner.detected.connect(self.usb_devices_detected)
+        scanner.finished.connect(self.usb_discovery_finished)
+        scanner.start()
+
+    def usb_discovery_finished(self):
+        scanner=self._usb_scanner;self._usb_scanner=None
+        if scanner is not None:scanner.deleteLater()
+
+    def usb_devices_detected(self,devices,force=False):
+        if self._usb_closing:return
+        devices=tuple(devices);self._usb_snapshot=devices
+        if self.capture_active or self.calibration_worker is not None:return
+        target=self.driver_id if devices.count(self.driver_id)==1 else devices[0] if len(devices)==1 else None
+        if target is None:
+            self._usb_pending_driver=None;self._usb_last_attempt=None
+            if self.worker is not None and self.driver_id not in devices:
+                self.study_device_disconnected('Equipo desconectado · Conectalo por USB')
+                self.worker.shutdown()
+            self.update_device_indicator();return
+        if self.worker is not None:
+            if target!=self.driver_id:
+                self._usb_pending_driver=target;self._device_requested=False;self.device_ready=False
+                self.maneuver_button.setEnabled(False)
+                for page in (self.svc_page,self.mvv_page):page.sync()
+                self.worker.shutdown()
+            return
+        changed=target!=self.driver_id
+        if changed:self.driver_combo.setCurrentIndex(self.driver_combo.findData(target))
+        self._usb_pending_driver=None
+        on_study=self.current_session_id is not None and self.stack.currentWidget() in (self.measurement_page,self.svc_page,self.mvv_page)
+        if on_study and (force or changed or self._usb_last_attempt!=devices):
+            self._usb_last_attempt=devices;self._device_requested=True
+            self.ensure_study_device()
+        self.update_device_indicator()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -280,7 +328,7 @@ class MainWindow(QMainWindow):
         elif self.worker is not None:
             text, state = ('Preparando conexión…' if self._device_requested else 'Cerrando conexión…'), 'busy'
         else:
-            text, state = 'Sin conexión activa', 'idle'
+            text, state = ('Equipo detectado' if self._usb_snapshot.count(self.driver_id)==1 else 'Sin conexión activa'), 'idle'
         self.device_status_label.setText(text)
         self.device_status_label.setProperty('state', state)
         repolish(self.device_status_label)
@@ -1745,6 +1793,15 @@ class MainWindow(QMainWindow):
             )
             self.editing_patient_id = None
         self.current_patient_id = patient_id
+        session=db.get_session(self.current_session_id) if self.current_session_id is not None else None
+        if session is not None and session['patient_id']==patient_id:
+            patient=db.get_patient(patient_id)
+            name=f"{patient['first_name']} {patient['last_name']}"
+            for label in (self.measurement_patient_label,self.summary_patient_label):label.setText(name)
+            for label in (self.measurement_patient_data_label,self.summary_patient_data_label):
+                label.setText(self._patient_header_details(patient))
+            self.refresh_study_summary()
+            self.svc_page.load();self.mvv_page.load()
         self.refresh_patients()
         self.show_patient_detail()
 
@@ -2093,6 +2150,7 @@ class MainWindow(QMainWindow):
         except (OSError,RuntimeError) as exc:QMessageBox.warning(self,'Guardar tendencia',str(exc))
 
     def _report_payload(self):
+        self.refresh_summary_page()
         patient = db.get_patient(self.current_patient_id)
         session = db.get_session(self.current_session_id)
         charts = []
@@ -2515,6 +2573,7 @@ class MainWindow(QMainWindow):
         self.worker.zero()
 
     def study_device_disconnected(self, message):
+        self._usb_last_attempt=None
         self._device_requested = False
         self.device_ready = False
         self._connection_issue = 'Equipo desconectado · Conectalo por USB'
@@ -2849,9 +2908,10 @@ class MainWindow(QMainWindow):
         self.flow_volume_chart.set_quality_regions(plot_regions(params, acquisition=True))
         self.volume_time_chart.set_quality_regions(plot_regions(params))
 
-    def add_predicted_row(self):
-        row = self.maneuver_table.rowCount()
-        self.maneuver_table.insertRow(row)
+    def add_predicted_row(self,row=None):
+        if row is None:
+            row = self.maneuver_table.rowCount()
+            self.maneuver_table.insertRow(row)
         predicted = self.predicted_values or {}
         references = gli2012_for_maneuver(
             db.get_patient(self.current_patient_id), db.get_session(self.current_session_id), predicted)
@@ -2939,6 +2999,8 @@ class MainWindow(QMainWindow):
         self.rank_maneuver_rows(maneuvers_by_id)
         patient = db.get_patient(self.current_patient_id)
         session = db.get_session(self.current_session_id)
+        self.predicted_values=gli2012_predicted(patient,session)
+        if self.maneuver_table.rowCount():self.add_predicted_row(row=0)
         accepted = [m for m in maneuvers if m["review_status"] == "accepted"]
         accepted_pre = [m for m in accepted if m["phase"] == "pre"]
         accepted_post = [m for m in accepted if m["phase"] == "post"]
@@ -2999,6 +3061,8 @@ class MainWindow(QMainWindow):
                 self.maneuver_table.item(row, 13).setText(self._metric_percent_of_predicted(maneuver, "fef2575"))
 
             references = gli2012_for_maneuver(patient, session, dict(maneuver))
+            for key,column in (('fvc',6),('fev1',9),('fev1_fvc',11),('fef2575',14)):
+                self.maneuver_table.item(row,column).setText(self._fmt_reference(references,key,'zscore'))
             self._color_reference_cells(self.maneuver_table, row, dict(maneuver), references,
                 {'fvc':(4,5,6), 'fev1':(7,8,9), 'fev1_fvc':(10,11), 'fef2575':(12,13,14)})
 
@@ -3206,6 +3270,7 @@ class MainWindow(QMainWindow):
         best_post = self._summary_best_values(accepted_post)
         patient = db.get_patient(self.current_patient_id)
         session = db.get_session(self.current_session_id)
+        self.predicted_values=gli2012_predicted(patient,session)
         pre_references = gli2012_for_maneuver(patient, session, best_pre) or {}
         post_references = gli2012_for_maneuver(patient, session, best_post) or {}
         rows = [
@@ -3444,7 +3509,9 @@ class MainWindow(QMainWindow):
         self.maneuver_button.setText('Iniciar maniobra')
         if thread is not None:
             thread.deleteLater()
-        if self._device_requested:
+        if self._usb_pending_driver and not self._usb_closing:
+            self.usb_devices_detected(self._usb_snapshot,force=True)
+        elif self._device_requested:
             self.ensure_study_device()
         elif self._pending_calibration_start:
             self._pending_calibration_start = False
@@ -3452,6 +3519,10 @@ class MainWindow(QMainWindow):
                 self.start_calibration_session()
 
     def closeEvent(self, event):
+        self._usb_closing=True
+        self.usb_detection_timer.stop()
+        if self._usb_scanner is not None:
+            self._usb_scanner.wait()
         self._device_requested = False
         if self.worker is not None:
             self.worker.shutdown()
