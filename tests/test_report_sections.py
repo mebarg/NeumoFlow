@@ -118,9 +118,11 @@ class ReportSectionsTests(unittest.TestCase):
                         return pdf.getSelectionAtIndex(page,text.index(label),len(label)).boundingRectangle()
                     fields={label:bounds(label) for label in ('Paciente:','DNI:','Edad:','Sexo:','Peso:','Altura:')}
                     for left,right in (('Paciente:','Sexo:'),('DNI:','Peso:'),('Edad:','Altura:')):
-                        self.assertAlmostEqual(fields[left].top(),fields[right].top(),delta=.1)
-                        # PDF glyph boxes include different left bearings;
-                        # the drawing origins are checked exactly separately.
+                        # PDFium glyph boxes have font-dependent bearings and
+                        # integer rounding on both axes (Qt 6.8 / 6.11).
+                        # test_report_header checks exact drawing rectangles;
+                        # these bounds describe the extracted glyphs.
+                        self.assertAlmostEqual(fields[left].top(),fields[right].top(),delta=1.2)
                         self.assertAlmostEqual(fields[left].left(),fields['Paciente:'].left(),delta=1.2)
                         self.assertAlmostEqual(fields[right].left(),fields['Sexo:'].left(),delta=1.2)
                         self.assertGreater(fields[right].left(),fields[left].left()+100)
