@@ -46,12 +46,27 @@ class CurveWidget(QWidget):
         self._reference_geometry = None
         self.print_mode = False
         self.calibration_mode = False
+        self.auto_vertical = False
+        self.predicted_curve = []
+        self.predicted_curve_label = ''
         self._study_limits = None
         self._volume_step = 1.
         self.setMinimumHeight(180)
 
     def set_curve(self, vol_curve):
         self.set_curves([vol_curve] if vol_curve else [])
+
+    def set_predicted_curve(self, points, label=''):
+        """Separate graphical reference, excluded from maneuver colors/selection."""
+        self.predicted_curve = list(points or []) if self.mode == 'flow_volume' else []
+        self.predicted_curve_label = label if self.predicted_curve else ''
+        self._expand_study_axes()
+        self.update()
+
+    def _axis_curves(self):
+        reference = ([(0., v, f) for v, f in self.predicted_curve]
+                     if self.predicted_curve and not self.calibration_mode else [])
+        return self.curves + ([reference] if reference else [])
 
     def set_curves(self, curves):
         self.curves = [list(curve or []) for curve in curves if curve]
@@ -101,7 +116,7 @@ class CurveWidget(QWidget):
         if self._study_limits is None or self.calibration_mode:
             return
         limits=self._study_limits
-        for curve in self.curves:
+        for curve in self._axis_curves():
             for t,v,f in curve:
                 if not all(math.isfinite(x) for x in (t,v,f)):
                     continue
@@ -122,6 +137,42 @@ class CurveWidget(QWidget):
             return (limits['volume_min'],limits['volume_max'],-limits['flow'],limits['flow'])
         return (0.,limits['time'],limits['volume_min'],limits['volume_max'])
 
+    def fitted_vertical_limits(self):
+        """One shared vertical scale for all visible curves, including inspiration."""
+        if not self.auto_vertical or self.calibration_mode:return None
+        coordinate=2 if self.mode=='flow_volume' else 1
+        values=[point[coordinate] for curve in self._axis_curves() for point in curve
+                if math.isfinite(point[coordinate])]
+        if not values:return None
+        low=min(0.,min(values));high=max(0.,max(values))
+        step=1. if self.mode=='flow_volume' else .5
+        span=max(step,high-low);padding=span*.08
+        minimum=math.floor((low-padding)/step)*step if low<0 else 0.
+        maximum=math.ceil((high+padding)/step)*step if high>0 else 0.
+        if maximum<=minimum:maximum=minimum+step
+        return minimum,maximum
+
+    def proportional_axis_limits(self, limits, width, height):
+        """Keep 2 L/s and 1 L the same physical distance (ATS/ERS 2019).
+
+        Add empty space rather than stretching or cropping the measured loop.
+        Stored study limits and curve coordinates remain unchanged.
+        """
+        if self.mode!='flow_volume' or self.calibration_mode or width<=0 or height<=0:
+            return limits
+        min_x,max_x,min_y,max_y=limits
+        span_x=max_x-min_x;span_y=max_y-min_y
+        if span_x<=0 or span_y<=0:return limits
+        target_x=width*span_y/(2*height)
+        if target_x>span_x:
+            padding=(target_x-span_x)/2
+            min_x-=padding;max_x+=padding
+        else:
+            target_y=2*height*span_x/width
+            padding=(target_y-span_y)/2
+            min_y-=padding;max_y+=padding
+        return min_x,max_x,min_y,max_y
+
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
@@ -135,12 +186,12 @@ class CurveWidget(QWidget):
         painter.drawRect(bounds)
 
         stable = self._study_limits is not None and not self.calibration_mode
-        if not self.curves and not self.calibration_mode and not stable:
+        if not self._axis_curves() and not self.calibration_mode and not stable:
             painter.setPen(QColor("#64748b"))
             painter.drawText(self.rect(), Qt.AlignCenter, "Sin datos")
             return
 
-        points = [point for curve in self.curves for point in curve]
+        points = [point for curve in self._axis_curves() for point in curve]
         times = [t for t, _, _ in points]
         vols = [v for _, v, _ in points]
         flows = [f for _, _, f in points]
@@ -176,15 +227,19 @@ class CurveWidget(QWidget):
         if not self.calibration_mode and not stable:
             data_min_x = min(0.0, min(xs))
             data_max_x = max(xs) or 1.0
-        data_max_y = max_y or 1.0
+        fitted=self.fitted_vertical_limits()
+        if fitted is not None:min_y,max_y=fitted
+        data_max_y = max_y if fitted is not None else max_y or 1.0
         data_span_y = data_max_y - min_y or 1.0
         data_span_x = data_max_x - data_min_x or 1.0
         pad_x = 0.0 if self.calibration_mode or stable else data_span_x * 0.06
-        pad_y = 0.0 if stable else data_span_y * 0.08
+        pad_y = 0.0 if stable or fitted is not None else data_span_y * 0.08
         min_x = data_min_x - pad_x
         max_x = data_max_x + pad_x
         min_y -= pad_y
         max_y = data_max_y + pad_y
+        min_x,max_x,min_y,max_y=self.proportional_axis_limits(
+            (min_x,max_x,min_y,max_y),bounds.width(),bounds.height())
         span_x = max_x - min_x or 1.0
         span_y = max_y - min_y or 1.0
 
@@ -218,8 +273,8 @@ class CurveWidget(QWidget):
                 painter.drawText(QRectF(x - 14, bounds.bottom() + 4, 28, 16), Qt.AlignCenter, str(second))
                 painter.setPen(QPen(QColor(grid_color), 1))
 
-        if stable:
-            # Fixed-grid ticks, including negative inspiration, before any data.
+        if stable or (self.mode=='flow_volume' and not self.calibration_mode):
+            # Ticks follow the displayed scales, including proportional margins.
             def nice_step(span):
                 raw=span/6
                 power=10**math.floor(math.log10(raw))
@@ -255,6 +310,24 @@ class CurveWidget(QWidget):
                     painter.setPen(QPen(QColor('#0f766e'), 1.2, Qt.DashLine))
                     painter.drawLine(QPointF(x, bounds.top()), QPointF(x, bounds.bottom()))
                     painter.drawText(QRectF(min(x+5, bounds.right()-115), bounds.top()+4, 112, 20), Qt.AlignLeft, label)
+
+        if self.predicted_curve and not self.calibration_mode:
+            painter.save()
+            painter.setClipRect(bounds)
+            path = QPainterPath()
+            for i, (volume, flow) in enumerate(self.predicted_curve):
+                point = map_point(volume, flow)
+                if i == 0:path.moveTo(point)
+                else:path.lineTo(point)
+            painter.setPen(QPen(QColor('#64748b' if not self.print_mode else '#606060'), 1.6, Qt.DashLine))
+            painter.drawPath(path)
+            painter.restore()
+            painter.save()
+            font = QFont(painter.font());font.setPointSizeF(8.)
+            painter.setFont(font);painter.setPen(QColor('#606060'))
+            painter.drawText(QRectF(bounds.left()+4, 0, bounds.width()-8, 16),
+                             Qt.AlignRight | Qt.AlignVCenter, self.predicted_curve_label)
+            painter.restore()
 
         for idx, curve in enumerate(self.curves):
             if self.mode == "flow_volume":
@@ -300,10 +373,8 @@ class CurveWidget(QWidget):
             painter.restore()
 
         painter.setPen(QColor(axis_color))
-        if self.mode != "volume_time" and not stable:
-            painter.drawText(bounds.left(), self.height() - 12, f"{data_min_x:.2f}" if data_min_x < 0 else "0")
-            painter.drawText(bounds.right() - 36, self.height() - 12, f"{data_max_x:.2f}")
-        painter.drawText(8, bounds.top() + 4, f"{data_max_y:.2f}")
+        if self.mode!='flow_volume' or self.calibration_mode:
+            painter.drawText(8, bounds.top() + 4, f"{data_max_y:.2f}")
         painter.drawText(QRectF(bounds.left(), self.height() - 18, bounds.width(), 18), Qt.AlignCenter, x_label)
 
         painter.save()

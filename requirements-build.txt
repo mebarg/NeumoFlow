@@ -1,1 +1,2 @@
 pyinstaller>=6.0,<7
+hl7apy==1.3.5

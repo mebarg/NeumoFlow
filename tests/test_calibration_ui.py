@@ -30,7 +30,7 @@ class CalibrationSessionUiTests(unittest.TestCase):
                 window.show_summary()
                 def cancel(dialog):
                     editor=dialog.findChild(QTextEdit)
-                    self.assertIn('BORRADOR',editor.toPlainText())
+                    self.assertIn('INTERPRETACIÓN',editor.toPlainText())
                     self.assertIn('jeringa',editor.toPlainText())
                     return QDialog.Rejected
                 with patch('app.main_window.QDialog.exec',new=cancel):

@@ -55,7 +55,12 @@ Linux compila con Python 3.10 dentro de Ubuntu 22.04, sobre un runner Ubuntu 24.
 Así se conserva la base glibc 2.35 de Mint 21.2. Se comprueban las dependencias del
 binario, los recursos, el arranque del ejecutable y la extracción del `.deb` con dpkg.
 
-Cada generador ejecuta la batería de pruebas antes de empaquetar. Ante un fallo,
+Cada generador ejecuta la batería de pruebas antes de empaquetar.
+`packaging/run_tests.py` ejecuta los módulos en procesos separados para liberar
+los recursos nativos entre módulos; las pruebas visuales del sumario se aíslan
+también por caso para evitar un cierre de Qt 6.11 al acumular ventanas de prueba.
+No se omiten ni se reintentan casos fallidos; cualquier error impide empaquetar.
+Ante un fallo,
 consultar el trabajo rojo en **Actions**; no se publica automáticamente una entrega
 con una sola plataforma. La publicación vuelve a comprobar los hashes y acepta
 únicamente los cuatro archivos esperados. No se incluyen bases de pacientes ni

@@ -149,9 +149,10 @@ class FvcQualityTests(unittest.TestCase):
         text = generate_report(PATIENT, SESSION, rows, references=refs)
         self.assertIn('FEV1: 4, FVC: 4', text)
         self.assertIn('alertas de calidad pendientes de revisión', text)
-        self.assertIn('Interpretación del patrón no emitida', text)
+        self.assertIn('Interpretación orientativa del patrón (calidad limitada)', text)
+        self.assertIn('dentro de los límites', text)
         text = generate_report(PATIENT, SESSION, rows[:3], references=refs)
-        self.assertIn('Interpretación del patrón no emitida', text)
+        self.assertIn('Interpretación orientativa del patrón (calidad limitada)', text)
 
     def test_invalid_review_and_event_metadata_are_rejected(self):
         params = curve_params('cough')

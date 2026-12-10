@@ -33,8 +33,10 @@ class SpirometryReportRenderer:
                 rows=self.payload.get('fvc_summary_rows'),red_cells=self.payload.get('fvc_summary_red_cells'))
             y = self._draw_zscore_chart(painter, x, y + self._mm(2), width)
             y = self._draw_charts(painter, x, y + self._mm(2), width)
-            if not self.payload.get('respiratory_pages') and self.payload.get('report_text','').strip():
-                self._draw_report_text(painter, x, y + self._mm(3), width, bottom)
+            if not self.payload.get('respiratory_pages'):
+                if self.payload.get('report_text','').strip():
+                    self._draw_report_text(painter, x, y + self._mm(3), width, bottom)
+                else:self._draw_signature(painter,x,y,width,bottom)
             self._draw_page_footer(painter)
         painter.restore()
         self._draw_respiratory_pages(painter,has_fvc)
@@ -72,6 +74,7 @@ class SpirometryReportRenderer:
             if last and self.payload.get('report_text','').strip():
                 lines=self._wrap_text_lines(self.payload['report_text'].splitlines(),painter.fontMetrics(),width)
                 report_height=min(self._u(150),self._u(25)+len(lines)*painter.fontMetrics().lineSpacing()*1.02)
+            if last:report_height+=self._signature_space(width)
             available=bottom-y-note_height-self._u(12)
             # Leave room for the report after the final test, while keeping
             # its curve readable. Long reports continue without truncation.
@@ -81,7 +84,9 @@ class SpirometryReportRenderer:
             y+=height+self._u(10)
             painter.drawText(QRectF(x,y,width,note_height),Qt.TextWordWrap,note)
             y+=note_height+self._u(8)
-            if last and self.payload.get('report_text','').strip():self._draw_report_text(painter,x,y,width,bottom)
+            if last:
+                if self.payload.get('report_text','').strip():self._draw_report_text(painter,x,y,width,bottom)
+                else:self._draw_signature(painter,x,y,width,bottom)
             self._draw_page_footer(painter)
             painter.restore()
 
@@ -174,7 +179,7 @@ class SpirometryReportRenderer:
 
     def _draw_study_heading(self,painter,x,y,width):
         y=self._draw_header(painter,x,y,width)
-        return self._draw_patient_block(painter,x,y+self._u(6),width)
+        return self._draw_patient_block(painter,x,y+self._u(6)+self._mm(5),width)
 
     def _draw_test_title(self,painter,x,y,width,title):
         painter.setFont(QFont(painter.font().family(),12,QFont.Bold))
@@ -318,7 +323,10 @@ class SpirometryReportRenderer:
         chart_w = (width - gap) / 2
         for idx, image in enumerate(self.payload["charts"]):
             rect = QRectF(x + idx * (chart_w + gap), y, chart_w, chart_h)
-            painter.drawImage(rect, image)
+            scale=min(rect.width()/image.width(),rect.height()/image.height())
+            image_rect=QRectF(0,0,image.width()*scale,image.height()*scale)
+            image_rect.moveCenter(rect.center())
+            painter.drawImage(image_rect, image)
         return y + chart_h
 
     def _draw_report_text(self, painter, x, y, width, bottom):
@@ -329,7 +337,8 @@ class SpirometryReportRenderer:
         paragraphs = text.splitlines() or [""]
         painter.setFont(body_font)
         lines = self._wrap_text_lines(paragraphs, painter.fontMetrics(), width)
-        index = self._draw_report_lines(painter, x, y, width, bottom, lines, 0, title_font, body_font, "Informe")
+        text_bottom=bottom-self._signature_space(width)
+        index = self._draw_report_lines(painter, x, y, width, text_bottom, lines, 0, title_font, body_font, "Informe")
         while index < len(lines):
             device = painter.device()
             if not hasattr(device,'newPage'):break
@@ -338,18 +347,44 @@ class SpirometryReportRenderer:
             x, y, width, bottom = self._page_content_rect()
             painter.setPen(QColor("#111827"))
             y = self._draw_header(painter, x, y, width)
+            text_bottom=bottom-self._signature_space(width)
             index = self._draw_report_lines(
                 painter,
                 x,
                 y + self._mm(5),
                 width,
-                bottom,
+                text_bottom,
                 lines,
                 index,
                 title_font,
                 body_font,
                 "Informe",
             )
+        if index==len(lines):self._draw_signature(painter,x,self._last_report_y,width,bottom)
+
+    def _signature_size(self,width):
+        image=self.payload.get('signature_image')
+        if not isinstance(image,QImage) or image.isNull():return None
+        factor=min(self._mm(55)/image.width(),self._mm(20)/image.height(),width/image.width())
+        return image.width()*factor,image.height()*factor
+
+    def _signature_space(self,width):
+        size=self._signature_size(width)
+        return size[1]+self._mm(5) if size else 0.
+
+    def _draw_signature(self,painter,x,content_y,width,bottom):
+        size=self._signature_size(width)
+        if size is None:return
+        if content_y>bottom-self._signature_space(width):
+            device=painter.device()
+            if not hasattr(device,'newPage'):return
+            self._draw_page_footer(painter)
+            if not device.newPage():return
+            x,y,width,bottom=self._page_content_rect()
+            self._draw_header(painter,x,y,width)
+            size=self._signature_size(width)
+        rect=QRectF(x+(width-size[0])/2,bottom-size[1],size[0],size[1])
+        painter.drawImage(rect,self.payload['signature_image'])
 
     def _draw_report_lines(self, painter, x, y, width, bottom, lines, start, title_font, body_font, title):
         painter.setPen(QColor("#000000"))
@@ -365,6 +400,7 @@ class SpirometryReportRenderer:
             painter.drawText(QRectF(x, y, width, line_h), Qt.AlignLeft | Qt.AlignVCenter, lines[idx])
             y += line_h
             idx += 1
+        self._last_report_y=y
         return idx
 
     def _wrap_text_lines(self, paragraphs, fm, width):

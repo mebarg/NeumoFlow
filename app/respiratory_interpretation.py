@@ -54,7 +54,7 @@ def _svc_repeatability(records,age,value):
     return lines,repeatable
 
 
-def generate_sections(patient,session,records,reference_provider=respiratory_references):
+def generate_sections(patient,session,records,reference_provider=respiratory_references,*,limitations=None):
     records=[r for r in records if r.get('included') and r.get('kind') in ('svc','mvv') and r.get('phase') in ('pre','post')]
     usable=[r for r in records if valid_value(r['result'].get(r['kind']))]
     values=summary(usable)
@@ -65,10 +65,13 @@ def generate_sections(patient,session,records,reference_provider=respiratory_ref
         if not any(r['kind']==kind for r in records):continue
         lines+=['',label+':']
         for phase in ('pre','post'):
+            def note(text):
+                if limitations is None:lines.append(text)
+                else:limitations.append(f'{kind.upper()} {phase.upper()}: '+text)
             selected=[r for r in usable if r['kind']==kind and r['phase']==phase]
             if not selected:
                 if any(r['kind']==kind and r['phase']==phase for r in records):
-                    lines.append(f'{phase.upper()}: sin resultados completos incluidos; las capturas incompletas no se interpretan.')
+                    note('sin resultados completos incluidos; las capturas incompletas no se interpretan.')
                 continue
             metrics={key:values.get((phase,key)) for key in ('svc','ic','erv','vt','evc','ivc','mvv','frequency')}
             try:refs=reference_provider(patient,session,metrics) or {}
@@ -76,46 +79,47 @@ def generate_sections(patient,session,records,reference_provider=respiratory_ref
             value=metrics[kind];ref=refs.get(kind) or {}
             lines.append(f"{phase.upper()}: {len(selected)} maniobras incluidas. "+_metric(kind.upper(),value,'L' if kind=='svc' else 'L/min',ref)+'.')
             if not valid_value(ref.get('predicted')):
-                lines.append(f'{kind.upper()}: sin referencia aplicable; se informa el valor medido.')
+                note(f'{kind.upper()}: sin referencia aplicable; se informa el valor medido.')
             if kind=='svc':
                 extra=[_metric(name,metrics[key],'L',refs.get(key)) for key,name in
                        (('ic','IC promedio'),('erv','ERV'),('vt','VT'),('evc','EVC'),('ivc','IVC'))
                        if valid_value(metrics.get(key))]
                 if extra:lines.append('; '.join(extra)+'.')
                 repeat_lines,repeatable=_svc_repeatability(selected,age,value)
-                lines+=repeat_lines
+                for text in repeat_lines:note(text)
                 if valid_value(ref.get('lln')):
                     if not repeatable:
-                        lines.append('Conclusión SVC limitada: revisar cantidad de maniobras, repetibilidad y final del esfuerzo.')
+                        note('Conclusión SVC limitada: revisar cantidad de maniobras, repetibilidad y final del esfuerzo.')
                     elif value<ref['lln']:
                         lines.append(f"SVC por debajo del límite inferior de referencia (LIN {ref['lln']:.2f} L). No confirma restricción sin medir TLC.")
                     else:
                         lines.append(f"SVC conservada respecto del límite inferior de referencia (LIN {ref['lln']:.2f} L).")
                 elif valid_value(ref.get('predicted')):
-                    lines.append('La referencia SVC seleccionada aporta predicho y porcentaje, sin LIN para establecer normalidad.')
+                    note('La referencia SVC seleccionada aporta predicho y porcentaje, sin LIN para establecer normalidad.')
             else:
                 ordered=sorted((r['result']['mvv'] for r in selected),reverse=True)
-                if len(ordered)<2:lines.append('MVV: se requieren al menos dos maniobras para comparar los resultados.')
+                if len(ordered)<2:note('MVV: se requieren al menos dos maniobras para comparar los resultados.')
                 else:
                     variation=(ordered[0]-ordered[1])/ordered[0]*100
-                    lines.append(f'Diferencia entre las dos mayores MVV: {format_percent(variation)}%.'+
+                    note(f'Diferencia entre las dos mayores MVV: {format_percent(variation)}%.'+
                                  (' Supera el 20%; considerar otra maniobra.' if variation>20+1e-9 else ' Variabilidad no superior al 20%.'))
                 if valid_value(ref.get('predicted')):
-                    lines.append('La referencia MVV seleccionada aporta predicho y porcentaje, sin LIN para establecer normalidad.')
+                    note('La referencia MVV seleccionada aporta predicho y porcentaje, sin LIN para establecer normalidad.')
                 # Only a known analysis interval may be reported: the duration
                 # of MiniSpir's sampled curve is not its calculation window.
                 best=max(selected,key=lambda r:r['result']['mvv'])['result']
                 if valid_value(best.get('interval_seconds')):
-                    lines.append(f"Intervalo analizado MVV: {best['interval_seconds']:.2f} s.")
+                    note(f"Intervalo analizado MVV: {best['interval_seconds']:.2f} s.")
                 if valid_value(metrics.get('frequency')):
-                    lines.append(f"Frecuencia durante MVV: {metrics['frequency']:.1f} min⁻¹.")
+                    note(f"Frecuencia durante MVV: {metrics['frequency']:.1f} min⁻¹.")
             warnings=list(dict.fromkeys(w for r in selected for w in measurement_warnings(r['result'])))
-            if warnings:lines.append('Observaciones de las maniobras: '+'; '.join(warnings))
+            if warnings:note('Observaciones de las maniobras: '+'; '.join(warnings))
         pre,post=values.get(('pre',kind)),values.get(('post',kind))
         if valid_value(pre) and valid_value(post):
             unit='L' if kind=='svc' else 'L/min'
             comparisons.append(f'{kind.upper()}: {post-pre:+.2f} {unit} ({format_percent((post-pre)/pre*100,signed=True)}% respecto de PRE).')
     if comparisons:
-        lines+=['','Comparación PRE/POST de SVC/MVV:',*comparisons,
-                'Variaciones descriptivas; no constituyen por sí solas una evaluación de respuesta broncodilatadora.']
+        lines+=['','Comparación PRE/POST de SVC/MVV:',*comparisons]
+        target=lines if limitations is None else limitations
+        target.append('Variaciones descriptivas; no constituyen por sí solas una evaluación de respuesta broncodilatadora.')
     return lines

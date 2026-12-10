@@ -265,8 +265,8 @@ def build(args):
     with TemporaryDirectory(prefix='neumoflow-build-check-') as temporary:
         environment = dict(os.environ, QT_QPA_PLATFORM='offscreen', XDG_DATA_HOME=temporary)
         if not args.skip_tests:
-            selection = ['-p', 'test_linux_packaging.py'] if args.repackage else []
-            checked([sys.executable, '-m', 'unittest', 'discover', '-s', 'tests', '-q', *selection],
+            selection = ['--pattern', 'test_linux_packaging.py'] if args.repackage else []
+            checked([sys.executable, ROOT/'packaging/run_tests.py', *selection],
                     cwd=ROOT, env=environment)
         if not args.repackage:
             checked([sys.executable, '-m', 'PyInstaller', '--clean', '--noconfirm',

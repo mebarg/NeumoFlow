@@ -77,6 +77,7 @@ validación clínica o regulatoria del equipo.
 
 - [Ecuaciones de referencia](docs/ecuaciones-referencia.md).
 - [Importación y exportación](docs/importacion-estudios.md).
+- [Exportación HL7 y códigos LOINC](docs/exportacion-hl7.md).
 - [SVC y MVV](docs/svc-mvv.md).
 - [Tabla FVC](docs/tabla-etapas-fvc.md).
 - [Historial y tendencias](docs/tendencia-paciente.md).
@@ -88,6 +89,12 @@ validación clínica o regulatoria del equipo.
 Las tablas GLI conservan su [aviso de atribución y licencia](app/data/GLI-NOTICE.txt).
 El paquete USB conserva su [documentación y procedencia](packaging/windows-usb/README.md).
 Las dependencias conservan sus respectivas licencias.
+
+This material contains content from LOINC (http://loinc.org). LOINC is copyright
+© Regenstrief Institute, Inc. and the Logical Observation Identifiers Names and
+Codes (LOINC) Committee and is available at no cost under the license at
+http://loinc.org/license. LOINC® is a registered United States trademark of
+Regenstrief Institute, Inc.
 
 `app/data/lup1.cfg` es la tabla de forma procedente de una instalación de
 BreezeSuite, mantenida para el procesamiento CPFS actual. Su inclusión no

@@ -8,6 +8,7 @@ from datetime import datetime
 import json
 import math
 from app.number_format import format_percent
+from app.breeze_references import METHOD as BREEZE_RESIDUAL_METHOD
 
 from app.fvc_quality import metric_eligible, processing as quality_processing, assessment
 from app.reference_values import age_years, gli2012_for_maneuver
@@ -15,7 +16,27 @@ from app.reference_policy import reference_description, study_policy
 from app.reference_values import respiratory_references
 from app.respiratory_interpretation import generate_sections,valid_value
 
-VERSION = 'spirometry-draft-v3'
+VERSION = 'spirometry-draft-v6'
+
+
+def _breeze_residual_available(reference):
+    return (reference.get('zscore_method')==BREEZE_RESIDUAL_METHOD and
+            _finite(reference.get('zscore')) and
+            _finite(reference.get('standard_deviation')) and reference['standard_deviation']>0)
+
+
+def _pattern_reference_available(reference):
+    return (_finite(reference.get('predicted')) and reference['predicted']>0 and
+            ((_finite(reference.get('lln')) and reference['lln']>0) or
+             _breeze_residual_available(reference)))
+
+
+def _below_reference(value, reference):
+    if _finite(reference.get('lln')) and reference['lln']>0:
+        return value<reference['lln']
+    # Only a traceable exported mean/SD residual may use this fallback. This
+    # is an orientative comparison, not recovery of the historical Breeze LIN.
+    return reference['zscore'] < -1.645-1e-12
 
 
 def _finite(value):
@@ -104,17 +125,21 @@ def _phase(records, patient, session, references):
         refs={}
     for key in ('fvc','fev1','fev1_fvc'):
         reference=refs.get(key) or {}
-        if not _finite(reference.get('lln')) or not _finite(reference.get('predicted')) or reference.get('predicted',0)<=0:
+        if not _pattern_reference_available(reference):
             imported = _read_json(session.get('source_json'), {}).get('origin') == 'breeze'
             issues.append('límites normales históricos de Breeze no recuperados' if imported else
                           'referencias GLI incompletas; revisar edad, sexo y talla')
             break
+    if any(_breeze_residual_available(refs.get(key) or {}) and
+           not _finite((refs.get(key) or {}).get('lln')) for key in ('fvc','fev1','fev1_fvc')):
+        issues.append('Breeze: clasificación orientativa comparando con −1,645 los residuos estandarizados calculados con el predicho y la DE exportados; '
+                      'no se recuperó el LIN histórico ni se verificó la distribución del modelo original')
     return values,refs,list(dict.fromkeys(issues)),environments[0] if environments else {}
 
 
 def _pattern(values,refs):
-    low_ratio=values['fev1_fvc']<refs['fev1_fvc']['lln']
-    low_fvc=values['fvc']<refs['fvc']['lln']
+    low_ratio=_below_reference(values['fev1_fvc'],refs['fev1_fvc'])
+    low_fvc=_below_reference(values['fvc'],refs['fvc'])
     if low_ratio:
         text='Hallazgos compatibles con alteración ventilatoria obstructiva.'
         if low_fvc:
@@ -123,9 +148,80 @@ def _pattern(values,refs):
     if low_fvc:
         return ('FVC reducida con cociente FEV1/FVC conservado. Puede corresponder a restricción, '
                 'un patrón inespecífico o una maniobra incompleta. Para confirmar restricción se requieren volúmenes pulmonares (TLC).')
-    if values['fev1']<refs['fev1']['lln']:
+    if _below_reference(values['fev1'],refs['fev1']):
         return 'FEV1 reducido con FVC y cociente conservados; revisar curvas, esfuerzo y contexto clínico.'
     return 'FVC, FEV1 y cociente FEV1/FVC dentro de los límites de las referencias seleccionadas.'
+
+
+def _pattern_blockers(values, refs):
+    """Quality limits certainty; only missing/incoherent numbers prevent classification."""
+    if not all(_finite(values.get(k)) and values[k]>0 for k in ('fvc','fev1','fev1_fvc')):
+        return ['valores FVC/FEV1 ausentes o inválidos']
+    if values['fev1_fvc']>1+1e-9:
+        return ['FEV1 mayor que FVC; revisar la adquisición']
+    if any(not _pattern_reference_available(refs.get(key) or {}) for key in ('fvc','fev1','fev1_fvc')):
+        return ['faltan referencias válidas con límite inferior de normalidad para FVC, FEV1 o FEV1/FVC']
+    return []
+
+
+def _quality_limitations(records, issues):
+    lines=[]
+    counts=[sum(_finite(r.get(key)) and r[key]>0 for r in records) for key in ('fvc','fev1')]
+    if min(counts)<3:
+        lines.append('Estudio que no cumple el mínimo de tres maniobras incluidas con valores disponibles de FVC y FEV1 para completar la evaluación de calidad ATS/ERS.')
+    if any('no repetible' in issue for issue in issues):
+        lines.append('Estudio que no cumple criterios de repetibilidad.')
+    elif len(records)<2:
+        lines.append('Repetibilidad no evaluable con una sola maniobra.')
+    elif min(counts)<2:
+        lines.append('Repetibilidad no evaluable para todos los parámetros: faltan dos valores válidos de FVC o FEV1.')
+    elif any('edad no disponible' in issue for issue in issues):
+        lines.append('Repetibilidad no evaluable con los datos disponibles.')
+    failed=False;unverified=False
+    for record in records:
+        params=quality_processing(record)
+        if params.get('quality_version')==1:
+            states=[s['state'] for s in assessment(params).values()]
+            failed|='unusable' in states
+            unverified|=any(state!='clear' for state in states)
+        else:
+            flags=_read_json(record.get('quality_errors_json'),None)
+            checks=[params.get(k) for k in ('inicio_aceptable','fev1_tiempo_cubierto','meseta_eofe')]
+            failed|=any(check is False for check in checks)
+            unverified|=not isinstance(flags,list) or bool(flags) or any(check is not True for check in checks)
+    if failed:
+        lines.append('Hay maniobras incluidas con criterios de aceptabilidad no cumplidos; revisar las curvas.')
+    elif unverified:
+        lines.append('Aceptabilidad no acreditada con la información disponible; requiere revisión de las curvas.')
+    return lines
+
+
+def _bronchodilator_response(pre, post, refs):
+    """Compare included values even with one POST; quality is reported separately."""
+    for name,values in (('PRE',pre),('POST',post)):
+        if (_finite(values.get('fev1_fvc')) and values['fev1_fvc']>1+1e-9):
+            return ['Respuesta broncodilatadora no evaluada: valores '+name+' incoherentes.'],[]
+    changes={};missing=[]
+    for key in ('fev1','fvc'):
+        predicted=(refs.get(key) or {}).get('predicted')
+        if not all(_finite(value) and value>0 for value in (pre.get(key),post.get(key),predicted)):
+            missing.append(key.upper())
+            continue
+        changes[key]=100*(post[key]-pre[key])/predicted
+    if not changes:
+        return ['Respuesta broncodilatadora no evaluada: faltan valores PRE/POST o predichos válidos.'],[]
+    positive=any(value>10+1e-12 for value in changes.values())
+    if positive:
+        conclusion='Respuesta broncodilatadora significativa según criterio ERS/ATS 2022.'
+    elif not missing:
+        conclusion='Sin respuesta broncodilatadora significativa según criterio ERS/ATS 2022.'
+    else:
+        conclusion='No se observa respuesta significativa en '+', '.join(k.upper() for k in changes)+'.'
+    numbers='; '.join(f"Δ{k.upper()} {(post[k]-pre[k])*1000:+.0f} mL ({format_percent(value,signed=True)}% del predicho)"
+                     for k,value in changes.items())+'.'
+    notes=(['Respuesta no evaluable en '+', '.join(missing)+': faltan valores o predichos válidos.'] if missing else [])
+    notes.append('Criterio de respuesta broncodilatadora: aumento >10% del predicho en FEV1 o FVC; se calcula con los valores sin redondear.')
+    return [conclusion,numbers],notes
 
 
 def generate_report(patient, session, maneuvers, references=gli2012_for_maneuver,*,
@@ -135,68 +231,77 @@ def generate_report(patient, session, maneuvers, references=gli2012_for_maneuver
     selected=[dict(m) for m in maneuvers if m['review_status']=='accepted']
     has_respiratory=any(r.get('included') and r.get('kind') in ('svc','mvv') and
                         valid_value(r['result'].get(r['kind'])) for r in respiratory_records)
-    lines=['BORRADOR DE INTERPRETACIÓN AUTOMÁTICA',
-           'Requiere revisión profesional de curvas, calidad y contexto clínico antes de usarlo como informe.',
-           'Referencia: GLI-2012 configurada en la aplicación.']
+    reference_note='Referencia: GLI-2012 configurada en la aplicación.'
     if _read_json(session.get('source_json'), {}).get('origin') == 'breeze':
-        lines[-1] = 'Referencia: predichos originales de Breeze; z-scores calculados con la desviación exportada cuando está disponible. Límites normales no recuperados.'
+        reference_note = 'Referencia: predichos originales de Breeze; z-scores calculados con la desviación exportada cuando está disponible. Límites normales no recuperados.'
     elif _read_json(session.get('source_json'), {}).get('origin')=='winspiro':
-        lines[-1] = reference_description(session)
+        reference_note = reference_description(session)
     elif study_policy(session) is not None:
         parameters=['fvc','fev1','fev1_fvc','fef2575','pef'] if selected else []
         if any(r.get('included') and r.get('kind')=='svc' for r in respiratory_records):parameters+=['svc','ic','erv']
         if any(r.get('included') and r.get('kind')=='mvv' for r in respiratory_records):parameters+=['mvv']
-        lines[-1] = reference_description(session,parameters) or 'Sin referencias configuradas para las pruebas incluidas.'
+        reference_note = reference_description(session,parameters) or 'Sin referencias configuradas para las pruebas incluidas.'
     elif has_respiratory and not selected:
-        lines[-1] = 'Referencias SVC/MVV: sin referencia configurada en este estudio.'
+        reference_note = 'Referencias SVC/MVV: sin referencia configurada en este estudio.'
+    lines=['INTERPRETACIÓN']
+    observations=[]
     if patient.get('no_btps'):
         return '\n'.join(lines+['Estudio de jeringa sin corrección BTPS: no corresponde una interpretación clínica.'])
     phases={}
+    if selected:lines+=['','FVC - Espirometría:']
     for phase in ('pre','post'):
         records=[m for m in selected if m['phase']==phase]
         if not records:
             continue
         values,refs,issues,env=_phase(records,patient,session,references)
         phases[phase]=(values,refs,issues,env)
-        lines+=['',f'{phase.upper()}: {len(records)} maniobras seleccionadas.']
+        phase_notes=[f'{len(records)} maniobras seleccionadas.']
         if any(quality_processing(m).get('quality_version') == 1 for m in records):
-            lines.append('Valores de las maniobras incluidas por el operador: '+', '.join(
+            phase_notes.append('Valores de las maniobras incluidas por el operador: '+', '.join(
                 key.upper()+': '+str(sum(metric_eligible(m, key) and _finite(m.get(key)) for m in records))
                 for key in ('fev1', 'fvc'))+'. Las alertas de calidad no excluyen parámetros; la selección se controla con el tilde Incluir.')
         if all(_finite(values[k]) for k in ('fvc','fev1','fev1_fvc')):
-            lines.append(f"FVC {values['fvc']:.2f} L; FEV1 {values['fev1']:.2f} L; FEV1/FVC {format_percent(values['fev1_fvc']*100)}%.")
+            phase_notes.append(f"FVC {values['fvc']:.2f} L; FEV1 {values['fev1']:.2f} L; FEV1/FVC {format_percent(values['fev1_fvc']*100)}%.")
         if len(records)>=2:
             for key in ('fvc','fev1'):
                 ordered=sorted((m[key] for m in records if _finite(m.get(key)) and metric_eligible(m, key)),reverse=True)
                 if len(ordered)>=2:
-                    lines.append(f'Diferencia entre los dos mejores {key.upper()}: {(ordered[0]-ordered[1])*1000:.0f} mL.')
-        if issues:
-            lines.append('Interpretación del patrón no emitida: '+'; '.join(issues)+'.')
+                    phase_notes.append(f'Diferencia entre los dos mejores {key.upper()}: {(ordered[0]-ordered[1])*1000:.0f} mL.')
+        quality_notes=_quality_limitations(records,issues)
+        blockers=_pattern_blockers(values,refs)
+        if blockers:
+            lines+=['',phase.upper()+': Interpretación del patrón no emitida: datos insuficientes o incoherentes.']
+            quality_notes+=blockers
         else:
-            lines.append(_pattern(values,refs))
-            lines.append('Las comprobaciones automáticas no sustituyen la revisión visual ni acreditan calidad ATS/ERS.')
+            lines+=['',phase.upper()+': '+_pattern(values,refs)]
+            if issues:
+                quality_notes.append('Interpretación orientativa del patrón (calidad limitada). Interpretar con cautela: las limitaciones de calidad pueden modificar el patrón observado.')
+        if issues:
+            quality_notes.append('Limitaciones del estudio: '+'; '.join(issues)+'.')
+        observations+=['',phase.upper()+':',*quality_notes,*phase_notes]
         if env.get('calibration_date'):
-            lines.append('Calibración usada: '+str(env['calibration_date'])+'.')
+            observations.append('Calibración usada: '+str(env['calibration_date'])+'.')
         if env.get('calibration_notice'):
-            lines.append('La calibración no era del día de la adquisición; revisar su vigencia.')
+            observations.append('La calibración no era del día de la adquisición; revisar su vigencia.')
     if not phases and not has_respiratory:
         lines+=['','No hay maniobras seleccionadas para interpretar.']
     if 'pre' in phases and 'post' in phases:
         pre,refs,pre_issues,pre_env=phases['pre']
         post,_,post_issues,post_env=phases['post']
         lines+=['','Comparación PRE/POST:']
+        response,notes=_bronchodilator_response(pre,post,refs)
+        lines+=response
+        observations+=['','Comparación PRE/POST:',*notes]
         if pre_issues or post_issues:
-            lines.append('Respuesta broncodilatadora no evaluada: revisar primero la calidad y las referencias de ambas fases.')
-        elif any(pre_env.get(k)!=post_env.get(k) for k in ('model','conditions','calibration_date','calibration_factors')):
-            lines.append('Respuesta broncodilatadora no evaluada: las condiciones de adquisición PRE/POST no coinciden.')
-        else:
-            changes={k:100*(post[k]-pre[k])/refs[k]['predicted'] for k in ('fev1','fvc')}
-            lines.append('; '.join(f"Δ{k.upper()} {(post[k]-pre[k])*1000:+.0f} mL ({format_percent(changes[k],signed=True)}% del predicho)" for k in changes)+'.')
-            positive=any(v>10+1e-12 for v in changes.values())
-            lines.append('Respuesta significativa según criterio ERS/ATS 2022 (>10% del predicho en FEV1 o FVC).'
-                         if positive else 'No alcanza el criterio ERS/ATS 2022 de respuesta significativa (>10% del predicho en FEV1 o FVC).')
-            lines.append('Aplicable si POST corresponde a una prueba tras broncodilatador con protocolo adecuado; no establece por sí sola asma ni EPOC.')
-    lines+=generate_sections(patient,session,respiratory_records,respiratory_reference_provider)
-    lines+=['','Texto orientativo generado por reglas locales; revisar también la información del equipo y de la corrección ambiental.',
+            observations.append('Respuesta broncodilatadora orientativa por las limitaciones de calidad PRE/POST.')
+        if any(pre_env.get(k)!=post_env.get(k) for k in ('model','conditions','calibration_date','calibration_factors')):
+            observations.append('Las condiciones de adquisición PRE/POST no coinciden; la comparación requiere cautela.')
+        observations.append('Aplicable si POST corresponde a una prueba tras broncodilatador con protocolo adecuado; no establece por sí sola asma ni EPOC.')
+    elif phases:
+        lines+=['','Respuesta broncodilatadora no evaluada: falta una fase '+('POST' if 'pre' in phases else 'PRE')+' incluida.']
+    lines+=generate_sections(patient,session,respiratory_records,respiratory_reference_provider,
+                             limitations=observations)
+    lines+=['','LIMITACIONES Y OBSERVACIONES',*observations,'',reference_note,
+            'Texto orientativo generado por reglas locales. Las comprobaciones automáticas no sustituyen la revisión visual ni acreditan calidad ATS/ERS.',
             'Criterios: ERS/ATS 2022 (interpretación), ATS/ERS 2019 (VC) y ATS/ERS 2005 (MVV). '+VERSION+'.']
     return '\n'.join(lines)

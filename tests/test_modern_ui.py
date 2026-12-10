@@ -38,6 +38,34 @@ class ModernUiTests(TestCase):
         self.window.current_patient_id = patient
         self.window.load_study(self.study)
 
+    def test_fvc_divider_survives_restart_and_hidden_close_preserves_preference(self):
+        w = self.window
+        self.assertIsNone(db.get_setting('fvc_splitter_state'))
+        w.show()
+        self.qt.processEvents()
+        w.measurement_splitter.setSizes([400, 280])
+        expected = w.measurement_splitter.sizes()
+        w.measurement_splitter.splitterMoved.emit(expected[0], 1)
+        # Closing immediately after dragging must flush the pending save.
+        w.close()
+        saved = db.get_setting('fvc_splitter_state')
+        self.assertTrue(saved)
+        reopened = MainWindow()
+        self.addCleanup(reopened.close)
+        reopened.load_study(self.study)
+        reopened.resize(w.size())
+        reopened.show()
+        self.qt.processEvents()
+        actual = reopened.measurement_splitter.sizes()
+        self.assertAlmostEqual(actual[0] / sum(actual),
+                               expected[0] / sum(expected), delta=.01)
+        reopened.close()
+        self.assertEqual(db.get_setting('fvc_splitter_state'), saved)
+        db.set_setting('fvc_splitter_state', 'invalid state')
+        fallback = MainWindow()
+        self.addCleanup(fallback.close)
+        self.assertEqual(len(fallback.measurement_splitter.sizes()), 2)
+
     def test_compact_and_expanded_views_preserve_phase_headers_summaries_and_maneuvers(self):
         w = self.window
         before = [dict(row) for row in db.list_maneuvers_for_session(self.study)]
@@ -84,7 +112,7 @@ class ModernUiTests(TestCase):
         self.assertEqual(w.maneuver_table.item(post,7).text(),'2.50')
 
     def test_small_display_keeps_capture_controls_and_scrollable_content_reachable(self):
-        from PySide6.QtWidgets import QScrollArea, QTabWidget
+        from PySide6.QtWidgets import QScrollArea, QTabWidget, QTextBrowser
         w = self.window
         desktop = layout_test_desktop(w)
         def close_desktop():
@@ -121,6 +149,7 @@ class ModernUiTests(TestCase):
         self.assertGreater(w.summary_table.height(), 180)
         scroll = w.summary_scroll
         self.assertGreater(scroll.verticalScrollBar().maximum(), 0)
+        w.summary_report_toggle.setChecked(True)
         scroll.ensureWidgetVisible(w.summary_report_input)
         self.qt.processEvents()
         point = w.summary_report_input.mapTo(scroll.viewport(), QPoint(0, 0))
@@ -137,7 +166,17 @@ class ModernUiTests(TestCase):
         for index in range(tabs.count()):
             tabs.setCurrentIndex(index)
             self.qt.processEvents()
-            self.assertIsInstance(tabs.currentWidget(), QScrollArea)
+            if tabs.tabText(index) == 'Sobre':
+                from app import __version__
+                browser = tabs.currentWidget()
+                self.assertIsInstance(browser, QTextBrowser)
+                self.assertTrue(browser.isReadOnly())
+                self.assertIn(__version__, browser.toPlainText())
+                self.assertIn('mebarg@gmail.com', browser.toPlainText())
+                self.assertGreater(browser.verticalScrollBar().maximum(), 0)
+                self.assertEqual(browser.horizontalScrollBar().maximum(), 0)
+            else:
+                self.assertIsInstance(tabs.currentWidget(), QScrollArea)
             self.assertEqual(w.height(), 690)
 
     def test_configured_table_view_defaults_to_full_persists_and_keeps_row_heights(self):

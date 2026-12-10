@@ -85,7 +85,7 @@ try {
         throw "Fallo la comprobacion inicial de Qt, fuentes o recursos. Revisar $sourceReport"
     }
     Write-Host "Ejecutando pruebas: se muestra el nombre de cada prueba."
-    Invoke-Checked $python @("-u", "-m", "unittest", "discover", "-s", "tests", "-v")
+    Invoke-Checked $python @("-u", "packaging\run_tests.py")
     Write-Host "Pruebas terminadas. Generando ejecutable con PyInstaller..."
     $env:NEUMOFLOW_BUILD_VERSION = $appVersion
     Invoke-Checked $python @("-m", "PyInstaller", "--clean", "--noconfirm", "packaging\espirometro.spec")

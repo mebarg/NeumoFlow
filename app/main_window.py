@@ -3,9 +3,12 @@ import math
 import time
 from pathlib import Path
 from app.breeze_references import REFERENCE_NOTE
-from app.reference_policy import (FVC_PARAMETERS, PARAMETERS, EQUATIONS, SUPPORTED, RECOMMENDED, LEGACY, SETTING,
+from app.reference_policy import (FVC_PARAMETERS, PARAMETERS, EQUATIONS, SUPPORTED, RECOMMENDED, LEGACY, SETTING, NHANES,
                                   configured_selection, reference_label, reference_description)
 from app.reference_values import respiratory_references, respiratory_predicted
+from app.predicted_curve import flow_volume_reference, LABEL as PREDICTED_CURVE_LABEL
+from app.about import about_html
+from app import report_signature
 from app.fvc_display import validation_notices, display_curves, respiratory_validation_notices
 from app.respiratory_display import volume_time_curve as respiratory_display_curve, volume_sign
 from app.report_metadata import equipment_label
@@ -16,7 +19,7 @@ from app.devices.discovery import USBDiscoveryThread
 from app.fvc_quality import (processing as quality_processing, quality_text, metric_eligible, plot_regions)
 from datetime import datetime
 
-from PySide6.QtCore import QMarginsF, QRectF, QThread, Qt, QTimer, QSignalBlocker, QEvent
+from PySide6.QtCore import QByteArray, QMarginsF, QRectF, QThread, Qt, QTimer, QSignalBlocker, QEvent
 from PySide6.QtGui import QColor, QFont, QIcon, QImage, QPixmap, QKeySequence, QPageLayout, QPainter, QPageSize, QPalette, QPdfWriter, QShortcut, QTextBlockFormat, QTextCharFormat, QTextCursor
 from PySide6.QtPrintSupport import QPrintPreviewDialog, QPrinter
 from PySide6.QtWidgets import (
@@ -43,6 +46,7 @@ from PySide6.QtWidgets import (
     QTableView,
     QTableWidgetItem,
     QTextEdit,
+    QTextBrowser,
     QSpinBox,
     QSplitter,
     QScrollArea,
@@ -172,7 +176,8 @@ class MainWindow(QMainWindow):
         chart_height = 140 if self.height() < 760 else 180
         for chart in (self.flow_volume_chart, self.volume_time_chart,
                       self.svc_page.chart, self.mvv_page.chart):
-            chart.setMinimumHeight(chart_height)
+            chart.setMinimumHeight((200 if self.height()<760 else 260)
+                                   if chart in (self.flow_volume_chart,self.volume_time_chart) else chart_height)
         self._layout_summary_charts()
 
     def eventFilter(self, watched, event):
@@ -182,14 +187,46 @@ class MainWindow(QMainWindow):
         return super().eventFilter(watched,event)
 
     def _layout_summary_charts(self):
-        if not hasattr(self,'summary_chart_panels'):return
+        if not hasattr(self,'summary_report_controls'):return
         keys=self._summary_chart_keys
         width=self.summary_scroll.viewport().width()
+        side_by_side=width>=1480
+        if self._summary_results_side_by_side!=side_by_side:
+            self._summary_results_side_by_side=side_by_side
+            results=self.summary_results_layout
+            while results.count():results.takeAt(0)
+            results.addWidget(self.summary_table,0,0)
+            results.addWidget(self.summary_zscore_chart,0 if side_by_side else 1,
+                              1 if side_by_side else 0,Qt.AlignTop)
+            results.setColumnStretch(0,1)
+            results.setColumnStretch(1,1 if side_by_side else 0)
         columns=min(len(keys),max(1,(width+8)//348))
         if len(keys)==4 and columns==3:columns=2
-        state=(keys,columns)
+        panel_width=(width-8*(columns-1))/columns
+        rows=math.ceil(len(keys)/columns)
+        note=self.summary_reference_note
+        note_height=(max(0,note.heightForWidth(width)) if not note.isHidden() else 0)
+        # Reserve the compact table, z-scores, references and report controls.
+        # Opening the report/expanding the table adds scrolling, not tiny plots.
+        results_height=190 if side_by_side else 190+8+self.summary_zscore_chart.minimumHeight()
+        fixed_height=(results_height+note_height+
+                      self.summary_report_controls.sizeHint().height()+
+                      self.summary_scroll.widget().layout().spacing()*(3 if note_height else 2))
+        overhead=max(panel.minimumSizeHint().height()-chart.minimumHeight()
+                     for key,panel,chart in (
+                         ('fv',self.summary_chart_panels['fv'],self.summary_flow_volume_chart),
+                         ('vt',self.summary_chart_panels['vt'],self.summary_volume_time_chart),
+                         ('svc',self.summary_chart_panels['svc'],self.summary_svc_chart),
+                         ('mvv',self.summary_chart_panels['mvv'],self.summary_mvv_chart)) if key in keys)
+        available=(self.summary_scroll.viewport().height()-fixed_height-
+                   8*(rows-1))//rows-overhead
+        chart_height=max(140,min(480,round(panel_width*.62),available))
+        state=(keys,columns,chart_height)
         if self._summary_chart_layout_state==state:return
         self._summary_chart_layout_state=state
+        for chart in (self.summary_flow_volume_chart,self.summary_volume_time_chart,
+                      self.summary_svc_chart,self.summary_mvv_chart):
+            chart.setMinimumHeight(chart_height)
         grid=self.summary_charts_layout
         while grid.count():grid.takeAt(0)
         for i in range(4):grid.setColumnStretch(i,0);grid.setRowStretch(i,0)
@@ -500,9 +537,10 @@ class MainWindow(QMainWindow):
         self.sex_input.addItem("Femenino", "F")
         self.sex_input.addItem("Masculino", "M")
         self.ethnicity_input = QComboBox()
+        self.ethnicity_input.addItem('Sin declarar','')
         for key, (label, _value) in ETHNICITY_LABELS.items():
             self.ethnicity_input.addItem(label, key)
-        self.ethnicity_input.setCurrentIndex(self.ethnicity_input.findData("caucasian"))
+        self.ethnicity_input.setCurrentIndex(0)
         for widget, width in (
             (self.last_name_input, 260),
             (self.first_name_input, 260),
@@ -517,7 +555,7 @@ class MainWindow(QMainWindow):
         form.addRow("DNI", self.dni_input)
         form.addRow("Fecha nacimiento", self.birth_date_input)
         form.addRow("Sexo", self.sex_input)
-        form.addRow("Etnia GLI", self.ethnicity_input)
+        form.addRow("Etnia (GLI / NHANES)", self.ethnicity_input)
         self.patient_no_btps = QCheckBox("Sin corrección BTPS (estudio de jeringa)")
         form.addRow(self.patient_no_btps)
         layout.addWidget(self.patient_form_box)
@@ -537,11 +575,9 @@ class MainWindow(QMainWindow):
     def _build_patient_detail_page(self):
         root = QWidget()
         layout = QVBoxLayout(root)
-        self.patient_name_label = QLabel()
-        self.patient_name_label.setStyleSheet("font-size: 22px; font-weight: 600;")
-        self.patient_data_label = QLabel()
-        layout.addWidget(self.patient_name_label)
-        layout.addWidget(self.patient_data_label)
+        self.patient_name_label = role(QLabel(), 'pageTitle')
+        self.patient_data_label = role(QLabel(), 'muted')
+        layout.addLayout(self._patient_heading(self.patient_name_label,self.patient_data_label))
 
         studies_header = QHBoxLayout()
         studies_header.addWidget(QLabel("Historial del paciente"))
@@ -661,6 +697,7 @@ class MainWindow(QMainWindow):
         charts.setSpacing(12)
         self.flow_volume_chart = CurveWidget("flow_volume")
         self.volume_time_chart = CurveWidget("volume_time")
+        for chart in (self.flow_volume_chart,self.volume_time_chart):chart.auto_vertical=True
         charts.addWidget(self._chart_panel("Flujo–volumen", self.flow_volume_chart, "Flujo en L/s"), 1)
         charts.addWidget(self._chart_panel("Volumen–tiempo", self.volume_time_chart, "Volumen en L"), 1)
         chart_column.addLayout(charts, 1)
@@ -716,7 +753,20 @@ class MainWindow(QMainWindow):
         self.measurement_splitter.addWidget(charts_root)
         self.measurement_splitter.setStretchFactor(0, 3)
         self.measurement_splitter.setStretchFactor(1, 2)
-        self.measurement_splitter.setSizes([340, 300])
+        self.measurement_splitter.setSizes([260, 380])
+        saved_splitter = db.get_setting('fvc_splitter_state')
+        if saved_splitter:
+            try:
+                state = QByteArray(bytes.fromhex(saved_splitter))
+                self.measurement_splitter.restoreState(state)
+            except (TypeError, ValueError):
+                pass
+        self._splitter_save_timer = QTimer(self)
+        self._splitter_save_timer.setSingleShot(True)
+        self._splitter_save_timer.setInterval(250)
+        self._splitter_save_timer.timeout.connect(self._save_measurement_splitter)
+        self.measurement_splitter.splitterMoved.connect(
+            lambda position, index: self._splitter_save_timer.start())
         layout.addWidget(self.measurement_splitter, 1)
         self.apply_maneuver_table_view()
 
@@ -786,6 +836,9 @@ class MainWindow(QMainWindow):
         self.summary_table_toggle.setCheckable(True)
         self.summary_table_toggle.toggled.connect(self.apply_summary_table_view)
         header.addWidget(self.summary_table_toggle)
+        self.export_hl7_button = self._make_button('Exportar HL7', QStyle.SP_DialogSaveButton)
+        self.export_hl7_button.clicked.connect(self.save_study_hl7)
+        header.addWidget(self.export_hl7_button)
         header.addWidget(print_button)
         header.addWidget(save_pdf_button)
         layout.addLayout(header)
@@ -809,10 +862,15 @@ class MainWindow(QMainWindow):
         self.summary_table.verticalHeader().hide()
         self.summary_table.setShowGrid(False)
         self.summary_table.setMinimumHeight(190)
-        layout.addWidget(self.summary_table)
-
+        results_panel=QWidget()
+        self.summary_results_layout=QGridLayout(results_panel)
+        self.summary_results_layout.setContentsMargins(0,0,0,0)
+        self.summary_results_layout.setSpacing(8)
+        self.summary_results_layout.addWidget(self.summary_table,0,0)
         self.summary_zscore_chart = ZScoreWidget()
-        layout.addWidget(self.summary_zscore_chart)
+        self.summary_results_layout.addWidget(self.summary_zscore_chart,1,0,Qt.AlignTop)
+        self._summary_results_side_by_side=None
+        layout.addWidget(results_panel)
         self.summary_reference_note = QLabel(REFERENCE_NOTE)
         self.summary_reference_note.setWordWrap(True)
         role(self.summary_reference_note, "muted")
@@ -823,8 +881,11 @@ class MainWindow(QMainWindow):
         self.summary_charts_layout.setSpacing(8)
         self.summary_flow_volume_chart = CurveWidget("flow_volume")
         self.summary_volume_time_chart = CurveWidget("volume_time")
+        for chart in (self.summary_flow_volume_chart,self.summary_volume_time_chart):
+            chart.auto_vertical=True;chart.setMinimumHeight(260)
         self.summary_svc_chart=CurveWidget('volume_time')
         self.summary_mvv_chart=CurveWidget('volume_time')
+        for chart in (self.summary_svc_chart,self.summary_mvv_chart):chart.auto_vertical=True
         self.summary_chart_panels={
             'fv':self._chart_panel('Flujo / volumen',self.summary_flow_volume_chart,'L/s · L'),
             'vt':self._chart_panel('Volumen / tiempo',self.summary_volume_time_chart,'L · s'),
@@ -835,23 +896,48 @@ class MainWindow(QMainWindow):
             self.summary_chart_panels[kind].layout().insertWidget(1,legend)
         self._summary_chart_keys=('fv','vt')
         self._summary_chart_layout_state=None
-        self._layout_summary_charts()
         layout.addLayout(self.summary_charts_layout,1)
 
-        report_controls = QHBoxLayout()
-        report_controls.addWidget(QLabel("Informe"))
+        self.summary_report_controls = QWidget()
+        report_controls = QHBoxLayout(self.summary_report_controls)
+        report_controls.setContentsMargins(0,0,0,0)
+        self.summary_report_toggle = QPushButton('▸ Abrir informe')
+        self.summary_report_toggle.setCheckable(True)
+        self.summary_report_toggle.setAccessibleName('Abrir o contraer el informe del estudio')
+        self.summary_report_toggle.setSizePolicy(QSizePolicy.Maximum,QSizePolicy.Fixed)
+        report_controls.addWidget(self.summary_report_toggle)
         report_controls.addStretch()
         self.auto_report_button = self._make_button("Interpretación automática", QStyle.SP_FileDialogDetailedView)
         self.auto_report_button.clicked.connect(self.preview_auto_report)
         report_controls.addWidget(self.auto_report_button)
-        layout.addLayout(report_controls)
+        layout.addWidget(self.summary_report_controls)
         self.summary_report_input = QTextEdit()
         self.summary_report_input.setPlaceholderText("Escribir informe del estudio")
-        self.summary_report_input.setMinimumHeight(80)
-        self.summary_report_input.setMaximumHeight(130)
+        self.summary_report_input.setMinimumHeight(200)
+        self.summary_report_input.setMaximumHeight(320)
         self.summary_report_input.textChanged.connect(self.save_summary_report)
         layout.addWidget(self.summary_report_input)
+        self.summary_report_input.hide()
+        self.summary_report_toggle.toggled.connect(self._toggle_summary_report)
+        self.summary_report_toggle.setChecked(db.get_setting('summary_report_expanded', '0') == '1')
+        self._layout_summary_charts()
         return root
+
+    def _toggle_summary_report(self, expanded):
+        self.summary_report_input.setVisible(expanded)
+        self.summary_report_toggle.setText('▾ Contraer informe' if expanded else '▸ Abrir informe')
+        db.set_setting('summary_report_expanded', '1' if expanded else '0')
+        QTimer.singleShot(0,self._layout_summary_charts)
+        if expanded:
+            self.summary_scroll.widget().layout().activate()
+            QTimer.singleShot(0, self._reveal_summary_report)
+
+    def _reveal_summary_report(self):
+        if not self.summary_report_toggle.isChecked():return
+        editor=self.summary_report_input
+        center=editor.mapTo(self.summary_scroll.widget(),editor.rect().center())
+        # QTextEdit's focus rectangle only covers the cursor; reveal the editor.
+        self.summary_scroll.ensureVisible(center.x(),center.y(),0,editor.height()//2+12)
 
     def _build_calibration_page(self):
         root = QWidget()
@@ -987,6 +1073,10 @@ class MainWindow(QMainWindow):
         equation_group, _, equation_layout = self._titled_panel("Ecuaciones de referencia por parámetro")
         equation_form = QFormLayout()
         selection = configured_selection(db.get_setting(SETTING))
+        if db.get_setting('pef_nhanes_configured_v1') is None:
+            if selection['pef']=='none':selection['pef']=NHANES
+            db.set_setting(SETTING,json.dumps(selection))
+            db.set_setting('pef_nhanes_configured_v1','1')
         self.reference_combos = {}
         for key, label in PARAMETERS.items():
             combo = QComboBox()
@@ -1005,11 +1095,12 @@ class MainWindow(QMainWindow):
             "GLI 2021 (SVC/IC/ERV): 5–80 años y ascendencia europea declarada en la ficha. "
             "SVC puede usar el predicho de FVC, sin trasladar su LIN/z-score. "
             "MVV: compatibilidad Breeze, sólo predicho y %. Polgar: 7–17; Zapletal2: 6–18 años y talla 107–182 cm; "
-            "ITS: adultos, límite superior de edad no validado. PEF: sin referencia implementada.")
+            "ITS: adultos, límite superior de edad no validado. PEF: NHANES III 1999, 8–80 años; "
+            "requiere etnia caucásica, afroamericana o mexicano-americana declarada. Sin etnia o para otros grupos no se calcula el predicho de PEF.")
         reference_help.setWordWrap(True)
         equation_layout.addWidget(reference_help)
         presets = QHBoxLayout()
-        recommended = QPushButton("GLI Global + GLI-2012 para FEF 25–75")
+        recommended = QPushButton("GLI Global + GLI-2012 + NHANES para PEF")
         recommended.clicked.connect(lambda: self.set_reference_selection({k:RECOMMENDED[k] for k in FVC_PARAMETERS}))
         legacy = QPushButton("GLI-2012")
         legacy.clicked.connect(lambda: self.set_reference_selection({k:LEGACY[k] for k in FVC_PARAMETERS}))
@@ -1105,6 +1196,35 @@ class MainWindow(QMainWindow):
         logo_container.setLayout(logo_row)
         form.addRow("Imagen", logo_container)
 
+        self._report_signature_data=db.get_setting(report_signature.IMAGE_SETTING,'') or ''
+        self._report_signature_name=db.get_setting(report_signature.NAME_SETTING,'') or ''
+        signature_container=QWidget()
+        signature_layout=QVBoxLayout(signature_container)
+        signature_layout.setContentsMargins(0,0,0,0)
+        self.report_signature_preview=QLabel()
+        self.report_signature_preview.setFixedSize(320,100)
+        self.report_signature_preview.setAlignment(Qt.AlignCenter)
+        self.report_signature_preview.setStyleSheet('background: white; border: 1px solid #dce6eb; border-radius: 6px;')
+        signature_layout.addWidget(self.report_signature_preview)
+        signature_buttons=QHBoxLayout()
+        signature_load=self._make_button('Cargar imagen…',QStyle.SP_DialogOpenButton)
+        signature_load.clicked.connect(self.select_report_signature)
+        self.report_signature_remove=self._make_button('Quitar imagen',QStyle.SP_TrashIcon)
+        self.report_signature_remove.clicked.connect(self.clear_report_signature)
+        signature_buttons.addWidget(signature_load)
+        signature_buttons.addWidget(self.report_signature_remove)
+        signature_buttons.addStretch()
+        signature_layout.addLayout(signature_buttons)
+        self.report_signature_default=QCheckBox('Incluir firma por defecto al guardar PDF')
+        self.report_signature_default.setChecked(db.get_setting(report_signature.INCLUDE_SETTING,'0')=='1')
+        signature_layout.addWidget(self.report_signature_default)
+        signature_help=role(QLabel('La imagen se guarda con la configuración. Al guardar cada PDF podés incluirla o no. '
+                                   'Se coloca centrada debajo del informe, sobre el pie de la última página.'),'muted')
+        signature_help.setWordWrap(True)
+        signature_layout.addWidget(signature_help)
+        form.addRow('Firma del informe',signature_container)
+        self._refresh_report_signature_preview()
+
         self.report_paper_size_input = QComboBox()
         self.report_paper_size_input.addItem("A4", "A4")
         self.report_paper_size_input.addItem("Legal", "Legal")
@@ -1144,6 +1264,18 @@ class MainWindow(QMainWindow):
         report_layout.addStretch()
         tabs.addTab(self._scroll_content(report_tab), "Informe")
         tabs.addTab(self._scroll_content(device_tab), 'Espirómetro')
+        self.about_browser = QTextBrowser()
+        self.about_browser.setObjectName('aboutNeumoFlow')
+        self.about_browser.setAccessibleName('Sobre NeumoFlow')
+        self.about_browser.setFrameShape(QFrame.NoFrame)
+        self.about_browser.setOpenExternalLinks(True)
+        self.about_browser.document().setDocumentMargin(20)
+        self.about_browser.document().setDefaultStyleSheet(
+            'h1 {color: #0f766e; font-size: 22pt;} '
+            'h2 {color: #164e63; font-size: 13pt; margin-top: 22px;} '
+            'p {line-height: 140%;} a {color: #0f766e;}')
+        self.about_browser.setHtml(about_html(__version__))
+        tabs.addTab(self.about_browser, 'Sobre')
 
         layout.addWidget(tabs)
         return root
@@ -1252,6 +1384,40 @@ class MainWindow(QMainWindow):
         if path:
             self.report_logo_input.setText(path)
 
+    def select_report_signature(self):
+        dialog=file_dialog(self,'Seleccionar imagen de firma','Imágenes (*.png *.jpg *.jpeg *.bmp *.webp)')
+        path=dialog.selectedFiles()[0] if dialog.exec()==QDialog.Accepted else ''
+        dialog.deleteLater()
+        if not path:return
+        try:
+            encoded=report_signature.encode_image(report_signature.read_image(path))
+        except ValueError as exc:
+            QMessageBox.warning(self,'Firma del informe',str(exc))
+            return
+        self._report_signature_data=encoded
+        self._report_signature_name=Path(path).name
+        self.report_signature_default.setChecked(True)
+        self._refresh_report_signature_preview()
+
+    def clear_report_signature(self):
+        self._report_signature_data=''
+        self._report_signature_name=''
+        self.report_signature_default.setChecked(False)
+        self._refresh_report_signature_preview()
+
+    def _refresh_report_signature_preview(self):
+        image=report_signature.decode_image(self._report_signature_data)
+        self.report_signature_preview.clear()
+        if image.isNull():
+            self.report_signature_preview.setText('Sin imagen de firma')
+            self.report_signature_default.setChecked(False)
+        else:
+            pixmap=QPixmap.fromImage(image).scaled(300,80,Qt.KeepAspectRatio,Qt.SmoothTransformation)
+            self.report_signature_preview.setPixmap(pixmap)
+        self.report_signature_preview.setToolTip(self._report_signature_name)
+        self.report_signature_default.setEnabled(not image.isNull())
+        self.report_signature_remove.setEnabled(not image.isNull())
+
     def toggle_report_header_bold(self):
         fmt = QTextCharFormat()
         fmt.setFontWeight(QFont.Normal if self.report_header_input.fontWeight() > QFont.Normal else QFont.Bold)
@@ -1318,6 +1484,9 @@ class MainWindow(QMainWindow):
         self._compact_report_header_blocks()
         db.set_setting("report_header_html", self.report_header_input.toHtml())
         db.set_setting("report_logo_path", self.report_logo_input.text().strip())
+        db.set_setting(report_signature.IMAGE_SETTING,self._report_signature_data)
+        db.set_setting(report_signature.NAME_SETTING,self._report_signature_name)
+        db.set_setting(report_signature.INCLUDE_SETTING,'1' if self.report_signature_default.isChecked() else '0')
         db.set_setting("report_paper_size", self.report_paper_size_input.currentData())
         db.set_setting("report_header_line_height", str(self.report_line_height_input.value()))
         db.set_setting("report_margin_left_mm", str(self.report_margin_left_input.value()))
@@ -1734,7 +1903,7 @@ class MainWindow(QMainWindow):
         self.birth_date_input.clear()
         self.patient_no_btps.setChecked(False)
         self.sex_input.setCurrentIndex(0)
-        self.ethnicity_input.setCurrentIndex(self.ethnicity_input.findData("caucasian"))
+        self.ethnicity_input.setCurrentIndex(0)
         self.stack.setCurrentWidget(self.new_patient_page)
 
     def filter_patients(self, text):
@@ -1834,7 +2003,7 @@ class MainWindow(QMainWindow):
         self.birth_date_input.setText(self._fmt_birth_date(patient["birth_date"]) if patient["birth_date"] else "")
         self.sex_input.setCurrentIndex(max(0, self.sex_input.findData(patient["sex"] or "")))
         ethnicity_index = self.ethnicity_input.findData(patient["ethnicity"] or "")
-        self.ethnicity_input.setCurrentIndex(ethnicity_index if ethnicity_index >= 0 else self.ethnicity_input.findData("caucasian"))
+        self.ethnicity_input.setCurrentIndex(max(0,ethnicity_index))
         self.stack.setCurrentWidget(self.new_patient_page)
 
     def _patient_study_link(self):
@@ -1858,12 +2027,7 @@ class MainWindow(QMainWindow):
             self.show_patients()
             return
         self.patient_name_label.setText(f"{patient['first_name']} {patient['last_name']}")
-        self.patient_data_label.setText(
-            f"DNI: {patient['dni'] or '-'}    "
-            f"Nacimiento: {self._fmt_birth_date(patient['birth_date'])}    "
-            f"Sexo: {self._fmt_sex(patient['sex'])}    "
-            f"Etnia GLI: {ETHNICITY_LABELS.get(patient['ethnicity'] or '', ('-', None))[0]}"
-        )
+        self.patient_data_label.setText(self._patient_header_details(patient))
         studies = db.list_sessions_for_patient(self.current_patient_id)
         self.study_table.setRowCount(len(studies))
         for row, study in enumerate(studies):
@@ -1942,6 +2106,7 @@ class MainWindow(QMainWindow):
         self.maneuver_selected = {}
         self.maneuver_phase = {}
         self.set_study_phase()
+        self.flow_volume_chart.set_predicted_curve([])
         self.flow_volume_chart.set_curves([])
         self.volume_time_chart.set_curves([])
         self.flow_volume_chart.set_curve_styles([])
@@ -2018,6 +2183,8 @@ class MainWindow(QMainWindow):
             if text:
                 current = self.summary_report_input.toPlainText().rstrip()
                 self.summary_report_input.setPlainText((current+'\n\n' if current else '')+text)
+                self.summary_report_toggle.setChecked(True)
+                self.summary_report_input.setFocus()
 
     def preview_report(self):
         if self.current_session_id is None:
@@ -2041,12 +2208,14 @@ class MainWindow(QMainWindow):
         renderer.render(painter, QRectF(device.paperRect(QPrinter.Unit.DevicePixel)))
         painter.end()
 
-    def export_report_pdf(self, path):
+    def export_report_pdf(self, path, include_signature=None):
+        if include_signature is None:
+            include_signature=db.get_setting(report_signature.INCLUDE_SETTING,'0')=='1'
         writer = QPdfWriter(str(path))
         writer.setPageSize(self._report_page_size())
         writer.setPageMargins(QMarginsF(0, 0, 0, 0), QPageLayout.Millimeter)
         painter = QPainter(writer)
-        renderer = SpirometryReportRenderer(self._report_payload())
+        renderer = SpirometryReportRenderer(self._report_payload(include_signature=include_signature))
         renderer.render(painter, QRectF(writer.pageLayout().fullRectPixels(writer.resolution())))
         painter.end()
 
@@ -2060,13 +2229,44 @@ class MainWindow(QMainWindow):
         date_part = datetime.fromisoformat(session["created_at"]).strftime("%Y%m%d_%H%M")
         suggested = f"espirometria_{patient['dni'] or patient['id']}_{date_part}.pdf"
         dialog = file_dialog(self, "Guardar informe PDF", "PDF (*.pdf)", suggested, save=True)
+        signature_check=QCheckBox('Incluir imagen de firma en este PDF',dialog)
+        has_signature=not report_signature.decode_image(db.get_setting(report_signature.IMAGE_SETTING,'')).isNull()
+        signature_check.setEnabled(has_signature)
+        signature_check.setChecked(has_signature and db.get_setting(report_signature.INCLUDE_SETTING,'0')=='1')
+        signature_check.setToolTip('Configuración → Informe → Firma del informe')
+        dialog_layout=dialog.layout()
+        if isinstance(dialog_layout,QGridLayout):
+            dialog_layout.addWidget(signature_check,dialog_layout.rowCount(),0,1,dialog_layout.columnCount())
+        else:dialog_layout.addWidget(signature_check)
         path = dialog.selectedFiles()[0] if dialog.exec() == QDialog.Accepted else ""
+        include_signature=signature_check.isChecked()
         dialog.deleteLater()
         if not path:
             return
         if not path.lower().endswith(".pdf"):
             path += ".pdf"
-        self.export_report_pdf(path)
+        self.export_report_pdf(path,include_signature=include_signature)
+
+    def save_study_hl7(self):
+        if self.current_session_id is None:
+            return
+        self.save_summary_report()
+        patient = db.get_patient(self.current_patient_id)
+        session = db.get_session(self.current_session_id)
+        try:
+            date_part = datetime.fromisoformat(session['created_at']).strftime('%Y%m%d_%H%M')
+            suggested = f"estudio_{patient['id']}_{date_part}.hl7"
+            dialog = file_dialog(self, 'Exportar estudio HL7', 'HL7 (*.hl7)', suggested, save=True)
+            path = dialog.selectedFiles()[0] if dialog.exec() == QDialog.Accepted else ''
+            dialog.deleteLater()
+            if not path:
+                return
+            if not path.lower().endswith('.hl7'):
+                path += '.hl7'
+            from app.hl7_export import export_study
+            export_study(path, self.current_session_id)
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(self, 'Exportar HL7', str(exc))
 
     def _report_appearance(self):
         return {
@@ -2149,7 +2349,7 @@ class MainWindow(QMainWindow):
         try:self.export_history_pdf(path,payload)
         except (OSError,RuntimeError) as exc:QMessageBox.warning(self,'Guardar tendencia',str(exc))
 
-    def _report_payload(self):
+    def _report_payload(self, *, include_signature=False):
         self.refresh_summary_page()
         patient = db.get_patient(self.current_patient_id)
         session = db.get_session(self.current_session_id)
@@ -2157,8 +2357,10 @@ class MainWindow(QMainWindow):
         for chart in (self.summary_flow_volume_chart, self.summary_volume_time_chart):
             # Report graphs must not inherit a short viewport from a small monitor.
             print_chart = CurveWidget(chart.mode)
+            print_chart.auto_vertical=chart.auto_vertical
             print_chart.resize(520, 420)
             print_chart.set_curves(chart.curves)
+            print_chart.set_predicted_curve(chart.predicted_curve, chart.predicted_curve_label)
             print_chart.set_curve_styles(chart.curve_colors)
             print_chart.print_mode = True
             image = QImage(print_chart.size(), QImage.Format_ARGB32)
@@ -2182,6 +2384,7 @@ class MainWindow(QMainWindow):
         respiratory_charts=self._respiratory_report_charts()
         return {
             "title": "Informe espirometria",
+            "signature_image":report_signature.decode_image(db.get_setting(report_signature.IMAGE_SETTING,'')) if include_signature else None,
             **self._report_appearance(),
             "patient": patient,
             "session": session,
@@ -2931,7 +3134,7 @@ class MainWindow(QMainWindow):
             self._fmt_metric(predicted.get("fef2575")),
             "-",
             self._fmt_reference(references, "fef2575", "zscore"),
-            "-",
+            self._fmt_metric(predicted.get('pef')),
             "-",
             "-",
         ]
@@ -3000,6 +3203,8 @@ class MainWindow(QMainWindow):
         patient = db.get_patient(self.current_patient_id)
         session = db.get_session(self.current_session_id)
         self.predicted_values=gli2012_predicted(patient,session)
+        self.flow_volume_chart.set_predicted_curve(
+            flow_volume_reference(patient,session,self.predicted_values), PREDICTED_CURVE_LABEL)
         if self.maneuver_table.rowCount():self.add_predicted_row(row=0)
         accepted = [m for m in maneuvers if m["review_status"] == "accepted"]
         accepted_pre = [m for m in accepted if m["phase"] == "pre"]
@@ -3064,7 +3269,7 @@ class MainWindow(QMainWindow):
             for key,column in (('fvc',6),('fev1',9),('fev1_fvc',11),('fef2575',14)):
                 self.maneuver_table.item(row,column).setText(self._fmt_reference(references,key,'zscore'))
             self._color_reference_cells(self.maneuver_table, row, dict(maneuver), references,
-                {'fvc':(4,5,6), 'fev1':(7,8,9), 'fev1_fvc':(10,11), 'fef2575':(12,13,14)})
+                {'fvc':(4,5,6), 'fev1':(7,8,9), 'fev1_fvc':(10,11), 'fef2575':(12,13,14),'pef':(15,)})
 
         self._ensure_print_selection(best_ids, maneuvers_by_id)
 
@@ -3271,6 +3476,8 @@ class MainWindow(QMainWindow):
         patient = db.get_patient(self.current_patient_id)
         session = db.get_session(self.current_session_id)
         self.predicted_values=gli2012_predicted(patient,session)
+        self.summary_flow_volume_chart.set_predicted_curve(
+            flow_volume_reference(patient,session,self.predicted_values), PREDICTED_CURVE_LABEL)
         pre_references = gli2012_for_maneuver(patient, session, best_pre) or {}
         post_references = gli2012_for_maneuver(patient, session, best_post) or {}
         rows = [
@@ -3278,7 +3485,7 @@ class MainWindow(QMainWindow):
             ("FEV1", "fev1", True),
             ("FEV1/FVC", "fev1_fvc", False),
             ("FEF 25-75", "fef2575", True),
-            ("PEF", "pef", False),
+            ("PEF", "pef", True),
         ]
         from app.respiratory_measurements import summary as respiratory_summary
         extra_records=db.list_respiratory_measurements(self.current_session_id)
@@ -3389,7 +3596,7 @@ class MainWindow(QMainWindow):
         return fvc_summary(maneuvers)
 
     def _summary_value_zscore(self, key, value):
-        if value is None or key == "pef":
+        if value is None:
             return "-"
         patient = db.get_patient(self.current_patient_id)
         session = db.get_session(self.current_session_id)
@@ -3518,7 +3725,14 @@ class MainWindow(QMainWindow):
             if self.stack.currentWidget() == self.calibration_page:
                 self.start_calibration_session()
 
+    def _save_measurement_splitter(self):
+        db.set_setting('fvc_splitter_state',
+                       bytes(self.measurement_splitter.saveState()).hex())
+
     def closeEvent(self, event):
+        if self._splitter_save_timer.isActive():
+            self._splitter_save_timer.stop()
+            self._save_measurement_splitter()
         self._usb_closing=True
         self.usb_detection_timer.stop()
         if self._usb_scanner is not None:
@@ -3557,7 +3771,8 @@ class MainWindow(QMainWindow):
             return value
 
     def _patient_header_details(self, patient):
-        return f"DNI: {patient['dni'] or '-'}    Edad: {self._fmt_age(patient['birth_date'])}"
+        return (f"DNI: {patient['dni'] or '-'}    Edad: {self._fmt_age(patient['birth_date'])}"
+                f"    Sexo: {self._fmt_sex(patient['sex'])}")
 
     @staticmethod
     def _fmt_age(birth_date):

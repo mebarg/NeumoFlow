@@ -4,7 +4,8 @@ import json
 import pandas
 from pyspiro import GLI_2012
 from app import gli_global
-from app.reference_policy import study_policy, GLI2012, GLOBAL, NONE
+from app.reference_policy import study_policy, GLI2012, GLOBAL, NONE, NHANES
+from app.nhanes_pef import reference as nhanes_pef_reference
 from app.breeze_references import references as breeze_references
 
 
@@ -13,6 +14,7 @@ ETHNICITY_LABELS = {
     "african_american": ("Afroamericano", GLI_2012.Ethnicity.AFRICAN_AMERICAN.value),
     "northeast_asian": ("Asiatico noreste", GLI_2012.Ethnicity.NORTHEAST_ASIAN.value),
     "southeast_asian": ("Asiatico sudeste", GLI_2012.Ethnicity.SOUTHEAST_ASIAN.value),
+    "mexican_american": ("Mexicano-americano (NHANES III)", None),
 }
 
 _gli = GLI_2012()
@@ -69,7 +71,7 @@ def gli2012_for_maneuver(patient, session, params):
             if out[key]:
                 out[key]["equation"] = equation
             continue
-        if measured is None or equation == NONE or ethnicity is None:
+        if measured is None or equation == NONE or ethnicity is None or ethnicity[1] is None:
             out[key] = None
             continue
         l, predicted, s = _gli.lms(sex, age, height_cm, ethnicity[1], parameter, measured)
@@ -83,11 +85,18 @@ def gli2012_for_maneuver(patient, session, params):
             "zscore": float(_gli.zscore(sex, age, height_cm, ethnicity[1], parameter, measured)),
             "lln": float(_gli.lln(sex, age, height_cm, ethnicity[1], parameter, measured)),
         }
+    pef_equation=policy['parameters']['pef'] if policy else NONE
+    if pef_equation==NHANES:
+        # Never infer a population when the patient's ethnicity is absent.
+        group=(policy['ethnicity'] if policy else patient['ethnicity']) or ''
+        out['pef']=(nhanes_pef_reference(patient['sex'],age,height_cm,group,params.get('pef'))
+                    if patient['ethnicity'] in ('caucasian','african_american','mexican_american')
+                    and not dict(patient).get('no_btps') else None)
     return out
 
 
 def gli2012_predicted(patient, session):
-    seed = {"fvc": 1.0, "fev1": 1.0, "fef2575": 1.0, "fev1_fvc": 1.0}
+    seed = {"fvc": 1.0, "fev1": 1.0, "fef2575": 1.0, "fev1_fvc": 1.0, "pef": 1.0}
     refs = gli2012_for_maneuver(patient, session, seed)
     if not refs:
         return None

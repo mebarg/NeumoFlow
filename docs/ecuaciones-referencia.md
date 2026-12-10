@@ -1,16 +1,17 @@
 # Ecuaciones de referencia por parámetro
 
 En **Configuración → FVC → Ecuaciones de referencia por parámetro** se elige
-una ecuación para FVC, FEV1, FEV1/FVC, FEF25–75, SVC, IC, ERV y MVV de forma independiente. PEF
-se incluye como «Sin referencia»: todavía no tiene una ecuación implementada.
+una ecuación para FVC, FEV1, FEV1/FVC, FEF25–75, PEF, SVC, IC, ERV y MVV de forma independiente.
 Cada selector sólo ofrece opciones compatibles con su parámetro.
 
 - **GLI Global 2022**, sin etnia: FVC, FEV1 y FEV1/FVC, de 3 a 95 años.
 - **GLI-2012**, implementación existente de pyspiro: FVC, FEV1, FEV1/FVC y
   FEF25–75; necesita la etnia de la ficha. Se conserva su comportamiento.
 - **Sin referencia**: se muestra la medición, con «–» en los campos de referencia.
+- **PEF: NHANES III / Hankinson 1999**, 8–80 años, con etnia declarada;
+  predicho, porcentaje, LIN y z-score. No se utiliza GLI ni ECCS para este cálculo.
 
-El botón **GLI Global + GLI-2012 para FEF25–75** configura la combinación.
+El botón **GLI Global + GLI-2012 + NHANES para PEF** configura la combinación.
 El botón **GLI-2012** restaura la selección anterior de la aplicación. Al
 actualizar una instalación se mantiene GLI-2012 como selección inicial;
 la nueva combinación se activa explícitamente. No hay sustituciones automáticas
@@ -52,6 +53,32 @@ fuera de 3–95 años. La talla se utiliza en centímetros y el cociente como ra
 
 Se contemplan los límites matemáticos para L=0 y se comprueba el dominio.
 No hay referencias GLI Global para FEF25–75 ni PEF en este motor.
+
+## PEF: NHANES III
+
+Hankinson JL, Odencrantz JR, Fedan KB. AJRCCM 1999;159:179–187,
+[tablas 4 y 5 y método de cálculo](https://bpb-us-w2.wpmucdn.com/sites.uab.edu/dist/2/579/files/2026/02/Hankinson-Spirometric-reference-values.pdf).
+El modelo utiliza sexo, edad en la fecha del estudio, talla en cm y uno de los
+grupos originales: caucásico, afroamericano o mexicano-americano. No se supone
+que un paciente de Latinoamérica pertenezca al grupo mexicano-americano.
+La ficha admite «Sin declarar» y no selecciona una etnia por defecto.
+Sin etnia declarada en la ficha y en la política del estudio, o para otros
+grupos, no se calcula PEF predicho ni porcentaje/LIN/z. Las referencias históricas
+importadas de Breeze y Winspiro conservan su comportamiento y procedencia.
+
+`app/nhanes_pef.py` implementa exclusivamente PEF en L/s. Se usa
+`b0 + b1*edad + b2*edad² + b3*talla_cm²`, con cambio de tramo a los 20 años
+en hombres y 18 en mujeres. No se extrapola fuera de 8–80 años. Para LIN se
+reemplaza el coeficiente de talla del predicho por la columna HtLLN. Según
+la publicación, `SEE = (predicho − LIN) / 1,645`; para PEF, con residuos
+aproximadamente gaussianos, `z = (medido − predicho) / SEE`.
+El predicho y LIN deben ser finitos y positivos y la talla válida.
+
+En la primera actualización con esta función se habilita NHANES para los
+estudios nuevos que antes sólo podían elegir «Sin referencia» en PEF.
+Una elección posterior de «Sin referencia» se respeta al reiniciar.
+Los estudios existentes no cambian su política guardada. El botón de combinación
+GLI Global + GLI-2012 + NHANES selecciona las referencias correspondientes.
 
 ## Validación
 

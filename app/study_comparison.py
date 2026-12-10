@@ -85,6 +85,7 @@ class StudyComparisonDialog(QDialog):
             card=QWidget();card_layout=QVBoxLayout(card);card_layout.addWidget(QLabel(title))
             legend=QLabel();legend.setWordWrap(True);card_layout.addWidget(legend);self.legends[key]=legend
             chart=CurveWidget('flow_volume' if key=='fv' else 'volume_time');chart.setMinimumHeight(230)
+            if key in ('fv','vt'):chart.auto_vertical=True
             card_layout.addWidget(chart);grid.addWidget(card,index//2,index%2);self.charts[key]=chart
         scroll.setWidget(panel);layout.addWidget(scroll,1)
         note=QLabel('Solo se comparan maniobras incluidas de la misma fase. La tabla usa los valores del sumario; '

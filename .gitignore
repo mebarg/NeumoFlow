@@ -32,6 +32,7 @@ dist-installer/
 *.sqlite3-*
 *.cow
 *.espiro
+*.hl7
 *.pcap
 *.pcapng
 *.pdf
@@ -59,6 +60,8 @@ dist-installer/
 !/docs/mir-mvv.md
 !/docs/gli-global-sources.json
 !/docs/gli-volumes-sources.md
+!/docs/predicted-curve.md
+!/docs/exportacion-hl7.md
 !/docs/importacion-estudios.md
 !/docs/referencias-svc-mvv.md
 !/docs/svc-mvv.md
