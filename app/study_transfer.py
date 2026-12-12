@@ -44,6 +44,16 @@ class TransferCancelled(TransferError):
     pass
 
 
+# Función: Comprueba cancelación antes de emitir progreso, para interrumpir la operación antes de
+#     seguir modificando el lote.
+# Parámetros:
+#   progress: Callback de progreso o None; recibe etapa, avance, total y descripción.
+#   cancelled: Callback sin argumentos que informa si se solicitó cancelar.
+#   stage: Descripción de la etapa de lectura/validación/importación.
+#   done: Cantidad de elementos ya procesados.
+#   total: Cantidad total prevista en la etapa; 0 indica indeterminada.
+#   name: Descripción del archivo o estudio actual.
+# Devuelve: None; TransferCancelled si el callback indica parada.
 def _checkpoint(progress, cancelled, stage, done, total, name=''):
     if cancelled and cancelled():
         raise TransferCancelled('Operación cancelada. No se guardaron cambios.')
@@ -62,6 +72,10 @@ class Study:
     respiratory: list = field(default_factory=list)
     patient_review: dict = field(default_factory=dict)
 
+    # Función: Expone la identidad estable de transferencia del estudio, no su ID local de SQLite.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: Cadena session.transfer_uid.
     @property
     def uid(self):
         return self.session['transfer_uid']
@@ -69,6 +83,13 @@ class Study:
 
 class StoredStudy(Study):
     """Small preview row; curves live in a private temporary directory."""
+    # Función: Vuelca un estudio validado a JSON temporal y conserva metadatos ligeros para la vista
+    #     previa de lotes grandes.
+    # Parámetros:
+    #   study: Study o StoredStudy con paciente, estudio, maniobras, curvas y procedencia.
+    #   directory: TemporaryDirectory compartido; se conserva para mantener vivos sus archivos.
+    #   index: Índice entero utilizado para nombrar el JSON de esta entrada.
+    # Devuelve: None; RuntimeError si no puede escribir el archivo temporal.
     def __init__(self, study, directory, index):
         super().__init__(study.patient, {**study.session, 'source_json': None}, [], study.filename,
                          study.warnings, study.duplicate_id)
@@ -82,20 +103,40 @@ class StoredStudy(Study):
             # A full/unavailable temporary disk is a batch failure, not a bad COW.
             raise RuntimeError('No se pudo guardar la vista previa temporal. Revisá el espacio libre y los permisos del disco temporal.') from exc
 
+    # Función: Materializa desde el JSON temporal un estudio completo y le reincorpora revisión,
+    #     advertencias e identidad de la vista previa.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: Study; errores de lectura o JSON se propagan.
     def load(self):
         data = _load(self.path.read_bytes())
         return Study(**data, filename=self.filename, warnings=self.warnings,
                      duplicate_id=self.duplicate_id,patient_review=self.patient_review)
 
 
+# Función: Recupera el contenido completo si la vista previa fue descargada a disco; deja intactos
+#     los estudios ya materializados.
+# Parámetros:
+#   study: Study o StoredStudy con paciente, estudio, maniobras, curvas y procedencia.
+# Devuelve: Study listo para validación/importación.
 def materialize(study):
     return study.load() if isinstance(study, StoredStudy) else study
 
 
+# Función: Serializa contenido de transferencia sin ASCII forzado ni números no finitos, usando
+#     separadores compactos.
+# Parámetros:
+#   data: Contenido JSON binario/textual o estructura serializable, según el conversor.
+# Devuelve: Cadena JSON; ValueError/TypeError ante contenido no serializable.
 def _json(data):
     return json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(',', ':'))
 
 
+# Función: Construye un objeto durante la lectura JSON y rechaza claves duplicadas para evitar
+#     interpretaciones ambiguas.
+# Parámetros:
+#   pairs: Secuencia de pares (clave, valor) entregada por json.loads.
+# Devuelve: Dict nuevo; TransferError si una clave se repite.
 def _object(pairs):
     result = {}
     for key, value in pairs:
@@ -105,6 +146,11 @@ def _object(pairs):
     return result
 
 
+# Función: Lee JSON de transferencia con rechazo explícito de duplicados, no finitos, codificación
+#     inválida y recursión excesiva.
+# Parámetros:
+#   data: Contenido JSON binario/textual o estructura serializable, según el conversor.
+# Devuelve: Estructura Python del documento; TransferError ante contenido inválido.
 def _load(data):
     try:
         return json.loads(data, object_pairs_hook=_object,
@@ -114,6 +160,10 @@ def _load(data):
         raise TransferError('JSON inválido en el paquete') from exc
 
 
+# Función: Convierte un literal decimal JSON y exige que sea representable como float finito.
+# Parámetros:
+#   value: Texto numérico recibido por parse_float de json.loads.
+# Devuelve: Float; TransferError para desbordamiento/no finito.
 def _finite_float(value):
     number = float(value)
     if not math.isfinite(number):
@@ -121,10 +171,20 @@ def _finite_float(value):
     return number
 
 
+# Función: Comprueba si un campo es int/float finito y excluye bool.
+# Parámetros:
+#   value: Valor del campo que se está validando, sin modificar el original.
+# Devuelve: Bool.
 def _numeric(value):
     return type(value) in (int, float) and math.isfinite(value)
 
 
+# Función: Valida una fecha ISO obligatoria u opcional, admitiendo el separador histórico SQLite sin
+#     reformatearla.
+# Parámetros:
+#   value: Valor del campo que se está validando, sin modificar el original.
+#   optional: Bool; admite None/vacío y fechas sin hora cuando es True.
+# Devuelve: None; TransferError si falta/formato inválido.
 def _date(value, optional=False):
     if optional and value in ('', None):
         return
@@ -144,6 +204,11 @@ def _date(value, optional=False):
         raise TransferError('Fecha inválida') from exc
 
 
+# Función: Verifica esquema, identidades, fechas, límites de tamaño, resultados, curvas, referencias
+#     y revisiones antes de cualquier escritura SQLite.
+# Parámetros:
+#   study: Study o StoredStudy con paciente, estudio, maniobras, curvas y procedencia.
+# Devuelve: El mismo Study validado; TransferError para datos incompatibles.
 def validate(study):
     """Validate all persisted fields before any database mutation."""
     if not isinstance(study.patient, dict) or not isinstance(study.session, dict) or not isinstance(study.maneuvers, list):
@@ -287,10 +352,20 @@ def validate(study):
     return study
 
 
+# Función: Conserva solo un valor numérico ya leído si es estrictamente positivo; convierte
+#     ausencias/no positivos en None.
+# Parámetros:
+#   value: Valor del campo que se está validando, sin modificar el original.
+# Devuelve: Valor original positivo o None.
 def _positive(value):
     return value if value is not None and value > 0 else None
 
 
+# Función: Convierte un COW a Study preservando resultados, curvas, marcas y referencias históricos;
+#     otros tipos de prueba quedan advertidos, no inventados.
+# Parámetros:
+#   path: Ruta del archivo que se lee o escribe; se acepta str o Path según el llamador.
+# Devuelve: Study FVC validado con advertencias; errores de formato/validación se propagan.
 def read_breeze(path):
     cow = read_cow(path)
     p, v = cow.patient, cow.visit
@@ -360,11 +435,22 @@ def read_breeze(path):
     return validate(Study(patient, session, maneuvers, Path(path).name, list(dict.fromkeys(warnings))))
 
 
+# Función: Materializa una entrada si hace falta y extrae sus cuatro bloques persistentes para el
+#     paquete.
+# Parámetros:
+#   study: Study o StoredStudy con paciente, estudio, maniobras, curvas y procedencia.
+# Devuelve: Dict patient/session/maneuvers/respiratory, sin metadatos transitorios de interfaz.
 def _study_dict(study):
     study = materialize(study)
     return {'patient': study.patient, 'session': study.session, 'maneuvers': study.maneuvers, 'respiratory':study.respiratory}
 
 
+# Función: Lee un .espiro ZIP con límites, manifiesto, hashes y nombres declarados, sin extraer
+#     rutas al disco.
+# Parámetros:
+#   path: Ruta del archivo que se lee o escribe; se acepta str o Path según el llamador.
+# Devuelve: Lista de Study validados; TransferError si el contenedor o sus datos no pasan las
+#     comprobaciones.
 def read_package(path):
     try:
         with ZipFile(path) as z:
@@ -407,6 +493,13 @@ def read_package(path):
         raise TransferError('No se pudo leer el paquete .espiro') from exc
 
 
+# Función: Resuelve la ficha destino por elección revisada, vínculo previo, UUID o DNI, rechazando
+#     colisiones de identidad y decisiones obsoletas.
+# Parámetros:
+#   conn: Conexión SQLite activa; el llamador administra su contexto/confirmación.
+#   study: Study o StoredStudy con paciente, estudio, maniobras, curvas y procedencia.
+#   choice: Decisión opcional de revisión de identidad con snapshots de origen/destino.
+# Devuelve: Fila del paciente existente o None para nueva ficha; TransferError si hay conflicto.
 def _patient_match(conn, study, choice=None):
     p = study.patient
     link=conn.execute('SELECT * FROM import_patient_links WHERE source_uid=?',(p['transfer_uid'],)).fetchone()
@@ -453,6 +546,13 @@ def _patient_match(conn, study, choice=None):
     return by_uid or by_dni
 
 
+# Función: Detecta un estudio existente por UUID o por paciente/fecha, exigiendo una identidad
+#     coherente y sin elegir entre duplicados ambiguos.
+# Parámetros:
+#   conn: Conexión SQLite activa; el llamador administra su contexto/confirmación.
+#   study: Study o StoredStudy con paciente, estudio, maniobras, curvas y procedencia.
+#   choice: Decisión opcional de revisión de identidad con snapshots de origen/destino.
+# Devuelve: ID entero del estudio duplicado o None.
 def _duplicate(conn, study, choice=None):
     patient = _patient_match(conn, study,choice)
     exact = conn.execute('SELECT * FROM sessions WHERE transfer_uid = ?', (study.uid,)).fetchone()
@@ -470,6 +570,14 @@ def _duplicate(conn, study, choice=None):
     return None
 
 
+# Función: Lee archivos compatibles de una carpeta sin recursión o una base elegida, calcula
+#     duplicados y conflictos y permite vista previa en disco.
+# Parámetros:
+#   folder: Ruta de la carpeta de origen/destino de la operación.
+#   progress: Callback de progreso o None; recibe etapa, avance, total y descripción.
+#   cancelled: Callback sin argumentos que informa si se solicitó cancelar.
+#   spool: Bool; materializa el contenido pesado en TemporaryDirectory cuando es True.
+# Devuelve: Tupla (estudios, errores por archivo); TransferCancelled detiene el lote.
 def scan_folder(folder, progress=None, cancelled=None, spool=False):
     studies, errors, seen = [], [], set()
     directory = tempfile.TemporaryDirectory(prefix='neumoflow-import-') if spool else None
@@ -521,6 +629,15 @@ def scan_folder(folder, progress=None, cancelled=None, spool=False):
     return studies, errors
 
 
+# Función: Inserta únicamente los campos permitidos de un registro y los campos extra dados,
+#     utilizando valores parametrizados.
+# Parámetros:
+#   conn: Conexión SQLite activa; el llamador administra su contexto/confirmación.
+#   table: Nombre de tabla interna controlado por el módulo, nunca SQL arbitrario del archivo.
+#   fields: Secuencia de nombres de campos persistentes permitidos.
+#   record: Mapping con los valores de esos campos.
+#   extra: Dict opcional de columnas derivadas, por ejemplo patient_id/session_id.
+# Devuelve: ID SQLite de la fila insertada.
 def _insert(conn, table, fields, record, extra=None):
     values = {key: record[key] for key in fields}
     values.update(extra or {})
@@ -529,11 +646,28 @@ def _insert(conn, table, fields, record, extra=None):
                         tuple(values.values())).lastrowid
 
 
+# Función: Persiste el vínculo de identidad importada con la ficha destino para reutilizar
+#     decisiones compatibles en futuras importaciones.
+# Parámetros:
+#   conn: Conexión SQLite activa; el llamador administra su contexto/confirmación.
+#   study: Study o StoredStudy con paciente, estudio, maniobras, curvas y procedencia.
+#   patient_id: Identificador entero de la ficha de paciente en SQLite.
+# Devuelve: None; usa la transacción del llamador.
 def _remember_patient_choice(conn,study,patient_id):
     conn.execute('''INSERT OR REPLACE INTO import_patient_links(source_uid,identity_json,patient_id,created_at)
         VALUES(?,?,?,?)''',(study.patient['transfer_uid'],identity(study.patient),patient_id,datetime.now().isoformat()))
 
 
+# Función: Valida el lote completo y aplica importación/reemplazos en una transacción con protección
+#     de identidad, respaldo y rollback ante cancelación o error.
+# Parámetros:
+#   studies: Secuencia de estudios seleccionados para validar/importar o revisar en lote.
+#   replace: Bool; permite sustituir solo duplicados seleccionados.
+#   progress: Callback de progreso o None; recibe etapa, avance, total y descripción.
+#   cancelled: Callback sin argumentos que informa si se solicitó cancelar.
+#   patient_choices: Mapping por UUID de paciente con las decisiones de revisión confirmadas, o
+#     None.
+# Devuelve: Dict imported/skipped/replaced/backup/session_ids.
 def import_studies(studies, replace=False, progress=None, cancelled=None,patient_choices=None):
     if not studies:
         raise TransferError('No hay estudios seleccionados')
@@ -618,6 +752,10 @@ def import_studies(studies, replace=False, progress=None, cancelled=None,patient
             'session_ids': session_ids}
 
 
+# Función: Consulta los estudios disponibles para seleccionar en exportación, sin cargar sus curvas.
+# Parámetros:
+#   Sin parámetros.
+# Devuelve: Lista de dicts con ID, fecha, paciente y conteo FVC.
 def export_candidates():
     with db.connect() as conn:
         return [dict(row) for row in conn.execute('''SELECT s.id, s.created_at, p.last_name, p.first_name, p.dni,
@@ -625,6 +763,13 @@ def export_candidates():
              LEFT JOIN maneuvers m ON m.session_id=s.id GROUP BY s.id ORDER BY s.created_at DESC''')]
 
 
+# Función: Toma una instantánea coherente, genera el ZIP .espiro con manifiesto/hashes, lo relee
+#     para verificarlo y reemplaza atómicamente el destino.
+# Parámetros:
+#   path: Ruta del archivo que se lee o escribe; se acepta str o Path según el llamador.
+#   session_ids: Secuencia no vacía de IDs locales distintos; incluye también estudios importados.
+# Devuelve: Número de estudios exportados; TransferError ante selección inválida, tamaño excesivo o
+#     paquete inconsistente.
 def export_studies(path, session_ids):
     if not session_ids or len(set(session_ids)) != len(session_ids):
         raise TransferError('Seleccioná estudios diferentes para exportar')

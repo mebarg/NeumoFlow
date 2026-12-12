@@ -9,6 +9,11 @@ from PySide6.QtWidgets import QLabel, QWidget, QHBoxLayout, QPushButton, QButton
 class PatientStudyLink(QLabel):
     activated = Signal()
 
+    # Función: Configura una etiqueta de nombre de paciente como enlace accesible por ratón y
+    #     teclado, con texto plano.
+    # Parámetros:
+    #   parent: QWidget o None; propietario Qt que controla la vida del objeto.
+    # Devuelve: None.
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setTextFormat(Qt.PlainText)
@@ -18,6 +23,10 @@ class PatientStudyLink(QLabel):
         self.setAccessibleName('Ver estudios del paciente')
         self.setProperty('patientLink', True)
 
+    # Función: Activa el enlace solo al soltar el botón izquierdo dentro de su área.
+    # Parámetros:
+    #   event: Evento Qt recibido; su clase concreta depende del método sobrescrito.
+    # Devuelve: None; acepta el evento usado y delega otros al QLabel.
     def mouseReleaseEvent(self, event):
         if event.button() == Qt.LeftButton and self.rect().contains(event.position().toPoint()):
             self.activated.emit()
@@ -25,6 +34,10 @@ class PatientStudyLink(QLabel):
             return
         super().mouseReleaseEvent(event)
 
+    # Función: Activa el enlace mediante Enter o Espacio, manteniendo accesibilidad de teclado.
+    # Parámetros:
+    #   event: Evento Qt recibido; su clase concreta depende del método sobrescrito.
+    # Devuelve: None; delega las demás teclas.
     def keyPressEvent(self, event):
         if event.key() in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space):
             self.activated.emit()
@@ -35,6 +48,13 @@ class PatientStudyLink(QLabel):
 
 class PhaseTableDelegate(QStyledItemDelegate):
     """Keep predicted/stage/summary row colors visible under the application stylesheet."""
+    # Función: Dibuja filas especiales de fase/resumen con fondo estable, evitando que la selección
+    #     o tema oscuro tape su significado.
+    # Parámetros:
+    #   painter: QPainter activo; las coordenadas pertenecen a su dispositivo de dibujo.
+    #   option: QStyleOptionViewItem de la celda, con geometría y estado de selección.
+    #   index: QModelIndex de la celda que se representa.
+    # Devuelve: None; delega las filas normales al pintor estándar.
     def paint(self, painter, option, index):
         brush=index.data(Qt.BackgroundRole)
         if index.siblingAtColumn(0).data() or brush is None:
@@ -59,6 +79,11 @@ class PhaseSelector(QWidget):
     """Native, keyboard-focusable segmented selector with the old data API."""
     currentIndexChanged = Signal(int)
 
+    # Función: Crea un selector de fases con botones exclusivos y API compatible con
+    #     currentData/currentIndexChanged.
+    # Parámetros:
+    #   parent: QWidget o None; propietario Qt que controla la vida del objeto.
+    # Devuelve: None; empieza sin elementos y con índice −1.
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName('phaseControl')
@@ -73,6 +98,12 @@ class PhaseSelector(QWidget):
         self._group = QButtonGroup(self)
         self._group.idClicked.connect(self.setCurrentIndex)
 
+    # Función: Añade un botón de fase con su dato interno y selecciona el primero si aún no hay
+    #     elección.
+    # Parámetros:
+    #   label: Texto visible de fase, por ejemplo PRE o POST.
+    #   data: Identificador interno asociado al botón, normalmente pre/post.
+    # Devuelve: None; puede emitir currentIndexChanged al añadir el primer elemento.
     def addItem(self, label, data):
         index = len(self._items)
         button = role(QPushButton(label), 'phase')
@@ -83,12 +114,26 @@ class PhaseSelector(QWidget):
         if self._index < 0:
             self.setCurrentIndex(0)
 
+    # Función: Busca el índice del primer botón cuyo dato coincide con el solicitado.
+    # Parámetros:
+    #   value: Valor de propiedad/identidad interna que se compara o asigna.
+    # Devuelve: Entero de índice o −1 si no existe.
     def findData(self, value):
         return next((i for i, (data, _) in enumerate(self._items) if data == value), -1)
 
+    # Función: Consulta el dato interno del botón seleccionado.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: Valor asociado o None si no hay selección.
     def currentData(self):
         return self._items[self._index][0] if self._index >= 0 else None
 
+    # Función: Habilita/deshabilita un botón y actualiza el conjunto de índices que no pueden
+    #     elegirse.
+    # Parámetros:
+    #   index: Índice entero del elemento en el selector; desde cero.
+    #   enabled: Bool del estado habilitado solicitado.
+    # Devuelve: None; ignora índices fuera de rango.
     def setItemEnabled(self, index, enabled):
         if not 0 <= index < len(self._items):
             return
@@ -98,9 +143,19 @@ class PhaseSelector(QWidget):
             self._disabled_indices.add(index)
         self._items[index][1].setEnabled(enabled)
 
+    # Función: Asigna una ayuda contextual a un botón del selector.
+    # Parámetros:
+    #   index: Índice entero del elemento en el selector; desde cero.
+    #   text: Texto que se muestra en la etiqueta/ayuda o se busca en el selector.
+    # Devuelve: None; el índice debe existir.
     def setItemToolTip(self, index, text):
         self._items[index][1].setToolTip(text)
 
+    # Función: Cambia la fase si el índice es válido, habilitado y distinto, marcando el botón y
+    #     emitiendo la señal.
+    # Parámetros:
+    #   index: Índice entero del elemento en el selector; desde cero.
+    # Devuelve: None; ignora selecciones inválidas o repetidas.
     def setCurrentIndex(self, index):
         if index == self._index or not 0 <= index < len(self._items) or index in self._disabled_indices:
             return
@@ -108,6 +163,11 @@ class PhaseSelector(QWidget):
         self._items[index][1].setChecked(True)
         self.currentIndexChanged.emit(index)
 
+    # Función: Permite recorrer fases con flechas izquierda/derecha mediante la misma validación que
+    #     los clics.
+    # Parámetros:
+    #   event: Evento Qt recibido; su clase concreta depende del método sobrescrito.
+    # Devuelve: None; delega el resto al widget base.
     def keyPressEvent(self, event):
         if event.key() in (Qt.Key_Left, Qt.Key_Right):
             self.setCurrentIndex((self._index + (1 if event.key() == Qt.Key_Right else -1)) % len(self._items))
@@ -118,12 +178,23 @@ class PhaseSelector(QWidget):
 
 class StatusLabel(QLabel):
     """Keep acquisition messages readable with a semantic, text-backed color."""
+    # Función: Inicializa una etiqueta de estado ajustable a varias líneas y calcula su apariencia
+    #     desde el texto inicial.
+    # Parámetros:
+    #   text: Texto que se muestra en la etiqueta/ayuda o se busca en el selector.
+    #   parent: QWidget o None; propietario Qt que controla la vida del objeto.
+    # Devuelve: None.
     def __init__(self, text='', parent=None):
         super().__init__(parent)
         self.setProperty('role', 'status')
         self.setWordWrap(True)
         self.setText(text)
 
+    # Función: Actualiza el mensaje y su propiedad ready/working/recording/error, repuliendo el
+    #     estilo solo si cambia la categoría.
+    # Parámetros:
+    #   text: Texto que se muestra en la etiqueta/ayuda o se busca en el selector.
+    # Devuelve: None; es una clasificación visual de mensajes, no una decisión clínica.
     def setText(self, text):
         super().setText(text)
         lower = text.lower()
@@ -135,6 +206,10 @@ class StatusLabel(QLabel):
             repolish(self)
 
 
+# Función: Aplica la paleta clara, fuente y hoja de estilo comunes a una ventana.
+# Parámetros:
+#   window: QWidget raíz al que se aplica la apariencia clara.
+# Devuelve: None; modifica solo apariencia Qt.
 def apply_theme(window):
     palette = QPalette(window.palette())
     for role, value in ((QPalette.Window, '#f3f6f8'), (QPalette.WindowText, '#20303d'),
@@ -149,6 +224,11 @@ def apply_theme(window):
     window.setStyleSheet(STYLESHEET)
 
 
+# Función: Aplica Fusion y contraste a diálogos y sus controles/iconos, incluida la vista previa de
+#     impresión.
+# Parámetros:
+#   dialog: Diálogo Qt que debe conservar contraste independiente del tema del escritorio.
+# Devuelve: None; conserva el objeto de estilo para mantener su vida útil.
 def apply_dialog_theme(dialog):
     if not hasattr(dialog, '_light_style'):
         dialog._light_style = QStyleFactory.create('Fusion')
@@ -169,6 +249,12 @@ def apply_dialog_theme(dialog):
 
 class DialogThemeFilter(QObject):
     """Theme app-owned dialogs and the separate windows used by combo boxes."""
+    # Función: Adapta diálogos y desplegables pertenecientes a la ventana cuando se muestran, sin
+    #     consumir sus eventos.
+    # Parámetros:
+    #   watched: QObject observado por el filtro de aplicación.
+    #   event: Evento Qt recibido; su clase concreta depende del método sobrescrito.
+    # Devuelve: Bool False, para que Qt continúe procesando el evento.
     def eventFilter(self, watched, event):
         if (event.type() == QEvent.Show and isinstance(watched, QWidget)
                 and watched.isWindow() and isinstance(watched.parentWidget(), QComboBox)):
@@ -192,11 +278,25 @@ class DialogThemeFilter(QObject):
         return False
 
 
+# Función: Instala y conserva un filtro global de eventos para los diálogos pertenecientes a la
+#     ventana.
+# Parámetros:
+#   window: QWidget raíz al que se aplica la apariencia clara.
+# Devuelve: None; requiere QApplication existente.
 def install_dialog_theme(window):
     window._dialog_theme_filter = DialogThemeFilter(window)
     QApplication.instance().installEventFilter(window._dialog_theme_filter)
 
 
+# Función: Construye un selector de archivos Qt no nativo con paleta e iconos legibles en
+#     escritorios oscuros; no lo ejecuta.
+# Parámetros:
+#   parent: QWidget o None; propietario Qt que controla la vida del objeto.
+#   title: Título visible del selector.
+#   name_filter: Filtro Qt de extensiones/nombres, por ejemplo PDF (*.pdf).
+#   suggested: Nombre/ruta de archivo inicial opcional.
+#   save: Bool; True configura Guardar, False selecciona archivo existente.
+# Devuelve: QFileDialog configurado; el llamador administra exec y deleteLater.
 def file_dialog(parent, title, name_filter, suggested='', save=False):
     """Use a fully themed Qt chooser instead of mixing native dark surfaces."""
     dialog = QFileDialog(parent, title)
@@ -228,6 +328,11 @@ def file_dialog(parent, title, name_filter, suggested='', save=False):
         dialog.selectFile(suggested)
     location = dialog.findChild(QComboBox, 'lookInCombo')
     if location is not None:
+        # Función: Repone iconos de carpeta en el selector de ubicación del diálogo tras navegar o
+        #     insertar filas del modelo.
+        # Parámetros:
+        #   _args: Argumentos de señal Qt recibidos e ignorados por el callback.
+        # Devuelve: None; cambia solo decoraciones visuales.
         def update_location_icons(*_args):
             for index in range(location.count()):
                 location.setItemIcon(index, light_icon('folder'))
@@ -237,12 +342,22 @@ def file_dialog(parent, title, name_filter, suggested='', save=False):
     return dialog
 
 
+# Función: Asigna una propiedad semántica de estilo a un widget y actualiza el contraste de su
+#     icono.
+# Parámetros:
+#   widget: Widget/acción Qt cuya propiedad o estilo se actualiza.
+#   value: Valor de propiedad/identidad interna que se compara o asigna.
+# Devuelve: El mismo widget, para permitir encadenar su creación.
 def role(widget, value):
     widget.setProperty('role', value)
     refresh_button_icon(widget)
     return widget
 
 
+# Función: Fuerza a Qt a recalcular el estilo cuando cambian propiedades dinámicas.
+# Parámetros:
+#   widget: Widget/acción Qt cuya propiedad o estilo se actualiza.
+# Devuelve: None; solicita también un repintado.
 def repolish(widget):
     widget.style().unpolish(widget)
     widget.style().polish(widget)

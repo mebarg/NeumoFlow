@@ -7,6 +7,13 @@ import math
 from app.fvc_quality import processing, assessment
 
 
+# Función: Resume inclusión, calidad y repetibilidad FVC/FEV1 de una fase sin alterar la selección;
+#     diferencia revisión MIR y perfiles sin evaluación propia.
+# Parámetros:
+#   maneuvers: Filas de maniobras del estudio con fases, estados y resultados guardados.
+#   phase: Fase del estudio: pre o post.
+#   age: Edad en años, admite fracciones; debe pertenecer al dominio de la ecuación.
+# Devuelve: Dict state/ready/text/tooltip/metrics; feedback orientativo, no certificación ATS/ERS.
 def session_feedback(maneuvers, phase, age):
     if type(age) not in (int, float) or not math.isfinite(age) or age < 0:
         age = None

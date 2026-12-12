@@ -11,6 +11,12 @@ DT = 1/RATE
 VERSION = 'svc-mvv-v3'
 
 
+# Función: Integra todo el flujo CPFS a 100 Hz manteniendo signos e inicio de volumen cero.
+# Parámetros:
+#   samples: Secuencia de muestras de adquisición que se serializa o procesa sin cambiar el
+#     original.
+# Devuelve: Curva de tripletas o []; ValueError si tiempos/flujos no son finitos o la cadencia no es
+#     continua.
 def acquisition_curve(samples):
     from app.spirometry import flujos_de_muestras
     if not samples:
@@ -27,6 +33,11 @@ def acquisition_curve(samples):
     return curve
 
 
+# Función: Segmenta inspiración/espiración con banda muerta 0,02 L/s y descarta fases demasiado
+#     breves o de poco volumen.
+# Parámetros:
+#   curve: Secuencia de tripletas (tiempo s, volumen L, flujo L/s) con espiración positiva.
+# Devuelve: Lista (signo, índice inicial, índice final); las pausas conservan el sentido precedente.
 def phases(curve):
     """Directional phases with 0.02 L/s deadband; pauses keep the same phase."""
     result=[]
@@ -46,6 +57,11 @@ def phases(curve):
             if curve[b][0]-curve[a][0] >= .12 and abs(curve[b][1]-curve[a][1]) >= .025]
 
 
+# Función: Busca espiraciones completas y verifica cuatro respiraciones consecutivas con nivel final
+#     estable frente a su VT.
+# Parámetros:
+#   curve: Secuencia de tripletas (tiempo s, volumen L, flujo L/s) con espiración positiva.
+# Devuelve: Dict de conteos, estabilidad, nivel medio y VT; valores no determinables quedan None.
 def tidal_baseline(curve):
     # Complete expirations have a preceding inspiration AND subsequent inspiration.
     cycles=phases(curve)
@@ -69,6 +85,13 @@ def tidal_baseline(curve):
             'vt':mean(volumes[-4:]) if len(volumes)>=4 else None}
 
 
+# Función: Estima retrospectivamente una excursión máxima después de cuatro respiraciones estables,
+#     sin alterar el registro ni certificar maximalidad.
+# Parámetros:
+#   curve: Secuencia de tripletas (tiempo s, volumen L, flujo L/s) con espiración positiva.
+#   direction: evc, ivc o auto; auto se admite solo para SVC.
+# Devuelve: Dict con tiempo, dirección, algoritmo y línea de base, o None si no encuentra un inicio
+#     válido.
 def estimate_svc_start(curve, direction='evc'):
     """Engineering onset estimate, not a test of maximal effort or acceptability.
 
@@ -97,6 +120,15 @@ def estimate_svc_start(curve, direction='evc'):
     return None
 
 
+# Función: Analiza SVC desde marca/inicio estimado o MVV desde una ventana completa, conservando
+#     toda la curva y los avisos de calidad.
+# Parámetros:
+#   curve: Secuencia de tripletas (tiempo s, volumen L, flujo L/s) con espiración positiva.
+#   mode: svc o mvv.
+#   marker_time: Inicio de esfuerzo marcado, en segundos relativos, o None si no existe marca.
+#   direction: evc, ivc o auto; auto se admite solo para SVC.
+#   target_seconds: Ventana MVV de 12 o 15 segundos.
+# Devuelve: Dict de medición con valores L/L/s/L/min/s; incompletos quedan None, con advertencias.
 def analyze_curve(curve, mode, marker_time=None, direction='evc', target_seconds=12):
     if (mode not in ('svc','mvv') or direction not in ('evc','ivc','auto') or
             (direction=='auto' and mode!='svc') or target_seconds not in (12,15)):
@@ -193,6 +225,17 @@ def analyze_curve(curve, mode, marker_time=None, direction='evc', target_seconds
     return result
 
 
+# Función: Construye la curva desde muestras CPFS y añade contexto ambiental y procedencia de señal
+#     al análisis respiratorio.
+# Parámetros:
+#   samples: Secuencia de muestras de adquisición que se serializa o procesa sin cambiar el
+#     original.
+#   mode: svc o mvv.
+#   marker_time: Inicio de esfuerzo marcado, en segundos relativos, o None si no existe marca.
+#   direction: evc, ivc o auto; auto se admite solo para SVC.
+#   target_seconds: Ventana MVV de 12 o 15 segundos.
+#   environment: Dict del contexto ambiental; se conserva con la medición para trazabilidad.
+# Devuelve: Dict devuelto por analyze_curve, enriquecido con environment y signal.
 def analyze_samples(samples, mode, marker_time=None, direction='evc', target_seconds=12, environment=None):
     result=analyze_curve(acquisition_curve(samples),mode,marker_time,direction,target_seconds)
     result['environment']=environment
@@ -201,6 +244,12 @@ def analyze_samples(samples, mode, marker_time=None, direction='evc', target_sec
     return result
 
 
+# Función: Resume solo incluidas por fase: máximo SVC/MVV, media IC y parámetros asociados a la SVC
+#     mayor.
+# Parámetros:
+#   records: Lista de mediciones con kind, phase, included y result deserializado.
+# Devuelve: Dict con claves (fase, métrica); no mezcla direcciones nativas EVC/IVC ni cambia
+#     registros.
 def summary(records):
     """Largest SVC/MVV by phase; average IC; ERV/VT from the largest SVC trace."""
     out={}

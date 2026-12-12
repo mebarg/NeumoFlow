@@ -12,10 +12,22 @@ from app.reference_values import age_years,respiratory_references
 from app.respiratory_measurements import summary
 
 
+# Función: Exige una medición int/float finita y positiva, sin aceptar booleanos.
+# Parámetros:
+#   value: Medición candidata SVC/MVV o una referencia numérica.
+# Devuelve: Bool.
 def valid_value(value):
     return type(value) in (int,float) and math.isfinite(value) and value>0
 
 
+# Función: Redacta una medición con unidad, porcentaje y z-score solo cuando hay referencias válidas
+#     disponibles.
+# Parámetros:
+#   label: Nombre del parámetro.
+#   value: Medición numérica positiva en la unidad indicada.
+#   unit: Unidad clínica mostrada.
+#   reference: Dict opcional de referencia del mismo parámetro.
+# Devuelve: Texto formateado, sin clasificar normalidad a partir de porcentajes arbitrarios.
 def _metric(label,value,unit,reference=None):
     text=f'{label} {value:.2f} {unit}'
     ref=reference or {}
@@ -26,6 +38,14 @@ def _metric(label,value,unit,reference=None):
     return text
 
 
+# Función: Compara maniobras SVC en grupos compatibles, respetando EVC/IVC nativos y el protocolo
+#     único CPFS.
+# Parámetros:
+#   records: Mediciones SVC incluidas de la fase.
+#   age: Edad en años, admite fracciones; debe pertenecer al dominio de la ecuación.
+#   value: SVC seleccionada para el resumen en litros.
+# Devuelve: Tupla (líneas de repetibilidad, bool repetible); una meseta ausente impide darlo por
+#     repetible.
 def _svc_repeatability(records,age,value):
     groups={}
     for record in records:
@@ -54,6 +74,16 @@ def _svc_repeatability(records,age,value):
     return lines,repeatable
 
 
+# Función: Compone apartados SVC/MVV y comparaciones descriptivas PRE/POST, separando limitaciones
+#     si el llamador aporta una lista.
+# Parámetros:
+#   patient: Registro del paciente (mapping/Row): identificación, sexo, nacimiento y etnia.
+#   session: Registro del estudio (mapping/Row): fecha, antropometría, notas y procedencia.
+#   records: Mediciones respiratorias; se filtran por inclusión, tipo y fase válidos.
+#   reference_provider: Callable que resuelve referencias del paciente/estudio para valores SVC/MVV.
+#   limitations: Lista mutable opcional que recibe las limitaciones; None las conserva en las líneas
+#     devueltas.
+# Devuelve: Lista de líneas interpretativas; puede añadir observaciones a limitations.
 def generate_sections(patient,session,records,reference_provider=respiratory_references,*,limitations=None):
     records=[r for r in records if r.get('included') and r.get('kind') in ('svc','mvv') and r.get('phase') in ('pre','post')]
     usable=[r for r in records if valid_value(r['result'].get(r['kind']))]
@@ -65,6 +95,11 @@ def generate_sections(patient,session,records,reference_provider=respiratory_ref
         if not any(r['kind']==kind for r in records):continue
         lines+=['',label+':']
         for phase in ('pre','post'):
+            # Función: Añade una limitación junto a las líneas de la prueba o a la colección
+            #     separada, prefijando prueba y fase cuando corresponde.
+            # Parámetros:
+            #   text: Observación o limitación que se debe incorporar.
+            # Devuelve: None; modifica la lista receptora del informe.
             def note(text):
                 if limitations is None:lines.append(text)
                 else:limitations.append(f'{kind.upper()} {phase.upper()}: '+text)

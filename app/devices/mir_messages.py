@@ -1,6 +1,11 @@
 """Current display wording for MiniSpir records, including older captures."""
 
 
+# Función: Limpia de la presentación los prefijos históricos de validación sin borrar avisos de
+#     captura incompleta o resultados parciales.
+# Parámetros:
+#   text: Mensaje guardado con la medición, posiblemente de una versión anterior.
+# Devuelve: Texto limpio o cadena vacía si el dato no es texto.
 def measurement_notice(text):
     if not isinstance(text,str):return ''
     for prefix in (
@@ -14,6 +19,10 @@ def measurement_notice(text):
     return text.replace('MIR: resultado parcial en validación;','MIR: resultado parcial;').strip(' ·;')
 
 
+# Función: Normaliza y elimina duplicados de avisos MIR; para otros equipos conserva sus avisos.
+# Parámetros:
+#   params: Dict de medición con warnings y metadatos device opcionales.
+# Devuelve: Lista de mensajes para mostrar, sin modificar los resultados almacenados.
 def measurement_warnings(params):
     warnings=params.get('warnings',[])
     if (params.get('device') or {}).get('driver_id')!='mir-minispir-ii':return warnings

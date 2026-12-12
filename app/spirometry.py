@@ -48,6 +48,11 @@ REQTYPE_H2D = 0x41
 REQTYPE_D2H = 0xC1
 
 
+# Función: Localiza la biblioteca libusb incluida mediante su helper y, si hace falta, busca la DLL
+#     dentro del paquete.
+# Parámetros:
+#   Sin parámetros.
+# Devuelve: Ruta textual o None si no se encuentra el paquete/recurso.
 def find_libusb_package_library():
     if libusb_package is None:
         return None
@@ -61,6 +66,11 @@ def find_libusb_package_library():
     return str(matches[0]) if matches else None
 
 
+# Función: Construye un backend PyUSB basado en libusb empaquetado, evitando depender de la búsqueda
+#     del sistema.
+# Parámetros:
+#   Sin parámetros.
+# Devuelve: Backend libusb o None si no está disponible.
 def get_usb_backend():
     if libusb_package is None:
         return None
@@ -72,6 +82,10 @@ def get_usb_backend():
     return usb.backend.libusb1.get_backend(find_library=libusb_package.find_library)
 
 
+# Función: Enumera el CPFS/D por VID/PID con el backend disponible sin inicializar la sesión.
+# Parámetros:
+#   Sin parámetros.
+# Devuelve: Dispositivo PyUSB o None.
 def find_device():
     backend = get_usb_backend()
     if backend is not None:
@@ -79,6 +93,12 @@ def find_device():
     return usb.core.find(idVendor=VID, idProduct=PID)
 
 
+# Función: Encuentra CPFS, configura y reclama su interfaz, limpiando recursos si falla una apertura
+#     parcial.
+# Parámetros:
+#   Sin parámetros.
+# Devuelve: Dispositivo PyUSB abierto; RuntimeError si no existe y errores USB si no puede
+#     prepararlo.
 def open_device():
     dev = find_device()
     if dev is None:
@@ -109,6 +129,11 @@ def open_device():
     return dev
 
 
+# Función: Configura el puente CP210x para 57600 baudios, 8N1 y control de líneas conforme a la
+#     secuencia observada.
+# Parámetros:
+#   dev: Dispositivo PyUSB CPFS/D abierto; en captura debe tener _cpfs_session preparado.
+# Devuelve: None; envía transferencias de control al dispositivo.
 def cp210x_init(dev):
     reqs = [
         (0x11, 0x0000, 0,  None),                              # RESET
@@ -128,12 +153,24 @@ def cp210x_init(dev):
     time.sleep(0.05)
 
 
+# Función: Envía un prefijo de espacios y el comando byte a byte con retardo configurable.
+# Parámetros:
+#   dev: Dispositivo PyUSB CPFS/D abierto; en captura debe tener _cpfs_session preparado.
+#   data: Bytes ASCII/binarios del comando CPFS, incluido CR si lo requiere el protocolo.
+#   byte_delay: Espera entre bytes en segundos; predeterminado 0,002.
+# Devuelve: None; errores de escritura USB se propagan.
 def send_bytes(dev, data, byte_delay=0.002):
     for b in b"     " + data:
         dev.write(EP_OUT, bytes([b]), timeout=1000)
         time.sleep(byte_delay)
 
 
+# Función: Reúne la respuesta del extremo IN hasta agotar la espera o un breve intervalo sin nuevos
+#     datos.
+# Parámetros:
+#   dev: Dispositivo PyUSB CPFS/D abierto; en captura debe tener _cpfs_session preparado.
+#   timeout_ms: Plazo de espera de lectura/consulta USB en milisegundos.
+# Devuelve: bytes recibidos; los timeouts normales se toleran.
 def read_resp(dev, timeout_ms=400):
     buf = b""
     deadline = time.time() + timeout_ms / 1000
@@ -146,6 +183,12 @@ def read_resp(dev, timeout_ms=400):
     return buf
 
 
+# Función: Envía un comando, recoge su respuesta y escribe un diagnóstico legible en consola.
+# Parámetros:
+#   dev: Dispositivo PyUSB CPFS/D abierto; en captura debe tener _cpfs_session preparado.
+#   data: Bytes ASCII/binarios del comando CPFS, incluido CR si lo requiere el protocolo.
+#   label: Nombre mostrado junto a la respuesta de diagnóstico.
+# Devuelve: bytes de respuesta.
 def cmd(dev, data, label):
     send_bytes(dev, data)
     r = read_resp(dev)
@@ -155,6 +198,11 @@ def cmd(dev, data, label):
     return r
 
 
+# Función: Drena y descarta datos pendientes del extremo IN durante un plazo acotado.
+# Parámetros:
+#   dev: Dispositivo PyUSB CPFS/D abierto; en captura debe tener _cpfs_session preparado.
+#   ms: Plazo máximo de drenado en milisegundos; un timeout puede terminarlo antes.
+# Devuelve: None.
 def flush(dev, ms=300):
     """Descarta datos pendientes en el buffer IN."""
     deadline = time.time() + ms / 1000
@@ -165,6 +213,11 @@ def flush(dev, ms=300):
             break
 
 
+# Función: Ejecuta la secuencia de cero WFC=0x80, mide ruido y calcula un umbral dinámico con
+#     límites, luego detiene/drena.
+# Parámetros:
+#   dev: Dispositivo PyUSB CPFS/D abierto; en captura debe tener _cpfs_session preparado.
+# Devuelve: Umbral entero en cuentas ADC; usa 5000 si no recibe datos de ruido.
 def puesta_a_cero(dev):
     """
     Fase 1: calibración/puesta a cero con WFC=0x80.
@@ -229,6 +282,12 @@ def puesta_a_cero(dev):
     return int(umbral)
 
 
+# Función: Prepara CP210x, mide ruido y cero digital en modo de adquisición y deja un StreamSession
+#     continuo sin reiniciar el filtro.
+# Parámetros:
+#   dev: Dispositivo PyUSB CPFS/D abierto; en captura debe tener _cpfs_session preparado.
+#   recorder: Grabador diagnóstico opcional; None desactiva el registro de auditoría.
+# Devuelve: Umbral de inicio; adjunta dev._cpfs_session y propaga fallos de estabilidad/conexión.
 def inicializar(dev, recorder=None):
     print("► Inicializando CP210x...")
     cp210x_init(dev)
@@ -280,6 +339,16 @@ def inicializar(dev, recorder=None):
     return umbral
 
 
+# Función: Captura una maniobra desde el stream ya preparado, adjunta contexto ambiental y acepta
+#     interrupción manual o límite de tiempo.
+# Parámetros:
+#   dev: Dispositivo PyUSB CPFS/D abierto; en captura debe tener _cpfs_session preparado.
+#   umbral: Umbral dinámico de cuentas ADC para detectar esfuerzo, medido en el cero.
+#   duracion: Límite de captura en segundos, medido por reloj anfitrión.
+#   on_sample: Callback opcional que recibe una muestra o un punto de curva, según la captura.
+#   should_stop: Callback sin argumentos; True solicita interrumpir la captura acotada.
+#   environment: Dict del contexto ambiental; se conserva con la medición para trazabilidad.
+# Devuelve: Lista de muestras CPFS; emite avances por callback y mensajes de consola.
 def medir(dev, umbral=5000, duracion=30, on_sample=None, should_stop=None, environment=None):
     """
     Captura una maniobra FVC.
@@ -354,6 +423,11 @@ CAL_DEFAULT = {
 }
 
 
+# Función: Lee la calibración del modelo actual; de archivos antiguos solo recupera condiciones
+#     ambientales, no factores de otro modelo.
+# Parámetros:
+#   Sin parámetros.
+# Devuelve: Dict de calibración o valores iniciales; errores de lectura/JSON se propagan.
 def cargar_calibracion():
     if os.path.exists(CAL_FILE):
         with open(CAL_FILE) as f:
@@ -371,6 +445,11 @@ def cargar_calibracion():
     return cal
 
 
+# Función: Añade identidad/hash del modelo y guarda el JSON de calibración en la carpeta persistente
+#     del usuario.
+# Parámetros:
+#   cal: Dict de calibración con factores por sentido, condiciones, fecha y perfil de señal.
+# Devuelve: None; también actualiza el dict recibido y escribe la ruta en consola.
 def guardar_calibracion(cal):
     cal.update(signal_model=MODEL_ID, table_sha256=TABLE_SHA256)
     os.makedirs(os.path.dirname(CAL_FILE), exist_ok=True)
@@ -379,6 +458,12 @@ def guardar_calibracion(cal):
     print(f"  Calibración guardada: {CAL_FILE}")
 
 
+# Función: Actualiza la calibración activa en memoria, invalidando factores de un perfil distinto y
+#     validando factores positivos.
+# Parámetros:
+#   cal: Dict de calibración con factores por sentido, condiciones, fecha y perfil de señal.
+# Devuelve: None; modifica _cal, escalas y factores globales; ValueError si los factores son
+#     inválidos.
 def aplicar_calibracion(cal):
     """Actualiza en memoria la calibración activa sin reiniciar el proceso."""
     global _cal, SCALE, SCALE_INS, FACTOR_ESP, FACTOR_INS, _btps
@@ -398,6 +483,15 @@ def aplicar_calibracion(cal):
     _btps = btps_factor(_cal.get("temperatura_C"), _cal.get("presion_mmHg"), _cal.get("humedad_pct"))
 
 
+# Función: Integra flujo base sin factores diarios para un golpe de jeringa; exige duración/pico
+#     mínimos y respeta reposo, cancelación y timeout.
+# Parámetros:
+#   dev: Dispositivo PyUSB CPFS/D abierto; en captura debe tener _cpfs_session preparado.
+#   signo: Sentido solicitado +1/-1; None detecta el primer flujo significativo.
+#   should_stop: Callback sin argumentos; True solicita interrumpir la captura acotada.
+#   on_sample: Callback opcional que recibe una muestra o un punto de curva, según la captura.
+#   timeout_s: Plazo máximo del golpe en segundos.
+# Devuelve: Dict de volumen L, pico L/s, duración s, curva y sentido; None si el golpe no es válido.
 def capturar_golpe_calibracion(dev, signo=None, should_stop=None, on_sample=None, timeout_s=20):
     """Captura un stroke de calibración y devuelve sus datos crudos y métricas."""
     session = dev._cpfs_session
@@ -480,6 +574,17 @@ def capturar_golpe_calibracion(dev, signo=None, should_stop=None, on_sample=None
     }
 
 
+# Función: Deriva factores diarios independientes por sentido a partir de los volúmenes medios de
+#     jeringa, sin aplicar BTPS al flujo de calibración.
+# Parámetros:
+#   golpes_push: Golpes espiratorios completos con vol_modelo en litros.
+#   golpes_pull: Golpes inspiratorios completos con vol_modelo firmado en litros.
+#   temp_c: Temperatura ambiente en °C.
+#   presion: Presión barométrica en mmHg.
+#   humedad: Humedad relativa en %.
+#   volumen_jeringa: Volumen nominal físico de referencia en litros; predeterminado 3.
+# Devuelve: Dict con factores, medias, errores, condiciones y criterio ≤3 %, o None si faltan
+#     golpes/datos válidos.
 def calcular_resultado_calibracion(golpes_push, golpes_pull, temp_c, presion, humedad, volumen_jeringa=3.0):
     if not golpes_push or not golpes_pull:
         return None
@@ -516,6 +621,14 @@ def calcular_resultado_calibracion(golpes_push, golpes_pull, temp_c, presion, hu
     }
 
 
+# Función: Calcula solo la conversión volumétrica ATPS→BTPS; no representa por sí sola toda la
+#     corrección ambiental del CPFS.
+# Parámetros:
+#   temp_c: Temperatura de entrada en °C o None.
+#   presion_mmhg: Presión barométrica en mmHg o None.
+#   humedad_pct: Humedad relativa en %; None o ausencia usa 100 %.
+# Devuelve: Factor multiplicativo; 1 si falta temperatura/presión; ValueError si las condiciones son
+#     físicamente inválidas.
 def btps_factor(temp_c, presion_mmhg, humedad_pct=100.):
     """Conversión volumétrica ATPS→BTPS; NO es la corrección total CPFS.
 
@@ -537,6 +650,12 @@ def btps_factor(temp_c, presion_mmhg, humedad_pct=100.):
     return (presion_mmhg - vapor) / (presion_mmhg - 47.07) * 310.15 / (273.15 + temp_c)
 
 
+# Función: Construye un contexto ambiental explícito o conserva metadatos históricos cuando no se
+#     solicita un modo concreto.
+# Parámetros:
+#   mode: syringe, patient o None para la descripción histórica pendiente.
+#   conditions: Condiciones con claves temperature, pressure, humidity y pneumo_temperature.
+# Devuelve: Dict de contexto; el modo paciente valida condiciones mediante cpfs_environment.
 def contexto_ambiental_medicion(mode=None, **conditions):
     """Build explicit acquisition conditions; no implicit use of calibration weather."""
     if mode is not None:
@@ -550,6 +669,10 @@ def contexto_ambiental_medicion(mode=None, **conditions):
     }
 
 
+# Función: Resume si el contexto corresponde a paciente, jeringa o conversión aún no verificada.
+# Parámetros:
+#   context: Dict del contexto ambiental y de la política de corrección del controlador.
+# Devuelve: Cadena legible de ambiente.
 def descripcion_ambiente(context):
     if context.get('mode') == 'patient':
         return 'Paciente · corrección ambiental CPFS'
@@ -558,6 +681,12 @@ def descripcion_ambiente(context):
     return 'Conversión BTPS pendiente de verificar'
 
 
+# Función: Usa las condiciones de la calibración diaria para el contexto CPFS del estudio, con aviso
+#     si no es de hoy.
+# Parámetros:
+#   no_btps: Bool; indica una medición de jeringa/sin corrección BTPS, no un paciente clínico.
+# Devuelve: Copia del dict ambiental y factores; ValueError si faltan condiciones válidas de
+#     paciente.
 def ambiente_desde_calibracion(no_btps=False):
     """Daily calibration is the environmental source for all subsequent studies."""
     from copy import deepcopy
@@ -627,6 +756,11 @@ WF_PULL_HI_COEFF    = (-2.974691623699932, -15.800851243528479, -141.39632308116
 # como herramienta diagnóstica para comparar resultados antiguos.
 
 
+# Función: Calcula correlación de Pearson usando la longitud común de dos secuencias diagnósticas.
+# Parámetros:
+#   a: Primera secuencia numérica.
+#   b: Segunda secuencia numérica.
+# Devuelve: Float; 0 si hay menos de dos datos o alguna varianza es cero.
 def correlacion(a, b):
     n = min(len(a), len(b))
     if n < 2:
@@ -643,6 +777,10 @@ def correlacion(a, b):
     return cov / ((var_a ** 0.5) * (var_b ** 0.5))
 
 
+# Función: Decodifica una trama de seis bytes a secuencia y dos ADC centrados en 0x8000.
+# Parámetros:
+#   sample: Bloque binario que contiene al menos la trama CPFS esperada.
+# Devuelve: Tupla (seq, canal bajo firmado, canal alto firmado).
 def decode_sample(sample):
     """Decodifica [seq][ch1 uint16 LE][ch2 uint16 LE][0xff]."""
     seq = sample[0]
@@ -651,10 +789,21 @@ def decode_sample(sample):
     return seq, ch1, ch2
 
 
+# Función: Evalúa un polinomio cuyos coeficientes se ordenan desde el término constante.
+# Parámetros:
+#   coeffs: Secuencia de coeficientes en orden creciente de grado.
+#   x: Valor numérico donde se evalúa el polinomio.
+# Devuelve: Número de la suma c_i·x^i.
 def polyval(coeffs, x):
     return sum(c * (x ** i) for i, c in enumerate(coeffs))
 
 
+# Función: Evalúa el modelo polinómico histórico de dos rangos, conservado solo para comparaciones
+#     fuera de adquisición.
+# Parámetros:
+#   ch1_lo_raw: Cuenta ADC firmada del canal sensible LoFlow.
+#   ch2_hi_raw: Cuenta ADC firmada del canal HiFlow.
+# Devuelve: Flujo firmado estimado en L/s; no es la cadena actual IIR/lup1.
 def flujo_wf_lps(ch1_lo_raw, ch2_hi_raw):
     """Modelo polinómico anterior, conservado solo para comparaciones offline."""
     lo_v = ch1_lo_raw * WF_RAW_TO_V
@@ -688,12 +837,23 @@ def flujo_wf_lps(ch1_lo_raw, ch2_hi_raw):
     return min(0.0, flow)
 
 
+# Función: Añade el factor diario por sentido al flujo del modelo polinómico histórico.
+# Parámetros:
+#   ch1_lo_raw: Cuenta ADC firmada del canal sensible LoFlow.
+#   ch2_hi_raw: Cuenta ADC firmada del canal HiFlow.
+# Devuelve: Flujo firmado L/s para diagnóstico; no se usa en adquisiciones nuevas.
 def flujo_calibrado_lps(ch1_lo_raw, ch2_hi_raw):
     """Diagnóstico del modelo polinómico anterior; no se usa en adquisiciones nuevas."""
     flow = flujo_wf_lps(ch1_lo_raw, ch2_hi_raw)
     return flow * (FACTOR_ESP if flow >= 0 else FACTOR_INS)
 
 
+# Función: Reutiliza el flujo ya procesado y sus factores diarios/ambientales, sin volver a avanzar
+#     filtros.
+# Parámetros:
+#   muestras: Muestras CPFS continuas a 100 Hz con tupla cruda y atributos de flujo procesado.
+# Devuelve: Lista de flujos L/s; ValueError si faltan flujos base en modo actual; el modo legacy usa
+#     escala lineal.
 def flujos_de_muestras(muestras):
     """Use cached acquisition flow without advancing filters a second time."""
     if not DUAL_RANGE:
@@ -703,6 +863,13 @@ def flujos_de_muestras(muestras):
     return [m.base_flow * m.daily_factor * getattr(m, 'environment_factor', 1.) for m in muestras]
 
 
+# Función: Imprime saturación, correlaciones y pico de los canales cuando el rango bajo alcanza el
+#     umbral de saturación.
+# Parámetros:
+#   ch1_lo: Secuencia de ADC bajo firmados.
+#   ch2_hi: Secuencia de ADC alto firmados, alineada con ch1_lo.
+#   flows: Flujos L/s opcionales para mostrar PEF diagnóstico.
+# Devuelve: None; no altera muestras ni resultados.
 def diagnosticar_canales(ch1_lo, ch2_hi, flows=None):
     """Imprime diagnóstico de los dos rangos raw."""
     if not ch1_lo or not ch2_hi:
@@ -736,6 +903,11 @@ def diagnosticar_canales(ch1_lo, ch2_hi, flows=None):
     )
 
 
+# Función: Aplica el suavizado centrado histórico 1–2–1 manteniendo los extremos; la cadena FVC
+#     actual no lo usa otra vez.
+# Parámetros:
+#   flows_lps: Secuencia de flujos L/s.
+# Devuelve: Lista de flujos suavizados del mismo tamaño, o [].
 def limpiar_flujo_para_integracion(flows_lps):
     """
     Suaviza ruido sin modificar la señal usada para PEF.
@@ -756,6 +928,12 @@ def limpiar_flujo_para_integracion(flows_lps):
     return filtrado
 
 
+# Función: Interpola el volumen entre puntos temporales y limita la consulta a los valores de los
+#     extremos de la curva.
+# Parámetros:
+#   vol_curve: Secuencia ordenada de tripletas (tiempo s, volumen L, flujo L/s).
+#   t_obj: Tiempo objetivo en segundos relativos al origen de vol_curve.
+# Devuelve: Volumen en L; 0 para curva vacía.
 def interpolar_volumen(vol_curve, t_obj):
     """Volumen acumulado en t_obj por interpolación lineal."""
     if not vol_curve:
@@ -777,6 +955,11 @@ def interpolar_volumen(vol_curve, t_obj):
     return vol_curve[-1][1]
 
 
+# Función: Encuentra el primer cruce creciente del volumen objetivo e interpola su tiempo.
+# Parámetros:
+#   vol_curve: Secuencia ordenada de tripletas (tiempo s, volumen L, flujo L/s).
+#   objetivo: Volumen acumulado objetivo en litros.
+# Devuelve: Segundos del cruce o None si no hay cruce.
 def tiempo_en_volumen(vol_curve, objetivo):
     """Primer cruce de volumen con interpolación entre límites de muestras."""
     for (t0, v0, _), (t1, v1, _) in zip(vol_curve, vol_curve[1:]):
@@ -788,6 +971,14 @@ def tiempo_en_volumen(vol_curve, objetivo):
 METRICS_VERSION = "cpfs-fvc-v2"
 
 
+# Función: Selecciona la espiración que contiene el PEF global, integra a 100 Hz y calcula FVC,
+#     FEV1, cociente, FEF25–75, T0, BEV y calidad.
+# Parámetros:
+#   muestras: Muestras CPFS continuas a 100 Hz con tupla cruda y atributos de flujo procesado.
+#   umbral_inicio: Umbral de inicio en cuentas ADC del canal bajo; no es un valor de flujo en L/s.
+#   environment: Dict del contexto ambiental; se conserva con la medición para trazabilidad.
+# Devuelve: Dict con unidades L/L/s/s y curvas; None sin esfuerzo válido; ValueError si la señal no
+#     es continua/finita.
 def calcular_parametros(muestras, umbral_inicio=5000, environment=None):
     """
     umbral_inicio: umbral dinámico del baseline.
@@ -948,6 +1139,13 @@ def calcular_parametros(muestras, umbral_inicio=5000, environment=None):
     })
 
 
+# Función: Integra toda la adquisición con signo, incluyendo inspiración y reposo, para conservar el
+#     trazado completo.
+# Parámetros:
+#   muestras: Muestras CPFS continuas a 100 Hz con tupla cruda y atributos de flujo procesado.
+#   umbral_inicio: Parámetro heredado de compatibilidad; no se usa para recortar ni iniciar esta
+#     curva completa.
+# Devuelve: Lista (tiempo s, volumen L, flujo L/s) con origen explícito; [] sin muestras.
 def calcular_curva_parcial(muestras, umbral_inicio=5000):
     """Full signed acquisition curve, including zero-flow before/after effort."""
     if not muestras:
@@ -962,6 +1160,11 @@ def calcular_curva_parcial(muestras, umbral_inicio=5000):
     return curve
 
 
+# Función: Calcula una media móvil centrada para herramientas de presentación/diagnóstico.
+# Parámetros:
+#   vals: Secuencia de valores a suavizar.
+#   ventana: Ancho de ventana en muestras; los extremos usan solo los datos existentes.
+# Devuelve: Lista numérica del mismo tamaño que la entrada.
 def suavizar(vals, ventana=5):
     """Media móvil simple."""
     out = []
@@ -972,6 +1175,13 @@ def suavizar(vals, ventana=5):
     return out
 
 
+# Función: Dibuja en consola la curva FV con flujo suavizado y ejes de texto; no modifica las
+#     métricas.
+# Parámetros:
+#   vol_curve: Secuencia ordenada de tripletas (tiempo s, volumen L, flujo L/s).
+#   ancho: Número de columnas de la rejilla de caracteres.
+#   alto: Número de filas de la rejilla.
+# Devuelve: None; no imprime si la curva es vacía o no tiene rango representable.
 def curva_ascii(vol_curve, ancho=60, alto=20):
     """Imprime curva flujo-volumen en ASCII (con suavizado)."""
     if not vol_curve:
@@ -1002,10 +1212,21 @@ def curva_ascii(vol_curve, ancho=60, alto=20):
     print(f"  {'0':>10} └{'─'*ancho}→ Vol (0 → {max_v:.2f} L)")
 
 
+# Función: Serializa coordenadas de dibujo como el atributo points de una polilínea SVG.
+# Parámetros:
+#   points: Secuencia de pares (x,y) en coordenadas SVG.
+# Devuelve: Cadena de pares x,y con un decimal.
 def _svg_polyline(points):
     return " ".join(f"{x:.1f},{y:.1f}" for x, y in points)
 
 
+# Función: Genera un HTML/SVG de diagnóstico con curvas FV/VT, T0 y FEV1 y lo escribe en la ruta
+#     indicada.
+# Parámetros:
+#   vol_curve: Secuencia ordenada de tripletas (tiempo s, volumen L, flujo L/s).
+#   parametros: Dict de métricas FVC que aporta T0 y otros rótulos.
+#   fname: Ruta del HTML de salida; los errores de escritura se propagan.
+# Devuelve: Nombre/ruta fname del archivo, o None sin curva.
 def guardar_curvas_html(vol_curve, parametros, fname):
     """Guarda curvas flujo-volumen y volumen-tiempo en HTML/SVG sin dependencias."""
     if not vol_curve:
@@ -1028,15 +1249,31 @@ def guardar_curvas_html(vol_curve, parametros, fname):
     min_flow_axis = min(0.0, min_f)
     flow_span = max_f - min_flow_axis or 1.0
 
+    # Función: Convierte volumen clínico al eje X de la gráfica SVG usando el rango del cierre.
+    # Parámetros:
+    #   v: Volumen en litros.
+    # Devuelve: Coordenada horizontal SVG.
     def x_vol(v):
         return pad_l + (v / max_v) * inner_w
 
+    # Función: Convierte flujo clínico al eje vertical invertido de SVG.
+    # Parámetros:
+    #   f: Flujo en L/s, incluido flujo inspiratorio negativo.
+    # Devuelve: Coordenada vertical SVG.
     def y_flow(f):
         return pad_t + inner_h - ((f - min_flow_axis) / flow_span) * inner_h
 
+    # Función: Convierte tiempo relativo al eje X del gráfico VT del HTML.
+    # Parámetros:
+    #   t: Tiempo en segundos.
+    # Devuelve: Coordenada horizontal SVG.
     def x_time(t):
         return pad_l + (t / max_t) * inner_w
 
+    # Función: Convierte volumen acumulado al eje Y invertido del gráfico VT del HTML.
+    # Parámetros:
+    #   v: Volumen en litros.
+    # Devuelve: Coordenada vertical SVG.
     def y_vol(v):
         return pad_t + inner_h - (v / max_v) * inner_h
 
@@ -1116,6 +1353,12 @@ def guardar_curvas_html(vol_curve, parametros, fname):
     return fname
 
 
+# Función: Ejecuta el protocolo interactivo de jeringa en consola, detiene USB mientras pide datos y
+#     guarda/aplica solo tras confirmación del operador.
+# Parámetros:
+#   dev: Dispositivo PyUSB CPFS/D abierto; en captura debe tener _cpfs_session preparado.
+#   umbral: Umbral dinámico de cuentas ADC para detectar esfuerzo, medido en el cero.
+# Devuelve: None; lee stdin, imprime diagnósticos y puede escribir la calibración persistente.
 def modo_calibrar(dev, umbral):
     """Calibración diaria con jeringa de 3 L sobre la curva raw->Flow."""
     print("\n" + "="*55)
@@ -1129,6 +1372,13 @@ def modo_calibrar(dev, umbral):
     flush(dev)
 
     # Datos ambientales
+    # Función: Repite la pregunta de consola hasta obtener un número, aceptando coma como separador
+    #     decimal.
+    # Parámetros:
+    #   msg: Descripción de lo solicitado.
+    #   unidad: Unidad mostrada al operador.
+    #   ejemplo: Texto del ejemplo incluido en la pregunta.
+    # Devuelve: Float ingresado.
     def pedir_float(msg, unidad, ejemplo):
         while True:
             try:
@@ -1251,6 +1501,12 @@ def modo_calibrar(dev, umbral):
         print("  Calibración descartada.")
 
 
+# Función: Presenta métricas en consola y exporta CSV, metadatos de señal/resultado y HTML de curvas
+#     para diagnóstico.
+# Parámetros:
+#   muestras: Muestras CPFS continuas a 100 Hz con tupla cruda y atributos de flujo procesado.
+#   umbral: Umbral dinámico de cuentas ADC para detectar esfuerzo, medido en el cero.
+# Devuelve: None; escribe archivos fechados en el directorio actual cuando hay muestras.
 def mostrar_resultados(muestras, umbral=5000):
     if not muestras:
         print("Sin datos.")
@@ -1318,6 +1574,12 @@ def mostrar_resultados(muestras, umbral=5000):
             json.dumps(processing, indent=2), encoding="utf-8")
 
 
+# Función: Ejecuta la herramienta CPFS de consola: valida opciones, abre/prepara USB y lanza
+#     medición o calibración, liberando la interfaz al final.
+# Parámetros:
+#   Sin parámetros.
+# Devuelve: None en fin normal; puede terminar con SystemExit por argumentos o ausencia de
+#     dispositivo.
 def main():
     import argparse
     parser = argparse.ArgumentParser(description='Adquisición CPFS USB')

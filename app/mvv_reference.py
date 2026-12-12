@@ -6,6 +6,16 @@ The source expressions and statistic scale are documented in
 import math
 
 
+# Función: Calcula el predicho MVV compatible con el catálogo Breeze según Polgar, Zapletal o ITS y
+#     sus dominios.
+# Parámetros:
+#   equation: Identificador de ecuación MVV guardado en la política de referencia.
+#   sex: Código de sexo utilizado por las ecuaciones: M o F; sin valor si falta.
+#   age: Edad en años, admite fracciones; debe pertenecer al dominio de la ecuación.
+#   height: Talla en centímetros; ITS la convierte internamente a pulgadas.
+#   value: MVV medida en L/min, finita y no negativa.
+# Devuelve: Dict con predicho en L/min, porcentaje, aviso y LIN/z-score None; None si no
+#     corresponde.
 def reference(equation,sex,age,height,value):
  if (sex not in ('M','F') or any(type(v) not in (int,float) or not math.isfinite(v) for v in (age,height,value))
      or height<=0 or value<0):return None

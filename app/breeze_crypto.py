@@ -30,6 +30,12 @@ c5 f3 db 47 e5 a5 9c 77 0a a6 20 68 fe 7f c1 ad
 ''')
 
 
+# Función: Expande la clave RC2 según el tamaño efectivo requerido por el perfil de compatibilidad
+#     de lectura.
+# Parámetros:
+#   key: Clave RC2 binaria, o subclaves expandidas cuando se descifra un bloque.
+#   bits: Número efectivo de bits de clave, de 1 a 1024; predeterminado 128.
+# Devuelve: Tupla de 64 palabras uint16 de subclave; CowFormatError para longitud/bitaje inválidos.
 def _expand(key, bits=128):
     length = len(key)
     if not 1 <= length <= 128 or not 1 <= bits <= 1024:
@@ -44,6 +50,11 @@ def _expand(key, bits=128):
     return struct.unpack('<64H', bytes(buf))
 
 
+# Función: Invierte las rondas RC2 de un bloque de ocho bytes usando las subclaves expandidas.
+# Parámetros:
+#   block: Bloque cifrado de exactamente ocho bytes.
+#   key: Tupla de 64 palabras RC2 obtenida mediante _expand.
+# Devuelve: bytes del bloque descifrado.
 def _decrypt_block(block, key):
     r = list(struct.unpack('<4H', block))
     j = 63
@@ -60,6 +71,12 @@ def _decrypt_block(block, key):
     return struct.pack('<4H', *r)
 
 
+# Función: Valida la cabecera del perfil 6.4.1, reconstruye la clave de compatibilidad y descifra el
+#     payload, comprobando su estructura e identidad.
+# Parámetros:
+#   data: Bytes completos del COW cifrado del perfil Breeze 6.4.1.
+# Devuelve: bytes COW en claro; CowFormatError si cabecera, tamaño, relleno o contenido no coinciden
+#     con el perfil.
 def decrypt_cow(data):
     if len(data) < 264 or len(data) > 64*1024*1024 or (len(data)-256) % 8:
         raise CowFormatError('COW cifrado truncado o demasiado grande')

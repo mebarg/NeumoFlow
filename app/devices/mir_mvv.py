@@ -8,6 +8,14 @@ from .mir_protocol import MirProtocolError, _bytes, _words, parse_record, PROFIL
 from .mir_svc import decode_interval, decode_volume
 
 
+# Función: Decodifica volúmenes MVV de 20 ms y toma el resultado de A2 solo si hubo final nativo; no
+#     estira la curva ni calcula otra MVV.
+# Parámetros:
+#   stream: Cabecera de 20 ms y registros nativos de volumen en bloques de tres bytes.
+#   a2: Bloque A2 opcional de 120 bytes; None indica ausencia del resultado completo.
+#   reason: Motivo opcional de captura incompleta que se conserva para auditoría.
+# Devuelve: Dict mvv con métricas nativas o mvv=None para captura incompleta; MirProtocolError si el
+#     perfil es incompatible.
 def decode_result(stream, a2=None, reason=None):
     stream = _bytes(stream, label='Volúmenes MVV MIR')
     if len(stream)<6 or len(stream)%3 or decode_interval(stream[:3]) != .02:

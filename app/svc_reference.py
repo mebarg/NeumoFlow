@@ -6,14 +6,29 @@ import json
 import math
 
 
+# Función: Distingue números reales finitos de booleanos, texto o ausencias antes de ajustar
+#     volúmenes.
+# Parámetros:
+#   value: Dato candidato int/float.
+# Devuelve: Bool.
 def finite(value):
     return type(value) in (int,float) and math.isfinite(value)
 
 
+# Función: Reconoce los perfiles MIR/Winspiro cuyo reparto IC/ERV debe usar directamente la SVC
+#     escalar del equipo.
+# Parámetros:
+#   result: Dict de medición SVC con curva nativa, resultados y ajuste/historial opcionales.
+# Devuelve: Bool.
 def native_values(result):
     return (result.get('device') or {}).get('driver_id') in ('mir-minispir-ii','winspiro-volume')
 
 
+# Función: Valida la curva SVC y determina el intervalo admisible del ajuste; en nativos usa
+#     [0,SVC], en CPFS verifica extremos recalculados.
+# Parámetros:
+#   result: Dict de medición SVC con curva nativa, resultados y ajuste/historial opcionales.
+# Devuelve: Tupla (límite bajo L, límite alto L); ValueError si no hay curva coherente para ajustar.
 def bounds(result):
     from app.respiratory_measurements import analyze_curve
     if result.get('measurement_type') != 'svc' or not finite(result.get('svc')) or result['svc'] <= 0:
@@ -36,11 +51,21 @@ def bounds(result):
     return limits['low'],limits['high']
 
 
+# Función: Vincula el ajuste IC/ERV a tipo, SVC, curva, dirección, marca, equipo y ambiente
+#     originales.
+# Parámetros:
+#   result: Dict de medición SVC con curva nativa, resultados y ajuste/historial opcionales.
+# Devuelve: SHA256 hexadecimal; JSON no finito/incompatible puede lanzar ValueError.
 def fingerprint(result):
     source={key:result.get(key) for key in ('measurement_type','svc','acq_curve','marker_time','direction','device','environment')}
     return hashlib.sha256(json.dumps(source,sort_keys=True,allow_nan=False).encode()).hexdigest()
 
 
+# Función: Comprueba versión, huella, rango, reparto IC+ERV e historial del ajuste sin alterar el
+#     resultado.
+# Parámetros:
+#   result: Dict de medición SVC con curva nativa, resultados y ajuste/historial opcionales.
+# Devuelve: None; ValueError para nivel, historial o datos originales incompatibles.
 def validate_adjustment(result):
     review=result.get('svc_reference_adjustment')
     if review is None:
@@ -74,6 +99,14 @@ def validate_adjustment(result):
         except (KeyError,TypeError,ValueError) as exc:raise ValueError('Fecha IC/ERV inválida') from exc
 
 
+# Función: Copia la medición, conserva valores originales y recalcula IC/ERV con un nivel elegido,
+#     añadiendo historial del operador sin cambiar SVC/curva.
+# Parámetros:
+#   result: Dict de medición SVC con curva nativa, resultados y ajuste/historial opcionales.
+#   reference: Nivel en L para CPFS, o IC deseada en L para perfiles de volumen nativo.
+#   updated_at: Fecha/hora ISO del ajuste del operador.
+# Devuelve: Nuevo dict validado; ValueError si el nivel cae fuera del rango o el historial previo es
+#     inválido.
 def adjust(result, reference, updated_at):
     validate_adjustment(result)
     low,high=bounds(result)

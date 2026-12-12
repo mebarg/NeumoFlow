@@ -9,6 +9,12 @@ from app.respiratory_display import volume_time_curve
 
 
 class SvcReferenceDialog(QDialog):
+    # Función: Valida la medición y presenta curva/nivel para repartir IC/ERV, distinguiendo
+    #     volúmenes nativos del ajuste de línea CPFS.
+    # Parámetros:
+    #   result: Dict SVC guardado; el diálogo no lo escribe hasta que el llamador confirme.
+    #   parent: QWidget o None; propietario Qt que controla la vida del objeto.
+    # Devuelve: None; ValueError si la SVC no puede ajustarse.
     def __init__(self, result, parent=None):
         super().__init__(parent)
         self.low,self.high=bounds(result)
@@ -54,10 +60,21 @@ class SvcReferenceDialog(QDialog):
         self.chart.referencePicked.connect(self.pick_level)
         self.update_preview(initial=True)
 
+    # Función: Acota un volumen elegido con clic al intervalo válido y actualiza la
+    #     previsualización.
+    # Parámetros:
+    #   value: Nivel propuesto por el gráfico en litros.
+    # Devuelve: None.
     def pick_level(self, value):
         self.level.setValue(min(self.high,max(self.low,value)))
         self.update_preview()
 
+    # Función: Muestra IC/ERV derivados del nivel y habilita Guardar solo cuando existe una
+    #     referencia elegida.
+    # Parámetros:
+    #   initial: Bool; True permite mostrar el estado inicial sin inventar una elección nueva.
+    #   _: Argumentos de la señal Qt que este callback no utiliza.
+    # Devuelve: None; no persiste cambios.
     def update_preview(self,*_,initial=False):
         if not initial:self.has_reference=True
         value=self.level.value()
@@ -66,5 +83,10 @@ class SvcReferenceDialog(QDialog):
                             if self.has_reference else 'Elegí el nivel de referencia para calcular IC y ERV.')
         self.buttons.button(QDialogButtonBox.Save).setEnabled(self.has_reference)
 
+    # Función: Devuelve la elección actual del control numérico para que el llamador la valide y
+    #     guarde.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: Float en L: nivel CPFS o IC nativa según el perfil.
     def reference_volume(self):
         return self.level.value()

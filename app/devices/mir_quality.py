@@ -17,12 +17,24 @@ LABELS = (
 )
 
 
+# Función: Crea estados de aceptabilidad/usabilidad desconocidos: los avisos nativos no equivalen a
+#     una clasificación clínica.
+# Parámetros:
+#   Sin parámetros.
+# Devuelve: Dict independiente para fvc y fev1 con el motivo de incertidumbre.
 def parameter_status():
     return {key: {'acceptability': 'unknown', 'usability': 'unknown',
                   'reason': 'Los avisos MIR observados no establecen aceptabilidad ATS/ERS por parámetro'}
             for key in ('fvc', 'fev1')}
 
 
+# Función: Interpreta solo la familia legacy/QStandard=1 observada de banderas de calidad, usando
+#     edad para sus umbrales.
+# Parámetros:
+#   word: Palabra BE16 de calidad nativa A2, índice 5.
+#   age: Edad en años, admite fracciones; debe pertenecer al dominio de la ecuación.
+# Devuelve: Dict de avisos y comprobaciones; perfil o edad no reconocidos dejan status=unknown,
+#     nunca un grado inventado.
 def evaluate(word, age):
     """Decode only the observed 16-bit legacy-1 family; unknown stays unknown."""
     if type(word) is not int or not 0 <= word <= 65535:
@@ -52,6 +64,12 @@ def evaluate(word, age):
     return result
 
 
+# Función: Reconstruye avisos desde A2 original y combina la revisión del operador; no confía en las
+#     banderas editadas en caché.
+# Parámetros:
+#   params: Dict de resultados MIR que puede contener avisos/revisión previos.
+#   age: Edad en años o None; sin edad no completa los avisos dependientes de ella.
+# Devuelve: Copia enriquecida si el perfil es MIR; el params original si no corresponde.
 def annotate(params, age=None):
     """Rebuild feedback from original A2, never trust edited cached flags."""
     mir = params.get('mir') or {}
@@ -77,6 +95,13 @@ def annotate(params, age=None):
     return result
 
 
+# Función: Calcula edad cumplida en la fecha del estudio y reconstruye los avisos MIR para ese
+#     contexto.
+# Parámetros:
+#   params: Dict de resultados MIR que puede contener avisos/revisión previos.
+#   patient: Registro del paciente (mapping/Row): identificación, sexo, nacimiento y etnia.
+#   session: Registro del estudio (mapping/Row): fecha, antropometría, notas y procedencia.
+# Devuelve: Dict devuelto por annotate; edad desconocida si las fechas no se pueden interpretar.
 def annotate_for_study(params, patient, session):
     try:
         born = date.fromisoformat(patient['birth_date'])
@@ -87,6 +112,11 @@ def annotate_for_study(params, patient, session):
     return annotate(params, age)
 
 
+# Función: Formatea BEV y avisos nativos del perfil observado, diferenciando ausencia de avisos de
+#     ausencia de información.
+# Parámetros:
+#   params: Dict de resultados MIR que puede contener avisos/revisión previos.
+# Devuelve: Texto legible o cadena vacía si no corresponde al perfil.
 def text(params):
     quality = params.get('mir_quality') or {}
     if quality.get('profile') != PROFILE:

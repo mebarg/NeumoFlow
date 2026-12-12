@@ -16,12 +16,20 @@ METRICS = ('fvc', 'fev1')
 REFERENCE = 'ATS/ERS 2019, tabla 10; clasificación por parámetro y fase'
 
 
+# Función: Reconoce una medición del driver y perfil MIR observados, excluyendo registros Breeze.
+# Parámetros:
+#   params: Dict FVC nativo MIR con bloques A2/A3, resultados y revisión opcional.
+# Devuelve: Bool.
 def is_mir(params):
     return (params.get('origin') != 'breeze' and
             (params.get('device') if isinstance(params.get('device'),dict) else {}).get('driver_id') == 'mir-minispir-ii' and
             (params.get('mir') if isinstance(params.get('mir'),dict) else {}).get('profile') == 'minispir-ii-1.9-observed')
 
 
+# Función: Calcula SHA256 que vincula la revisión a los A2/A3 originales y a los valores FVC/FEV1.
+# Parámetros:
+#   params: Dict FVC nativo MIR con bloques A2/A3, resultados y revisión opcional.
+# Devuelve: Cadena hexadecimal; ValueError si faltan crudos completos y válidos para la revisión.
 def fingerprint(params):
     if not is_mir(params):
         raise ValueError('La revisión requiere un registro MIR del perfil observado')
@@ -38,6 +46,10 @@ def fingerprint(params):
         raise ValueError('Faltan datos originales válidos para revisar la calidad MIR') from exc
 
 
+# Función: Exige una decisión conocida para cada parámetro revisable.
+# Parámetros:
+#   value: Dict de decisiones por fvc y fev1, usando claves de DECISIONS.
+# Devuelve: El mismo dict validado; ValueError ante claves, tipos o estados inválidos.
 def _decisions(value):
     if (not isinstance(value, dict) or set(value) != set(METRICS)
             or any(not isinstance(v,str) or v not in DECISIONS for v in value.values())):
@@ -45,6 +57,11 @@ def _decisions(value):
     return value
 
 
+# Función: Verifica versión, huella, continuidad del historial y coherencia de la revisión con las
+#     mediciones positivas.
+# Parámetros:
+#   params: Dict FVC nativo MIR con bloques A2/A3, resultados y revisión opcional.
+# Devuelve: None; ValueError si la revisión o el historial fueron alterados/invalidados.
 def validate_review(params):
     review=params.get('mir_quality_review')
     history=params.get('mir_quality_reviews', [])
@@ -80,12 +97,21 @@ def validate_review(params):
             raise ValueError('No se puede aceptar un parámetro MIR sin medición válida')
 
 
+# Función: Obtiene las decisiones actuales tras validar su vínculo con los crudos.
+# Parámetros:
+#   params: Dict FVC nativo MIR con bloques A2/A3, resultados y revisión opcional.
+# Devuelve: Dict de decisiones por parámetro; pending para ambos si no hay revisión.
 def decisions(params):
     validate_review(params)
     review=params.get('mir_quality_review')
     return dict(review['parameters']) if review else {key:'pending' for key in METRICS}
 
 
+# Función: Traduce decisiones del operador a aceptabilidad/usabilidad por parámetro sin convertir
+#     avisos nativos en aceptación.
+# Parámetros:
+#   params: Dict FVC nativo MIR con bloques A2/A3, resultados y revisión opcional.
+# Devuelve: Dict por fvc/fev1 con acceptability, usability y source.
 def parameters(params):
     choices=decisions(params)
     return {key:{'acceptability': 'acceptable' if choice=='acceptable' else
@@ -96,6 +122,13 @@ def parameters(params):
             for key,choice in choices.items()}
 
 
+# Función: Copia los resultados, añade la decisión actual y su historial, y revalida todo sin
+#     cambiar las mediciones.
+# Parámetros:
+#   params: Dict FVC nativo MIR con bloques A2/A3, resultados y revisión opcional.
+#   choices: Dict fvc/fev1→pending, acceptable, usable o unusable.
+#   reviewed_at: Fecha/hora ISO de la decisión del operador para su historial auditable.
+# Devuelve: Nuevo dict de resultados con revisión; ValueError si la propuesta es inconsistente.
 def apply_review(params, choices, reviewed_at):
     _decisions(choices)
     before=decisions(params)
@@ -111,6 +144,12 @@ def apply_review(params, choices, reviewed_at):
     return result
 
 
+# Función: Combina avisos nativos con las decisiones explícitas para orientar qué debe revisar el
+#     operador.
+# Parámetros:
+#   params: Dict FVC nativo MIR con bloques A2/A3, resultados y revisión opcional.
+# Devuelve: Dict por parámetro con estado y razones; una revisión inválida queda pendiente, no
+#     aceptada.
 def assessment(params):
     from .mir_quality import annotate
     quality=annotate(params,(params.get('mir_quality') or {}).get('age_years')).get('mir_quality') or {}
@@ -132,6 +171,14 @@ def assessment(params):
     return result
 
 
+# Función: Clasifica calidad ATS/ERS por parámetro y fase usando solo incluidas, mediciones
+#     coherentes y revisión explícita del operador.
+# Parámetros:
+#   records: Filas de maniobras FVC con fase, estado y processing_json.
+#   phase: Fase del estudio: pre o post.
+#   age: Edad en años, admite fracciones; debe pertenecer al dominio de la ecuación.
+# Devuelve: Dict por fvc/fev1 con grado, conteos, diferencias y límites; grade=None si faltan edad o
+#     decisiones.
 def grade_session(records, phase, age):
     selected=[dict(r) for r in records if dict(r).get('phase', 'pre')==phase and r['review_status']=='accepted']
     valid_age=type(age) in (int,float) and math.isfinite(age) and age>=0
@@ -173,6 +220,11 @@ def grade_session(records, phase, age):
     return grades
 
 
+# Función: Resume los grados y las decisiones pendientes MIR para mostrar en la interfaz.
+# Parámetros:
+#   grades: Dict de grados fvc/fev1 calculado por grade_session.
+#   phase: Fase del estudio: pre o post.
+# Devuelve: Texto con fase, grados, conteos y fuente de la clasificación.
 def grade_text(grades, phase):
     parts=[]
     for key in METRICS:

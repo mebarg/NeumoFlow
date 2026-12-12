@@ -13,6 +13,11 @@ STATES = {'clear': 'Sin alertas automáticas', 'review': 'Revisar',
           'unusable': 'No utilizable', 'unknown': 'Sin evaluación separada'}
 
 
+# Función: Comprueba si una medición histórica nativa o un controlador declara el perfil de calidad
+#     automático CPFS de 100 Hz.
+# Parámetros:
+#   params: Dict de procesamiento FVC con curva, T0, límites y anotaciones de calidad.
+# Devuelve: Bool; no habilita reglas CPFS para drivers que no declaran compatibilidad.
 def compatible_native_quality(params):
     device = params.get('device') or {}
     # Historical native records retain their existing policy. New controllers
@@ -20,6 +25,11 @@ def compatible_native_quality(params):
     return not device or device.get('quality_profile') == 'neumoflow-fvc-100hz-v1'
 
 
+# Función: Recupera el dict de procesamiento desde una fila o payload ya deserializado, tolerando
+#     JSON inválido sin inventar datos.
+# Parámetros:
+#   record: Fila SQLite o mapping de maniobra, con processing_json o datos ya deserializados.
+# Devuelve: Dict de resultados o {} cuando no se puede interpretar.
 def processing(record):
     data = dict(record)
     value = data.get('processing_json')
@@ -31,6 +41,11 @@ def processing(record):
     return data if isinstance(data, dict) else {}
 
 
+# Función: Traduce clase y decisión de un artefacto a un aviso legible, distinguiendo candidato,
+#     confirmado y descartado.
+# Parámetros:
+#   event: Dict de evento detectado con kind, tiempos y decisión del operador.
+# Devuelve: Texto del evento de tos, cierre glótico u otro artefacto.
 def event_label(event):
     noun = LABELS.get(event.get('kind'), 'artefacto')
     state = event.get('decision', 'pending')
@@ -41,6 +56,12 @@ def event_label(event):
     return 'Posible ' + noun
 
 
+# Función: Busca candidatos de tos/cierre/interrupción en la curva espiratoria, excluyendo reposo
+#     final y asignando tiempos relativos a T0.
+# Parámetros:
+#   params: Dict de procesamiento FVC con curva, T0, límites y anotaciones de calidad.
+# Devuelve: Lista ordenada de eventos con ID estable dentro de la evaluación y decision=pending; []
+#     sin señal suficiente.
 def detect_events(params):
     curve = params.get('vol_curve') or []
     if len(curve) < 3:
@@ -62,6 +83,13 @@ def detect_events(params):
     t_zero = params.get('t_zero', 0.)
     events = []
 
+    # Función: Acota un intervalo de candidato y fusiona eventos cercanos de la misma clase en la
+    #     lista del cierre.
+    # Parámetros:
+    #   kind: Clase del artefacto candidato.
+    #   start: Índice inicial de la curva de puntos analizada.
+    #   end: Índice final, limitado al último punto disponible.
+    # Devuelve: None; actualiza events.
     def add(kind, start, end):
         start = max(0, start)
         end = min(len(points)-1, end)
@@ -103,6 +131,12 @@ def detect_events(params):
     return events
 
 
+# Función: Copia resultados nativos compatibles, detecta candidatos y compone alertas preservando
+#     los errores base.
+# Parámetros:
+#   params: Dict de procesamiento FVC con curva, T0, límites y anotaciones de calidad.
+# Devuelve: Dict enriquecido con versión y eventos; ValueError si el origen o driver no permite esta
+#     evaluación.
 def annotate(params):
     result = deepcopy(params)
     if result.get('origin') == 'breeze':
@@ -120,11 +154,20 @@ def annotate(params):
     return result
 
 
+# Función: Combina las alertas base y los eventos no descartados con su decisión actual.
+# Parámetros:
+#   params: Dict de procesamiento FVC con curva, T0, límites y anotaciones de calidad.
+# Devuelve: Lista de mensajes de calidad; no cambia los valores clínicos.
 def errors(params):
     return list(params.get('quality_base_errors', [])) + [event_label(e)
         for e in params.get('quality_events', []) if e.get('decision') != 'dismissed']
 
 
+# Función: Evalúa por separado FVC/FEV1 y delega MIR a su revisión específica; un evento confirmado
+#     o temprano puede afectar parámetros distintos.
+# Parámetros:
+#   params: Dict de procesamiento FVC con curva, T0, límites y anotaciones de calidad.
+# Devuelve: Dict por parámetro con state y reasons; unknown si no hay evaluación compatible.
 def assessment(params):
     from app.devices.mir_review import is_mir, assessment as mir_assessment
     if is_mir(params):
@@ -134,6 +177,13 @@ def assessment(params):
         return {key: dict(state='unknown', reasons=[]) for key in ('fev1', 'fvc')}
     result = {key: dict(state='clear', reasons=[]) for key in ('fev1', 'fvc')}
 
+    # Función: Añade un motivo a los parámetros afectados sin rebajar un estado que ya sea
+    #     inutilizable.
+    # Parámetros:
+    #   keys: Secuencia de claves fvc/fev1 a marcar.
+    #   text: Motivo de la advertencia.
+    #   state: Severidad review o unusable.
+    # Devuelve: None; modifica el resultado local de assessment.
     def issue(keys, text, state='review'):
         for key in keys:
             result[key]['reasons'].append(text)
@@ -158,6 +208,13 @@ def assessment(params):
     return result
 
 
+# Función: Considera elegible una medición solo por la decisión Incluir del operador; las alertas no
+#     excluyen números silenciosamente.
+# Parámetros:
+#   record: Fila SQLite o mapping de maniobra, con processing_json o datos ya deserializados.
+#   key: Clave de métrica solicitada; se conserva por compatibilidad y no cambia el criterio de
+#     inclusión.
+# Devuelve: Bool según review_status, usando accepted como respaldo si no existe el campo.
 def metric_eligible(record, key):
     """Only the operator's Include checkbox excludes measured parameters.
 
@@ -168,6 +225,11 @@ def metric_eligible(record, key):
     return dict(record).get('review_status', 'accepted') == 'accepted'
 
 
+# Función: Construye el resumen de calidad por controlador, conservando avisos originales y
+#     mostrando BEV cuando existe.
+# Parámetros:
+#   params: Dict de procesamiento FVC con curva, T0, límites y anotaciones de calidad.
+# Devuelve: Texto para la tabla y sus ayudas; ausencia de avisos no certifica calidad ATS/ERS.
 def quality_text(params):
     if (params.get('device') or {}).get('driver_id') == 'mir-minispir-ii':
         from app.devices.mir_quality import text
@@ -186,6 +248,13 @@ def quality_text(params):
     return ' · '.join(parts) if notices else ' · '.join([*parts, 'Sin alertas registradas'])
 
 
+# Función: Copia la evaluación y aplica una decisión por cada evento, preservando historial y
+#     recalculando solo mensajes de calidad.
+# Parámetros:
+#   params: Dict de procesamiento FVC con curva, T0, límites y anotaciones de calidad.
+#   decisions: Mapping ID de evento→pending, confirmed o dismissed.
+#   reviewed_at: Fecha/hora ISO de la revisión que se añade al historial.
+# Devuelve: Nuevo dict de procesamiento; ValueError para versión/origen/decisiones incompatibles.
 def apply_decisions(params, decisions, reviewed_at):
     result = deepcopy(params)
     if result.get('origin') == 'breeze' or result.get('quality_version') != VERSION:
@@ -201,6 +270,12 @@ def apply_decisions(params, decisions, reviewed_at):
     return result
 
 
+# Función: Proyecta los eventos no descartados a la curva de adquisición o espiratoria para
+#     resaltarlos en pantalla.
+# Parámetros:
+#   params: Dict de procesamiento FVC con curva, T0, límites y anotaciones de calidad.
+#   acquisition: Bool; True desplaza eventos al reloj de acq_curve, False usa vol_curve.
+# Devuelve: Lista de dicts points/label/confirmed; [] sin perfil compatible.
 def plot_regions(params, acquisition=False):
     if params.get('quality_version') != VERSION or not compatible_native_quality(params):
         return []
@@ -217,6 +292,11 @@ def plot_regions(params, acquisition=False):
     return regions
 
 
+# Función: Valida versión, límites temporales, IDs, decisiones y estructura del historial antes de
+#     conservar una evaluación importada/revisada.
+# Parámetros:
+#   params: Dict de procesamiento FVC con curva, T0, límites y anotaciones de calidad.
+# Devuelve: None; ValueError si los metadatos no son coherentes con la curva/T0.
 def validate_quality(params):
     if type(params.get('quality_version')) is not int or params['quality_version'] != VERSION:
         raise ValueError('Versión de evaluación de calidad no compatible.')

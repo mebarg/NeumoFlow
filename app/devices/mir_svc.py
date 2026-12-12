@@ -11,6 +11,10 @@ PROFILE_FIELDS = {'ic':44, 'erv':46, 'vt':47, 've':48,
                   'respiratory_rate':49, 'ti':50, 'te':51, 'vt_ti':52, 'ti_ttot':53}
 
 
+# Función: Verifica la cabecera de volumen 0x40 y convierte su período de milisegundos a segundos.
+# Parámetros:
+#   record: Registro MIR de tres bytes con etiqueta 0x40 e intervalo en ms.
+# Devuelve: Float entre 0,001 y 1 s; MirProtocolError para cabecera fuera del perfil.
 def decode_interval(record):
     tag, word = parse_record(record)
     if tag != 0x40 or not 1 <= word <= 1000:
@@ -18,11 +22,24 @@ def decode_interval(record):
     return word / 1000
 
 
+# Función: Aplica la conversión nativa de volumen absoluto MIR: (BE16−5000)/100.
+# Parámetros:
+#   word: Palabra BE16 que codifica volumen absoluto en centilitros desplazados por 5000.
+# Devuelve: Volumen firmado en litros; no invierte el signo para la presentación.
 def decode_volume(word):
     # Native parser 0x24e9935..0x24e9983: (BE16 - 5000) / 100.
     return (word - 5000) / 100
 
 
+# Función: Recupera SVC/EVC/IVC y parámetros respiratorios A2, valida la regla VC=max(EVC,IVC) y
+#     reconstruye el reloj nativo del flujo de volúmenes.
+# Parámetros:
+#   a2: Bloque A2 SVC de exactamente 120 bytes.
+#   stream: Bytes de cabecera 0x40 seguida de registros 0x20 de volumen.
+#   requested_direction: evc, ivc o None; None deja que los resultados nativos determinen las
+#     direcciones medidas.
+# Devuelve: Dict de medición svc con curva y procedencia; datos no medidos quedan None y
+#     discrepancias de dirección generan avisos.
 def decode_result(a2, stream, requested_direction=None):
     a2 = _bytes(a2, 120, 'Bloque A2 SVC')
     stream = _bytes(stream, label='Registros SVC')

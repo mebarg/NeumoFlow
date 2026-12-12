@@ -18,11 +18,24 @@ COEFFICIENTS={
 }
 
 
+# Función: Lee y conserva en caché los splines publicados de volúmenes GLI 2021.
+# Parámetros:
+#   Sin parámetros.
+# Devuelve: Diccionario de tablas VC/IC/ERV separadas por sexo.
 @lru_cache(maxsize=1)
 def _tables():
  return json.loads((Path(__file__).parent/'data/gli_volumes_2021.json').read_text())['tables']
 
 
+# Función: Evalúa GLI 2021 para SVC, IC o ERV en población europea de 5–80 años.
+# Parámetros:
+#   sex: Código de sexo utilizado por las ecuaciones: M o F; sin valor si falta.
+#   age: Edad en años, admite fracciones; debe pertenecer al dominio de la ecuación.
+#   height: Talla en centímetros.
+#   key: Clave svc, ic o erv.
+#   value: Volumen medido en litros, finito y no negativo.
+#   ethnicity: Clave de población declarada; no se infiere un grupo ausente.
+# Devuelve: Dict de predicho en L, porcentaje, z-score, LIN y ecuación; None fuera del dominio.
 def reference(sex,age,height,key,value,ethnicity):
  if (ethnicity!='caucasian' or (sex,key) not in COEFFICIENTS or
      not isinstance(age,(int,float)) or not math.isfinite(age) or not 5<=age<=80 or

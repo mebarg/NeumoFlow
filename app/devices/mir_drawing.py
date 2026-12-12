@@ -9,6 +9,19 @@ import math
 MODEL = 'winspiro-fvc-drawing-v3-runtime-vt-experimental'
 
 
+# Función: Proyecta los segmentos FV nativos y estima VT según las rutinas observadas; usa FET/FVC
+#     del equipo para el punto terminal y conserva la inspiración sin forzar su cierre.
+# Parámetros:
+#   values: Secuencia de enteros BYTE espiratorios entre 0 y 255.
+#   step_l: Paso de volumen nativo en litros.
+#   amplitude_lps: Amplitud de flujo en L/s por unidad BYTE.
+#   fvc_l: FVC medida por el equipo en litros.
+#   fet_s: Tiempo espiratorio medido por el equipo en segundos.
+#   origin_l: Volumen inicial/BEV del equipo en litros, entre 0 y FVC.
+#   inspiration_values: Secuencia opcional de BYTE inspiratorios; conserva su escala y extensión
+#     nativas.
+# Devuelve: Dict de coordenadas FV/VT, fuentes, escalas y limitaciones; ValueError si los datos
+#     exceden el perfil.
 def draw_curves(values, *, step_l, amplitude_lps, fvc_l, fet_s, origin_l,
                 inspiration_values=()):
     if (len(values) < 3 or any(type(v) is not int or not 0 <= v <= 255 for v in values)

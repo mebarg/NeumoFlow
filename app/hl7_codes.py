@@ -54,5 +54,11 @@ NAMES = {
 }
 
 
+# Función: Busca una correspondencia LOINC verificada específica de fase y, si no existe, una
+#     genérica del mismo concepto.
+# Parámetros:
+#   local_code: Identificador local de observación, incluidos sufijos PRED/PCT/LLN/Z cuando proceda.
+#   phase: Fase del estudio: pre o post.
+# Devuelve: Código LOINC como texto o None; nunca asigna un código medido a un predicho distinto.
 def loinc_code(local_code, phase=None):
     return LOINC.get((local_code,phase), LOINC.get((local_code,None)))

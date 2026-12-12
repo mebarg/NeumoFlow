@@ -19,11 +19,21 @@ RATE = 100
 
 
 class VoltageFilter:
+    # Función: Inicializa el historial IIR y el acumulador de arranque de un canal; cada flujo
+    #     continuo necesita su propia instancia.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; no procesa muestras.
     def __init__(self):
         self.x, self.y = [], []
         self.count = 0
         self.accumulator = 0.0
 
+    # Función: Avanza una vez el filtro de cuarto orden y su transición de arranque de las primeras
+    #     veinte muestras.
+    # Parámetros:
+    #   value: Voltaje ADC del canal, antes de restar el cero de sesión.
+    # Devuelve: Valor filtrado; modifica historial y contador del canal.
     def step(self, value):
         a = (1., -1.5704, 1.2756, -.4844, .0762)
         b = (.0186, .0743, .1114, .0743, .0186)
@@ -48,12 +58,22 @@ class VoltageFilter:
 
 
 class FlowTable:
+    # Función: Valida 1025 coeficientes y crea el eje uniforme de entrada entre −10 y +10 y las
+    #     salidas multiplicadas.
+    # Parámetros:
+    #   coefficients: Secuencia de 1025 factores de conversión ordenados como lup1.cfg.
+    # Devuelve: None; ValueError si la tabla está incompleta o contiene no finitos.
     def __init__(self, coefficients):
         if len(coefficients) != 1025 or not all(math.isfinite(c) for c in coefficients):
             raise ValueError("La tabla CPFS debe contener 1025 coeficientes finitos")
         self.inputs = tuple(-10 + i * 20 / 1024 for i in range(1025))
         self.outputs = tuple(x * c for x, c in zip(self.inputs, coefficients))
 
+    # Función: Interpola linealmente entre anclas de la tabla; fuera del eje utiliza el segmento
+    #     extremo.
+    # Parámetros:
+    #   value: Entrada adimensional corregida de la cadena de señal.
+    # Devuelve: Valor numérico transformado por la tabla.
     def __call__(self, value):
         i = max(0, min(1023, bisect_right(self.inputs, value) - 1))
         x0, x1 = self.inputs[i:i + 2]
@@ -61,6 +81,11 @@ class FlowTable:
         return y0 + (y1 - y0) * ((value - x0) / (x1 - x0))
 
 
+# Función: Carga la tabla de conversión CPFS incluida tras verificar su SHA256, reutilizándola en
+#     caché.
+# Parámetros:
+#   Sin parámetros.
+# Devuelve: FlowTable; ValueError si el recurso no coincide con el perfil verificado.
 @lru_cache(maxsize=1)
 def default_table():
     data = (Path(__file__).parent / "data" / "lup1.cfg").read_bytes()
@@ -70,10 +95,21 @@ def default_table():
 
 
 class RangeMixer:
+    # Función: Inicializa la selección de rango e histéresis del mezclador de canales CPFS.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; comienza en rango bajo.
     def __init__(self):
         self.high = False
         self.count = 0
 
+    # Función: Selecciona o mezcla rangos según magnitud del canal bajo, con histéresis y retorno
+    #     acotado al rango sensible.
+    # Parámetros:
+    #   voltage: Voltaje corregido del canal bajo, usado para decidir saturación/transición.
+    #   low: Estimación del rango bajo antes de mezclar canales.
+    #   high: Estimación del rango alto antes de mezclar canales.
+    # Devuelve: Estimación de señal combinada; actualiza estado y contador.
     def step(self, voltage, low, high):
         magnitude = abs(voltage)
         if magnitude > 9.5:
@@ -92,11 +128,20 @@ class RangeMixer:
 
 
 class StickyZero:
+    # Función: Inicializa el cero adherente y su seguimiento de signo y acumulación.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None.
     def __init__(self):
         self.accumulated = 0.
         self.sign = False
         self.count = 0
 
+    # Función: Suprime pequeñas acumulaciones cercanas a cero y reinicia al cambiar de signo para
+    #     reducir deriva de reposo.
+    # Parámetros:
+    #   value: Valor numérico de la etapa de señal; conserva el signo inspiratorio/espiratorio.
+    # Devuelve: Valor corregido; actualiza acumulado, signo y contador.
     def step(self, value):
         negative = value < 0
         out = value
@@ -113,6 +158,13 @@ class StickyZero:
 
 
 class FlowProcessor:
+    # Función: Crea filtros por canal, mezclador y cero adherente para un único flujo continuo a 100
+    #     Hz.
+    # Parámetros:
+    #   low_zero: Cero de sesión del canal sensible en V.
+    #   high_zero: Cero de sesión del canal de rango alto en V.
+    #   table: FlowTable/callable opcional; None usa la tabla con hash verificado.
+    # Devuelve: None; ValueError si los ceros no son finitos.
     def __init__(self, low_zero=0., high_zero=0., table=None):
         if not all(math.isfinite(v) for v in (low_zero, high_zero)):
             raise ValueError("Ceros de sesión no finitos")
@@ -121,6 +173,13 @@ class FlowProcessor:
         self.mixer, self.sticky = RangeMixer(), StickyZero()
         self.table = default_table() if table is None else table
 
+    # Función: Convierte dos ADC con signo a flujo mediante IIR, ceros, raíces por rango, mezcla,
+    #     cero adherente, tabla y ganancia direccional.
+    # Parámetros:
+    #   low_raw: Cuenta ADC firmada del canal bajo.
+    #   high_raw: Cuenta ADC firmada del canal alto.
+    # Devuelve: Flujo base firmado en L/s; guarda last_trace para auditoría. No aplica factor
+    #     diario/BTPS.
     def step(self, low_raw, high_raw):
         lv, hv = [f.step((raw + .5) * 20 / 65535)
                   for f, raw in zip(self.filters, (low_raw, high_raw))]
@@ -139,6 +198,15 @@ class FlowProcessor:
 
 class FlowSample(tuple):
     """Preserves the existing four raw fields; adds an already processed flow."""
+    # Función: Conserva la tupla cruda de cuatro campos y añade flujo base y factor diario como
+    #     atributos, sin reprocesar señal.
+    # Parámetros:
+    #   t: Tiempo de adquisición en segundos.
+    #   seq: Número de secuencia de trama módulo 128.
+    #   low: ADC bajo firmado.
+    #   high: ADC alto firmado.
+    #   base_flow: Flujo ya procesado en L/s.
+    # Devuelve: FlowSample con estructura (t, seq, low, high), base_flow y daily_factor inicial 1.
     def __new__(cls, t, seq, low, high, base_flow):
         obj = super().__new__(cls, (t, seq, low, high))
         obj.base_flow = base_flow
@@ -148,6 +216,13 @@ class FlowSample(tuple):
 
 class StreamSession:
     """Keeps parser leftovers and signal history between calibration strokes."""
+    # Función: Crea el estado persistente del parser y de las muestras entre golpes de una misma
+    #     adquisición continua.
+    # Parámetros:
+    #   processor: FlowProcessor dedicado a esta sesión continua.
+    #   daily_factors: Tupla (factor espiratorio, factor inspiratorio), congelada para el flujo.
+    #   recorder: Grabador diagnóstico opcional; None desactiva el registro de auditoría.
+    # Devuelve: None; colas y sincronización quedan vacías.
     def __init__(self, processor, daily_factors=(1., 1.), recorder=None):
         self.processor = processor
         self.recorder = recorder
@@ -160,6 +235,12 @@ class StreamSession:
         self.startup_discarded = 0
         self.startup_prefix = bytearray()
 
+    # Función: Añade bytes, sincroniza con tres tramas consecutivas, valida secuencias y encola
+    #     muestras a 100 Hz conservando restos entre lecturas.
+    # Parámetros:
+    #   chunk: Bloque USB binario recibido, posiblemente parcial o con eco ASCII inicial.
+    # Devuelve: None; RuntimeError si pierde sincronía/muestras; registra crudos y etapas cuando hay
+    #     recorder.
     def feed(self, chunk):
         self.buffer.extend(chunk)
         # SRA echoes ASCII before the binary stream. An ADC byte can also be
@@ -213,6 +294,12 @@ class StreamSession:
             self.count += 1
 
 
+# Función: Filtra pares ADC en modo de medición y comprueba estabilidad de las últimas 200 muestras
+#     antes de fijar el cero digital.
+# Parámetros:
+#   raw_pairs: Secuencia de pares (ADC bajo, ADC alto) firmados; requiere al menos 220 muestras.
+# Devuelve: Tupla (cero bajo V, cero alto V); RuntimeError con diagnóstico si faltan datos o el cero
+#     es inestable.
 def estimate_zero(raw_pairs):
     """Digital stationary zero in measurement mode; does not emulate the DAC loop."""
     filters = VoltageFilter(), VoltageFilter()

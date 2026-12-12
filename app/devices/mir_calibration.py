@@ -11,6 +11,14 @@ import os
 from .mir_protocol import MirProtocolError, decode_flow, decode_step, parse_record
 
 
+# Función: Resume los golpes aceptados de empuje y tracción usando sus volúmenes absolutos frente a
+#     la jeringa nominal.
+# Parámetros:
+#   strokes: Secuencia de dicts de golpes de jeringa con dirección, volumen, duración, pico y
+#     aceptación.
+#   target: Volumen nominal de la jeringa en litros; el perfil de ajuste MIR requiere 3 L.
+# Devuelve: Dict por push/pull con count, mean_l y errors_pct; ValueError si el volumen nominal es
+#     inválido.
 def verification_result(strokes, target):
     if not math.isfinite(target) or not 0 < target <= 10:
         raise ValueError('Volumen de jeringa inválido')
@@ -24,6 +32,13 @@ def verification_result(strokes, target):
     return result
 
 
+# Función: Comprueba cobertura de sentidos, volumen, duración, variación y pico de flujo de la
+#     verificación de jeringa.
+# Parámetros:
+#   strokes: Secuencia de dicts de golpes de jeringa con dirección, volumen, duración, pico y
+#     aceptación.
+#   target: Volumen nominal de la jeringa en litros; el perfil de ajuste MIR requiere 3 L.
+# Devuelve: Dict con complete, banderas por criterio y resumen direccional; no escribe coeficientes.
 def verification_quality(strokes, target=3.0):
     result = verification_result(strokes, target)
     completed = [stroke for stroke in strokes if stroke.get('calibration_accepted', True)]
@@ -43,19 +58,40 @@ def verification_quality(strokes, target=3.0):
 
 class VerificationRecording:
     """Reuse the driver's raw JSONL, with no CPFS model metadata."""
+    # Función: Asocia una fachada de auditoría al registro abierto del driver y añade el ambiente
+    #     del procedimiento.
+    # Parámetros:
+    #   driver: Instancia MiniSpirDriver abierta/preparada que aporta transporte, reloj e identidad.
+    #   environment: Dict del contexto ambiental; se conserva con la medición para trazabilidad.
+    # Devuelve: None; no abre un segundo archivo.
     def __init__(self, driver, environment):
         self.driver, self.path = driver, driver.record_path
         self.event('verification_environment', environment=environment)
 
+    # Función: Delega el evento al JSONL del driver.
+    # Parámetros:
+    #   kind: Nombre del evento de auditoría.
+    #   data: Campos adicionales serializables como JSON.
+    # Devuelve: None; conserva reloj y formato del driver.
     def event(self, kind, **data):
         self.driver._record(kind, **data)
 
+    # Función: Añade el evento de fin de verificación; no cierra el archivo que pertenece al driver.
+    # Parámetros:
+    #   error: Mensaje opcional de error al terminar; None indica fin normal.
+    # Devuelve: None.
     def close(self, error=None):
         # Driver.close owns the file. The worker closes this facade first.
         self.event('verification_finished', error=error)
 
 
 class MirSyringeVerification:
+    # Función: Valida la jeringa de 3 L e inicializa golpes, acumuladores y estado de restauración
+    #     sin escribir el equipo.
+    # Parámetros:
+    #   driver: Instancia MiniSpirDriver abierta/preparada que aporta transporte, reloj e identidad.
+    #   environment: Dict del contexto ambiental; se conserva con la medición para trazabilidad.
+    # Devuelve: None; ValueError si el volumen no corresponde al perfil observado.
     def __init__(self, driver, environment):
         self.driver = driver
         self.target = float((environment or {}).get('syringe_volume_L', 3))
@@ -75,11 +111,21 @@ class MirSyringeVerification:
             from .mir_calibration_math import MirCalibrationAccumulator
             self.accumulator = MirCalibrationAccumulator(target_l=self.target)
 
+    # Función: Relee la identidad y exige que la serie coincida con la sesión inicial para evitar
+    #     escribir otro instrumento.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; MirProtocolError si cambió el equipo.
     def identify(self):
         self.driver.prepare(lambda _: None)
         if self.driver.identity['serial'] != self.serial:
             raise MirProtocolError('Cambió la identidad MIR durante la calibración')
 
+    # Función: Solicita ambas correcciones nativas con un plazo global y límite de consultas.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: Dict 0xFE/0xFD→entero BE16 con signo; MirProtocolError si faltan o la respuesta es
+    #     inesperada.
     def read_coefficients(self):
         d = self.driver
         values = {}
@@ -97,10 +143,18 @@ class MirSyringeVerification:
                 return values
         raise MirProtocolError('MIR no entregó ambas correcciones; no se inicia la calibración')
 
+    # Función: Serializa los dos coeficientes en el orden de escritura observado.
+    # Parámetros:
+    #   values: Dict de palabras con signo, claves 0xFE y 0xFD.
+    # Devuelve: bytes de longitud cuatro: primero 0xFE, luego 0xFD.
     @staticmethod
     def wire(values):
         return b''.join(values[tag].to_bytes(2, 'big', signed=True) for tag in (0xfe, 0xfd))
 
+    # Función: Revalida identidad, escribe los coeficientes y relee para exigir coincidencia exacta.
+    # Parámetros:
+    #   payload: Cuatro bytes de corrección: BE16 con signo para espiración e inspiración.
+    # Devuelve: None; MirProtocolError ante identidad o lectura de comprobación divergentes.
     def write_checked(self, payload):
         self.identify()
         self.driver.transport.write_calibration(payload)
@@ -110,6 +164,12 @@ class MirSyringeVerification:
             raise MirProtocolError('La lectura de correcciones MIR no coincide con la escritura')
         self.driver._record('calibration_readback_verified', wire_hex=payload.hex())
 
+    # Función: Lee condiciones e inicia la jeringa; en ajuste guarda y sincroniza un respaldo antes
+    #     de poner coeficientes a cero.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: Dict del estado inicial; activa restauración si una escritura puede haber modificado
+    #     el instrumento.
     def start(self):
         d = self.driver
         self.serial = d.identity['serial']
@@ -142,6 +202,13 @@ class MirSyringeVerification:
         d._record('verification_started', **state)
         return state
 
+    # Función: Lee pulsos y marcadores completos A1/A3, calcula una vista provisional y registra
+    #     cada intento; nunca guarda un golpe parcial sin marcador.
+    # Parámetros:
+    #   should_stop: Callback sin argumentos; True solicita interrumpir la captura acotada.
+    #   on_sample: Callback de avance que recibe la curva/muestra parcial de calibración.
+    # Devuelve: Dict del golpe terminado o None si se solicita parar; excepciones ante protocolo o
+    #     tiempo total inválidos.
     def capture(self, should_stop, on_sample):
         d = self.driver
         live_direction = next((direction for direction, curve in self.curves.items() if curve), None)
@@ -213,6 +280,10 @@ class MirSyringeVerification:
             raise MirProtocolError(f'Registro fuera del perfil de verificación MIR: {tag:02x}')
         return None  # Never save a partial stroke without its A1/A3 marker.
 
+    # Función: Detiene solo el flujo de verificación activo y registra su resumen.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; deja active=False antes del comando de parada.
     def stop_stream(self):
         if self.active:
             self.active = False
@@ -221,11 +292,22 @@ class MirSyringeVerification:
                                 result=verification_result(self.strokes, self.target),
                                 coefficients_written=self.adjust)
 
+    # Función: Determina si una verificación sin ajuste cumple todos los criterios; un ajuste
+    #     requiere confirmación explícita.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: Bool; siempre False en modo ajuste.
     def verification_complete(self):
         if self.adjust:
             return False
         return verification_quality(self.strokes, self.target)['complete']
 
+    # Función: Detiene el flujo y restaura las correcciones originales si aún hay una escritura
+    #     pendiente de confirmar.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; MirProtocolError si no consigue restaurar el equipo, conservando el respaldo
+    #     en auditoría.
     def stop(self):
         try:
             self.stop_stream()
@@ -239,6 +321,12 @@ class MirSyringeVerification:
                     self.driver._record('calibration_restore_failed', original_wire_hex=self.wire(self.coefficients).hex())
                     raise MirProtocolError('No se pudo restaurar la corrección MIR. Conservá el registro y restaurá la calibración con Winspiro antes de usar el equipo.') from exc
 
+    # Función: Exige cobertura de rangos y tres golpes por sentido, detiene el flujo y confirma la
+    #     propuesta mediante escritura/lectura.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: Dict aplicado; desactiva restauración automática solo después de comprobar la
+    #     escritura.
     def apply(self):
         if not self.adjust or not self.active or self.committed:
             raise MirProtocolError('No hay un ajuste MIR activo para aplicar')

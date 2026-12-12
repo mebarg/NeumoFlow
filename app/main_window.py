@@ -72,6 +72,11 @@ from app.ui_theme import PatientStudyLink, PhaseSelector, StatusLabel, PhaseTabl
 
 
 class MainWindow(QMainWindow):
+    # Función: Inicializa SQLite/configuración, crea páginas y estado de adquisición, carga
+    #     pacientes y activa detección USB periódica sin abrir hardware en el constructor.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; deja la aplicación en la lista de pacientes.
     def __init__(self):
         super().__init__()
         self.setWindowTitle(APP_NAME + " · CPFS/D")
@@ -131,6 +136,11 @@ class MainWindow(QMainWindow):
         self.usb_detection_timer.timeout.connect(self.poll_usb_devices)
         self.usb_detection_timer.start()
 
+    # Función: Lanza enumeración USB en un hilo solo si la ventana está visible, no se está cerrando
+    #     y no hay captura/calibración/enumeración activa.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; no bloquea la interfaz ni envía comandos al equipo.
     def poll_usb_devices(self):
         if self._usb_closing or not self.isVisible() or self._usb_scanner is not None or self.capture_active or self.calibration_worker is not None:return
         scanner=USBDiscoveryThread(self);self._usb_scanner=scanner
@@ -138,10 +148,21 @@ class MainWindow(QMainWindow):
         scanner.finished.connect(self.usb_discovery_finished)
         scanner.start()
 
+    # Función: Libera la referencia al enumerador terminado y programa su eliminación Qt.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None.
     def usb_discovery_finished(self):
         scanner=self._usb_scanner;self._usb_scanner=None
         if scanner is not None:scanner.deleteLater()
 
+    # Función: Actualiza la instantánea USB y selecciona/prepara un equipo inequívoco, conservando
+    #     el elegido si hay varios y aplazando cambios con worker activo.
+    # Parámetros:
+    #   devices: Iterable de IDs de drivers detectados, incluidos repetidos cuando hay varios del
+    #     mismo modelo.
+    #   force: Bool; permite reintentar preparación aunque la instantánea no haya cambiado.
+    # Devuelve: None; puede cerrar una sesión previa ante desconexión o cambio de driver.
     def usb_devices_detected(self,devices,force=False):
         if self._usb_closing:return
         devices=tuple(devices);self._usb_snapshot=devices
@@ -169,6 +190,11 @@ class MainWindow(QMainWindow):
             self.ensure_study_device()
         self.update_device_indicator()
 
+    # Función: Ajusta alturas mínimas de gráficos al tamaño disponible y vuelve a distribuir el
+    #     sumario.
+    # Parámetros:
+    #   event: Evento Qt recibido; su clase concreta depende del método sobrescrito.
+    # Devuelve: None; mantiene las curvas y sus datos intactos.
     def resizeEvent(self, event):
         super().resizeEvent(event)
         if not hasattr(self, 'mvv_page'):
@@ -180,12 +206,23 @@ class MainWindow(QMainWindow):
                                    if chart in (self.flow_volume_chart,self.volume_time_chart) else chart_height)
         self._layout_summary_charts()
 
+    # Función: Programa redistribución del sumario cuando cambia su viewport, dejando que Qt procese
+    #     el resto del evento.
+    # Parámetros:
+    #   watched: QObject observado; se comprueba si es el viewport del sumario.
+    #   event: Evento Qt recibido; su clase concreta depende del método sobrescrito.
+    # Devuelve: Bool devuelto por el filtro base.
     def eventFilter(self, watched, event):
         if (hasattr(self,'summary_scroll') and watched is self.summary_scroll.viewport() and
                 event.type()==QEvent.Resize):
             QTimer.singleShot(0,self._layout_summary_charts)
         return super().eventFilter(watched,event)
 
+    # Función: Distribuye tabla/z-scores y gráficos según ancho/alto disponible, reserva controles
+    #     de informe y adapta filas sin deformar sus coordenadas.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; modifica solo geometría/visibilidad de widgets.
     def _layout_summary_charts(self):
         if not hasattr(self,'summary_report_controls'):return
         keys=self._summary_chart_keys
@@ -234,6 +271,11 @@ class MainWindow(QMainWindow):
         for index,key in enumerate(keys):grid.addWidget(self.summary_chart_panels[key],index//columns,index%columns)
         for col in range(columns):grid.setColumnStretch(col,1)
 
+    # Función: Construye la barra lateral, páginas y pestañas compartidas, y conecta navegación y
+    #     acciones principales.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; guarda los widgets como atributos de la ventana.
     def _build_ui(self):
         root = QWidget()
         root.setObjectName("appRoot")
@@ -329,6 +371,10 @@ class MainWindow(QMainWindow):
         self.calibration_button.clicked.connect(lambda: self.stack.setCurrentWidget(self.calibration_page))
         self.settings_button.clicked.connect(lambda: self.stack.setCurrentWidget(self.settings_page))
 
+    # Función: Reabre el estudio activo si aún existe y restaura su paciente correspondiente.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; no hace nada si no hay estudio válido.
     def open_current_study(self):
         if self.current_session_id is not None:
             session = db.get_session(self.current_session_id)
@@ -337,6 +383,11 @@ class MainWindow(QMainWindow):
             self.current_patient_id = session['patient_id']
             self.load_study(self.current_session_id)
 
+    # Función: Sincroniza botón lateral activo, pestañas y cabecera de estudio al cambiar de página;
+    #     mueve las pestañas compartidas al contenedor actual.
+    # Parámetros:
+    #   _args: Argumentos de señal Qt recibidos e ignorados por el callback.
+    # Devuelve: None; actualiza también el indicador del equipo.
     def update_navigation(self, *_args):
         page = self.stack.currentWidget()
         study = page in (self.measurement_page, self.svc_page, self.mvv_page, self.summary_page)
@@ -352,6 +403,11 @@ class MainWindow(QMainWindow):
             button.setChecked(page == target)
         self.update_device_indicator()
 
+    # Función: Resume conexión, error, preparación, captura o calibración en la barra lateral con
+    #     estilo y ayuda adecuados.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; refleja estado, no abre ni prepara USB.
     def update_device_indicator(self):
         issue = getattr(self, '_connection_issue', '')
         if self.calibration_worker is not None:
@@ -374,11 +430,21 @@ class MainWindow(QMainWindow):
             if state=='idle' else text)
         self.device_status_label.setToolTip(detail)
 
+    # Función: Crea un contenedor de superficie con el rol visual común.
+    # Parámetros:
+    #   Sin parámetros.
+    # Devuelve: QFrame nuevo sin propietario explícito hasta insertarlo en un layout.
     @staticmethod
     def _surface():
         frame = role(QFrame(), 'surface')
         return frame
 
+    # Función: Envuelve un gráfico con título y pista de unidades en una superficie uniforme.
+    # Parámetros:
+    #   title: Nombre visible del gráfico.
+    #   chart: CurveWidget que recibe coordenadas y estilos de presentación.
+    #   hint: Texto breve de unidades o contexto de presentación.
+    # Devuelve: QFrame que contiene el encabezado y el gráfico.
     def _chart_panel(self, title, chart, hint):
         frame = self._surface()
         layout = QVBoxLayout(frame)
@@ -392,6 +458,10 @@ class MainWindow(QMainWindow):
         layout.addWidget(chart, 1)
         return frame
 
+    # Función: Crea una superficie de formulario con título y márgenes compartidos.
+    # Parámetros:
+    #   title: Texto del título de la sección.
+    # Devuelve: Tupla (QFrame, QLabel del título, QVBoxLayout interior).
     def _titled_panel(self, title):
         frame = self._surface()
         layout = QVBoxLayout(frame)
@@ -401,11 +471,21 @@ class MainWindow(QMainWindow):
         layout.addWidget(label)
         return frame, label, layout
 
+    # Función: Crea un botón con texto e icono del catálogo propio, manteniendo contraste de tema.
+    # Parámetros:
+    #   text: Texto visible del control o consulta de búsqueda.
+    #   icon: QStyle.StandardPixmap elegido para su acción.
+    # Devuelve: QPushButton nuevo.
     def _make_button(self, text, icon):
         button = QPushButton(text)
         set_button_icon(button, icon)
         return button
 
+    # Función: Envuelve una página larga en un QScrollArea ajustable para que siga accesible sin
+    #     elevar el tamaño mínimo de ventana.
+    # Parámetros:
+    #   widget: QWidget de contenido que debe poder desplazarse.
+    # Devuelve: QScrollArea que toma propiedad del widget.
     @staticmethod
     def _scroll_content(widget):
         """Keep long pages reachable without increasing the window minimum size."""
@@ -419,6 +499,12 @@ class MainWindow(QMainWindow):
             surface.setProperty('scrollBackground', True)
         return scroll
 
+    # Función: Apila nombre y datos identificatorios con altura natural, permitiendo ajustar
+    #     detalles en pantallas pequeñas.
+    # Parámetros:
+    #   name: QLabel/enlace con el nombre del paciente.
+    #   details: QLabel de DNI/edad/sexo que se habilita para salto de línea.
+    # Devuelve: QVBoxLayout reutilizable en las cabeceras de paciente.
     @staticmethod
     def _patient_heading(name, details):
         heading = QVBoxLayout()
@@ -431,6 +517,10 @@ class MainWindow(QMainWindow):
         details.setWordWrap(True)
         return heading
 
+    # Función: Aplica a la tabla una paleta de resultados clara con selección y texto legibles.
+    # Parámetros:
+    #   table: QTableWidget/QTableView de resultados.
+    # Devuelve: None.
     @staticmethod
     def _set_light_result_palette(table):
         palette = table.palette()
@@ -440,10 +530,20 @@ class MainWindow(QMainWindow):
             palette.setColor(role, QColor(color))
         table.setPalette(palette)
 
+    # Función: Recoge los IDs de ecuación seleccionados por parámetro y los guarda como ajuste para
+    #     estudios nuevos.
+    # Parámetros:
+    #   _: Argumentos de la señal Qt que este callback no utiliza.
+    # Devuelve: None; no cambia políticas históricas de estudios ya creados.
     def save_reference_selection(self, *_):
         selection = {key: combo.currentData() for key, combo in self.reference_combos.items()}
         db.set_setting(SETTING, json.dumps(selection))
 
+    # Función: Aplica un conjunto de ecuaciones a los combos bloqueando señales intermedias y luego
+    #     guarda la selección una sola vez.
+    # Parámetros:
+    #   selection: Dict parámetro→ID de ecuación compatible con los combos.
+    # Devuelve: None.
     def set_reference_selection(self, selection):
         for key, equation in selection.items():
             combo = self.reference_combos[key]
@@ -452,10 +552,20 @@ class MainWindow(QMainWindow):
             combo.blockSignals(False)
         self.save_reference_selection()
 
+    # Función: Persiste si se resaltan valores bajo LIN y refresca tablas con las referencias
+    #     actuales.
+    # Parámetros:
+    #   enabled: Bool del ajuste de resaltado rojo.
+    # Devuelve: None.
     def save_fvc_display_settings(self, enabled):
         db.set_setting('fvc_red_abnormal', '1' if enabled else '0')
         self.refresh_study_summary()
 
+    # Función: Persiste vista full/compact y sincroniza el botón y selector de configuración sin
+    #     señales recursivas.
+    # Parámetros:
+    #   mode: full para columnas ampliadas o compact para la vista resumida.
+    # Devuelve: None; ignora modos desconocidos.
     def set_fvc_table_view(self, mode):
         if mode not in ('full', 'compact'):return
         db.set_setting('fvc_table_view', mode)
@@ -466,6 +576,16 @@ class MainWindow(QMainWindow):
                 self.fvc_table_view_combo.setCurrentIndex(self.fvc_table_view_combo.findData(mode))
         self.apply_maneuver_table_view()
 
+    # Función: Marca celdas bajo LIN solo cuando el ajuste está activo y medición/LIN son finitos;
+    #     borra colores/ayudas obsoletos.
+    # Parámetros:
+    #   table: QTableWidget de maniobras o sumario.
+    #   row: Índice de fila, desde cero, en la tabla de maniobras.
+    #   parameters: Dict de mediciones por clave en L/L/s y cocientes como fracción.
+    #   references: Dict de referencias por parámetro, con predicho, LIN, porcentaje y z-score
+    #     disponibles.
+    #   groups: Mapping parámetro→índices de columnas que deben compartir el resaltado.
+    # Devuelve: None; no cambia valores ni calcula nuevos límites.
     def _color_reference_cells(self, table, row, parameters, references, groups):
         for key, columns in groups.items():
             measured = parameters.get(key)
@@ -481,6 +601,11 @@ class MainWindow(QMainWindow):
                 item.setForeground(QColor('#b91c1c' if marked else '#1f2937'))
                 item.setToolTip(f'Por debajo del límite inferior normal: {lower:.3f}' if marked else '')
 
+    # Función: Crea búsqueda, lista de pacientes basada en modelo y acciones de abrir/editar,
+    #     evitando widgets por ficha.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: QWidget raíz de la página y atributos de sus controles.
     def _build_patient_list_page(self):
         root = QWidget()
         layout = QVBoxLayout(root)
@@ -518,6 +643,11 @@ class MainWindow(QMainWindow):
         layout.addLayout(buttons)
         return root
 
+    # Función: Crea el formulario común de alta/edición, con etnia sin declarar y modo de prueba de
+    #     jeringa explícitos.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: QWidget raíz del formulario.
     def _build_new_patient_page(self):
         root = QWidget()
         layout = QVBoxLayout(root)
@@ -572,6 +702,11 @@ class MainWindow(QMainWindow):
         layout.addStretch()
         return root
 
+    # Función: Construye la cabecera y las pestañas Estudios/Tendencia de una ficha, con navegación
+    #     al estudio elegido.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: QWidget raíz de detalles de paciente.
     def _build_patient_detail_page(self):
         root = QWidget()
         layout = QVBoxLayout(root)
@@ -604,6 +739,11 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.patient_history_tabs)
         return root
 
+    # Función: Construye la captura de peso/talla del estudio y las acciones de iniciar o volver a
+    #     la ficha.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: QWidget raíz del formulario de nuevo estudio.
     def _build_new_study_page(self):
         root = QWidget()
         layout = QVBoxLayout(root)
@@ -635,6 +775,11 @@ class MainWindow(QMainWindow):
         layout.addStretch()
         return root
 
+    # Función: Crea captura FVC, tabla, gráficos, selector de fase, temporizador y atajo; restaura
+    #     el divisor tabla/gráficos guardado.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: QWidget raíz de adquisición/revisión FVC.
     def _build_measurement_page(self):
         root = QWidget()
         layout = QVBoxLayout(root)
@@ -796,6 +941,11 @@ class MainWindow(QMainWindow):
         self.elapsed_timer.timeout.connect(self.update_elapsed_time)
         return root
 
+    # Función: Aplica columnas compactas/ampliadas y recalcula el número de maniobras de la fase sin
+    #     ocultar las otras curvas ni cambiar inclusión.
+    # Parámetros:
+    #   _args: Argumentos de señal Qt recibidos e ignorados por el callback.
+    # Devuelve: None.
     def apply_maneuver_table_view(self, *_args):
         expanded = self.maneuver_details_button.isChecked()
         self.maneuver_details_button.setText("Vista compacta" if expanded else "Ver más parámetros")
@@ -812,12 +962,22 @@ class MainWindow(QMainWindow):
             self.maneuver_table.setRowHidden(row, False)
         self.maneuver_count_label.setText(f"{count} {self.current_phase.upper()} registradas")
 
+    # Función: Actualiza acciones y resalta la fila/curva elegida cuando no está rellenando tabla ni
+    #     capturando.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None.
     def highlight_selected_maneuver(self):
         if not self.updating_maneuver_table:
             self.update_maneuver_buttons()
         if hasattr(self, 'flow_volume_chart') and not self.updating_maneuver_table and not self.capture_active:
             self.refresh_visible_curves()
 
+    # Función: Construye tabla, z-scores, curvas de pruebas disponibles, acordeón de informe y
+    #     acciones PDF/HL7, restaurando preferencias de presentación.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: QWidget raíz del sumario.
     def _build_summary_page(self):
         root = QWidget()
         layout = QVBoxLayout(root)
@@ -923,6 +1083,11 @@ class MainWindow(QMainWindow):
         self._layout_summary_charts()
         return root
 
+    # Función: Muestra/oculta el editor y persiste el acordeón; solicita nueva distribución y
+    #     desplaza el editor a la vista al abrirlo.
+    # Parámetros:
+    #   expanded: Bool; True abre el editor, False lo contrae.
+    # Devuelve: None; el texto sigue formando parte del informe aunque el editor esté cerrado.
     def _toggle_summary_report(self, expanded):
         self.summary_report_input.setVisible(expanded)
         self.summary_report_toggle.setText('▾ Contraer informe' if expanded else '▸ Abrir informe')
@@ -932,6 +1097,11 @@ class MainWindow(QMainWindow):
             self.summary_scroll.widget().layout().activate()
             QTimer.singleShot(0, self._reveal_summary_report)
 
+    # Función: Centra el área visible sobre el editor abierto después de que Qt termine de
+    #     redistribuir el layout.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; no actúa si el acordeón está cerrado.
     def _reveal_summary_report(self):
         if not self.summary_report_toggle.isChecked():return
         editor=self.summary_report_input
@@ -939,6 +1109,11 @@ class MainWindow(QMainWindow):
         # QTextEdit's focus rectangle only covers the cursor; reveal the editor.
         self.summary_scroll.ensureVisible(center.x(),center.y(),0,editor.height()//2+12)
 
+    # Función: Construye controles de jeringa/ambiente, verificación o ajuste MIR, tabla de golpes y
+    #     gráfico de calibración.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: QWidget raíz y atributos de los controles de calibración.
     def _build_calibration_page(self):
         root = QWidget()
         layout = QVBoxLayout(root)
@@ -1018,6 +1193,11 @@ class MainWindow(QMainWindow):
         self.calibration_save_button.clicked.connect(self.save_calibration)
         return root
 
+    # Función: Construye configuración de equipo, referencias, transferencia, informe/firma y Sobre,
+    #     cargando y migrando ajustes persistentes compatibles.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: QWidget raíz con pestañas de configuración.
     def _build_settings_page(self):
         root = QWidget()
         layout = QVBoxLayout(root)
@@ -1280,16 +1460,31 @@ class MainWindow(QMainWindow):
         layout.addWidget(tabs)
         return root
 
+    # Función: Consulta el descriptor del driver guardado sin sustituir silenciosamente uno que
+    #     falte.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: DriverDescriptor o None si ya no está registrado.
     def selected_driver(self):
         try:
             return driver_descriptor(self.driver_id)
         except ValueError:
             return None
 
+    # Función: Comprueba si el driver seleccionado declara adquisición en vivo para un modo
+    #     concreto.
+    # Parámetros:
+    #   mode: Modo de medición fvc/svc/mvv, o full/compact donde el método regula la tabla.
+    # Devuelve: Bool.
     def supports_measurement(self, mode):
         descriptor = self.selected_driver()
         return descriptor is not None and descriptor.live and mode in descriptor.modes
 
+    # Función: Actualiza nombre, imagen, capacidades, explicaciones y botones de equipo y sincroniza
+    #     SVC/MVV con el driver elegido.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; no abre USB por sí misma.
     def sync_driver_ui(self):
         descriptor = self.selected_driver()
         name = descriptor.name if descriptor else 'Controlador no disponible'
@@ -1348,6 +1543,11 @@ class MainWindow(QMainWindow):
         for page in (self.svc_page, self.mvv_page):
             page.sync()
 
+    # Función: Cambia y persiste el driver elegido solo cuando no hay captura, conexión o
+    #     calibración activa; de lo contrario restaura el combo.
+    # Parámetros:
+    #   _index: Índice emitido por el combo; la función lee currentData para obtener el ID.
+    # Devuelve: None; puede mostrar una indicación de esperar.
     def change_driver(self, _index):
         selected = self.driver_combo.currentData()
         if selected == self.driver_id:
@@ -1365,6 +1565,11 @@ class MainWindow(QMainWindow):
         self.sync_driver_ui()
         self.update_device_indicator()
 
+    # Función: Abre el diálogo importar/exportar solo fuera de captura/calibración y refresca fichas
+    #     si hubo cambios confirmados.
+    # Parámetros:
+    #   exporting: Bool; True abre exportación .espiro, False importación de fuentes compatibles.
+    # Devuelve: None.
     def open_transfer(self, exporting=False):
         if self.capture_active or self.calibration_worker is not None:
             QMessageBox.information(self, "Estudios", "Finalizá la captura o calibración antes de trasladar estudios.")
@@ -1377,6 +1582,11 @@ class MainWindow(QMainWindow):
                 self.current_session_id = None
         dialog.deleteLater()
 
+    # Función: Abre el selector de imagen y actualiza la ruta del logo en el formulario, sin
+    #     guardarla si se cancela.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; la persistencia ocurre al guardar configuración.
     def select_report_logo(self):
         dialog = file_dialog(self, "Seleccionar imagen", "Imagenes (*.png *.jpg *.jpeg *.bmp)")
         path = dialog.selectedFiles()[0] if dialog.exec() == QDialog.Accepted else ""
@@ -1384,6 +1594,12 @@ class MainWindow(QMainWindow):
         if path:
             self.report_logo_input.setText(path)
 
+    # Función: Lee una firma elegida, la valida y convierte a PNG base64 autocontenido para la vista
+    #     previa y configuración.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; muestra errores de imagen y no depende del archivo original después de guardar
+    #     el ajuste.
     def select_report_signature(self):
         dialog=file_dialog(self,'Seleccionar imagen de firma','Imágenes (*.png *.jpg *.jpeg *.bmp *.webp)')
         path=dialog.selectedFiles()[0] if dialog.exec()==QDialog.Accepted else ''
@@ -1399,12 +1615,21 @@ class MainWindow(QMainWindow):
         self.report_signature_default.setChecked(True)
         self._refresh_report_signature_preview()
 
+    # Función: Quita del formulario la imagen y su nombre y desactiva la inclusión predeterminada.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; refresca controles/vista previa, pendiente de guardar los ajustes.
     def clear_report_signature(self):
         self._report_signature_data=''
         self._report_signature_name=''
         self.report_signature_default.setChecked(False)
         self._refresh_report_signature_preview()
 
+    # Función: Actualiza miniatura, nombre y acciones de firma según exista un PNG base64 válido en
+    #     el formulario.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; deshabilita opciones de inclusión/eliminación cuando la imagen es nula.
     def _refresh_report_signature_preview(self):
         image=report_signature.decode_image(self._report_signature_data)
         self.report_signature_preview.clear()
@@ -1418,21 +1643,38 @@ class MainWindow(QMainWindow):
         self.report_signature_default.setEnabled(not image.isNull())
         self.report_signature_remove.setEnabled(not image.isNull())
 
+    # Función: Alterna negrita del texto seleccionado o párrafo actual en el editor de encabezado.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None.
     def toggle_report_header_bold(self):
         fmt = QTextCharFormat()
         fmt.setFontWeight(QFont.Normal if self.report_header_input.fontWeight() > QFont.Normal else QFont.Bold)
         self._merge_report_header_format(fmt)
 
+    # Función: Aplica el tamaño tipográfico elegido al rango actual del encabezado.
+    # Parámetros:
+    #   size: Tamaño de fuente en puntos.
+    # Devuelve: None.
     def set_report_header_font_size(self, size):
         fmt = QTextCharFormat()
         fmt.setFontPointSize(size)
         self._merge_report_header_format(fmt)
 
+    # Función: Aplica la familia de fuente seleccionada al rango actual del encabezado.
+    # Parámetros:
+    #   _args: Argumentos de señal Qt recibidos e ignorados por el callback.
+    # Devuelve: None; consulta currentData del combo de familia.
     def set_report_header_font_family(self, *_args):
         fmt = QTextCharFormat()
         fmt.setFontFamily(self.report_font_family_input.currentData())
         self._merge_report_header_format(fmt)
 
+    # Función: Establece interlineado proporcional y elimina márgenes extra de los párrafos
+    #     seleccionados o actual.
+    # Parámetros:
+    #   percent: Interlineado en porcentaje de la altura normal de línea.
+    # Devuelve: None.
     def set_report_header_line_height(self, percent):
         cursor = self.report_header_input.textCursor()
         block_fmt = QTextBlockFormat()
@@ -1446,6 +1688,11 @@ class MainWindow(QMainWindow):
             cursor.mergeBlockFormat(block_fmt)
         self.report_header_input.setTextCursor(cursor)
 
+    # Función: Cambia la alineación del bloque actual/seleccionado del encabezado y compacta sus
+    #     márgenes.
+    # Parámetros:
+    #   alignment: Qt.AlignmentFlag, por ejemplo AlignLeft, AlignHCenter o AlignRight.
+    # Devuelve: None.
     def align_report_header(self, alignment):
         cursor = self.report_header_input.textCursor()
         block_fmt = QTextBlockFormat()
@@ -1455,6 +1702,11 @@ class MainWindow(QMainWindow):
         cursor.mergeBlockFormat(block_fmt)
         self.report_header_input.setTextCursor(cursor)
 
+    # Función: Combina formato de caracteres con la selección o el párrafo actual, normalizando
+    #     encabezados de bloque si no hay selección.
+    # Parámetros:
+    #   fmt: QTextCharFormat con los atributos que deben aplicarse.
+    # Devuelve: None.
     def _merge_report_header_format(self, fmt):
         cursor = self.report_header_input.textCursor()
         if not cursor.hasSelection():
@@ -1467,6 +1719,11 @@ class MainWindow(QMainWindow):
         cursor.mergeCharFormat(fmt)
         self.report_header_input.mergeCurrentCharFormat(fmt)
 
+    # Función: Aplica familia, tamaño e interlineado del formulario a todo el documento de
+    #     encabezado.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; modifica el editor, todavía sin guardar SQLite.
     def apply_report_header_format_to_all(self):
         cursor = QTextCursor(self.report_header_input.document())
         cursor.select(QTextCursor.Document)
@@ -1480,6 +1737,11 @@ class MainWindow(QMainWindow):
         block_fmt.setLineHeight(float(self.report_line_height_input.value()), QTextBlockFormat.ProportionalHeight.value)
         cursor.mergeBlockFormat(block_fmt)
 
+    # Función: Guarda HTML, logo, firma, inclusión predeterminada, papel y márgenes tras normalizar
+    #     bloques y confirma al usuario.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; escribe app_settings, no genera ni imprime un PDF.
     def save_report_settings(self):
         self._compact_report_header_blocks()
         db.set_setting("report_header_html", self.report_header_input.toHtml())
@@ -1495,6 +1757,11 @@ class MainWindow(QMainWindow):
         db.set_setting("report_margin_bottom_mm", str(self.report_margin_bottom_input.value()))
         QMessageBox.information(self, "Configuracion", "Configuracion guardada.")
 
+    # Función: Normaliza todo el encabezado a párrafos sin márgenes y con el interlineado elegido
+    #     para evitar separación accidental.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; afecta el documento del editor.
     def _compact_report_header_blocks(self):
         cursor = QTextCursor(self.report_header_input.document())
         cursor.select(QTextCursor.Document)
@@ -1505,10 +1772,20 @@ class MainWindow(QMainWindow):
         block_fmt.setHeadingLevel(0)
         cursor.mergeBlockFormat(block_fmt)
 
+    # Función: Proporciona un encabezado HTML centrado de respaldo cuando no hay configuración
+    #     guardada.
+    # Parámetros:
+    #   Sin parámetros.
+    # Devuelve: Cadena HTML de título.
     @staticmethod
     def _default_report_header_html():
         return "<p style='font-size:18pt; font-weight:700; text-align:center; margin:0;'>Informe espirometria</p>"
 
+    # Función: Sustituye etiquetas h1/h2/h3 por párrafos para evitar márgenes implícitos al imprimir
+    #     contenido antiguo.
+    # Parámetros:
+    #   html: Texto HTML del encabezado guardado.
+    # Devuelve: Cadena HTML normalizada.
     @staticmethod
     def _normalize_report_header_html(html):
         return (
@@ -1520,12 +1797,22 @@ class MainWindow(QMainWindow):
             .replace("</h3>", "</p>")
         )
 
+    # Función: Sale del modo edición, borra la búsqueda, recarga el modelo y muestra la lista de
+    #     fichas.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None.
     def show_patients(self):
         self.editing_patient_id = None
         with QSignalBlocker(self.patient_search_input):self.patient_search_input.clear()
         self.refresh_patients()
         self.stack.setCurrentWidget(self.patient_list_page)
 
+    # Función: Valida capacidad, jeringa y modo del equipo, cierra una sesión de medición previa y
+    #     crea el worker/hilo de calibración con controles bloqueados.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; errores de requisitos se informan sin iniciar hardware.
     def start_calibration_session(self):
         descriptor = self.selected_driver()
         if descriptor is None or descriptor.calibration_profile not in ('cpfs', 'mir-verification'):
@@ -1574,13 +1861,28 @@ class MainWindow(QMainWindow):
         self.update_device_indicator()
         self.calibration_thread.start()
 
+    # Función: Habilita la parada cuando el worker confirmó que el equipo y el procedimiento están
+    #     preparados.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None.
     def calibration_session_ready(self):
         self.calibration_stop_button.setEnabled(True)
 
+    # Función: Guarda los coeficientes/identidad iniciales recibidos del equipo y vuelve a calcular
+    #     el resumen visible.
+    # Parámetros:
+    #   info: Dict de estado inicial de verificación/ajuste emitido por el worker.
+    # Devuelve: None.
     def calibration_device_info(self, info):
         self.calibration_info = info
         self.refresh_calibration_result()
 
+    # Función: Presenta las correcciones MIR confirmadas por lectura y deja pendiente su
+    #     verificación de volumen y reconexión.
+    # Parámetros:
+    #   info: Dict de propuesta aplicada con expiration_pct e inspiration_pct.
+    # Devuelve: None; deshabilita otra aplicación inmediata.
     def calibration_device_applied(self, info):
         self.calibration_status_label.setText('Correcciones MIR aplicadas')
         self.calibration_result_label.setText(
@@ -1588,6 +1890,11 @@ class MainWindow(QMainWindow):
             f"ins {format_percent(info['inspiration_pct'])}%. Falta verificar los volúmenes y la persistencia al reconectar el equipo.")
         self.calibration_save_button.setEnabled(False)
 
+    # Función: Conserva la ruta de auditoría y la presenta como ayuda sin sobrescribir estados
+    #     finales/error importantes.
+    # Parámetros:
+    #   path: Ruta textual del registro de esta sesión entregada por el worker.
+    # Devuelve: None.
     def calibration_recording_saved(self, path):
         self.last_calibration_recording = path
         self.calibration_status_label.setToolTip(f"Registro de esta sesión: {path}")
@@ -1598,15 +1905,28 @@ class MainWindow(QMainWindow):
                 self.calibration_status_label.setText('Registro de verificación MIR guardado')
             self.calibration_status_label.setToolTip(path)
 
+    # Función: Solicita shutdown cooperativo del worker de calibración si está activo.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; no destruye el hilo antes de que libere sus recursos.
     def stop_calibration_session(self):
         if self.calibration_worker is not None:
             self.calibration_worker.shutdown()
 
+    # Función: Añade un punto de avance y muestra los golpes finalizados junto con el golpe actual.
+    # Parámetros:
+    #   point: Tripleta (tiempo s, volumen L, flujo L/s) del golpe de jeringa.
+    # Devuelve: None.
     def update_live_calibration_curve(self, point):
         self.live_calibration_curve.append(point)
         curves = [stroke["curva"] for stroke in self.calibration_strokes if stroke.get("curva")]
         self.calibration_chart.set_curves([*curves, self.live_calibration_curve])
 
+    # Función: Conserva un golpe completo, refresca tabla/resumen y distingue descartes; limpia el
+    #     trazo provisional al terminar.
+    # Parámetros:
+    #   stroke: Dict del golpe de jeringa o None si quedó incompleto.
+    # Devuelve: None; un stroke vacío no se guarda.
     def calibration_stroke_finished(self, stroke):
         if not stroke:
             if self.calibration_worker is not None:
@@ -1621,6 +1941,12 @@ class MainWindow(QMainWindow):
                 else 'Golpe guardado')
         self.live_calibration_curve = []
 
+    # Función: Traduce fallos de calibración/USB, distingue fin nativo MIR y cero inestable y
+    #     actualiza disponibilidad y mensajes.
+    # Parámetros:
+    #   trace: Traceback o descripción textual de un fallo del worker; se traduce a un mensaje para
+    #     el operador.
+    # Devuelve: None; muestra advertencias/errores sin aprobar una calibración fallida.
     def calibration_failed(self, trace):
         self._connection_issue = 'Error de conexión o calibración'
         self._connection_detail = self._device_error_message(trace)
@@ -1642,6 +1968,11 @@ class MainWindow(QMainWindow):
         self.calibration_status_label.setText("Error")
         QMessageBox.critical(self, "Calibracion", self._device_error_message(trace))
 
+    # Función: Libera referencias del worker/hilo terminado, restaura controles y, si se solicitó,
+    #     vuelve a preparar el estudio.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None.
     def calibration_thread_finished(self):
         self.calibration_stop_button.setEnabled(False)
         self.calibration_reset_button.setEnabled(True)
@@ -1655,6 +1986,11 @@ class MainWindow(QMainWindow):
         if self._device_requested:
             self.ensure_study_device()
 
+    # Función: Solicita detener una sesión activa y limpia golpes, curvas y resumen para empezar una
+    #     verificación nueva.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; no borra ni cambia la calibración persistente ya guardada.
     def reset_calibration(self):
         if self.calibration_worker is not None:
             self.calibration_worker.shutdown()
@@ -1674,6 +2010,11 @@ class MainWindow(QMainWindow):
                 self.calibration_volume_input.setEnabled(True)
             self.refresh_calibration_result()
 
+    # Función: Representa todos los golpes con volumen, pico, duración y estado, resaltando fuera de
+    #     tolerancia y actualizando el gráfico.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; no reescribe las muestras de los golpes.
     def refresh_calibration_table(self):
         self.calibration_table.setRowCount(len(self.calibration_strokes))
         for row, stroke in enumerate(self.calibration_strokes):
@@ -1699,6 +2040,12 @@ class MainWindow(QMainWindow):
                 self.calibration_table.setItem(row, col, item)
         self.calibration_chart.set_curves([stroke["curva"] for stroke in self.calibration_strokes if stroke.get("curva")])
 
+    # Función: Lee jeringa y condiciones ambientales, acepta coma decimal y comprueba volumen
+    #     positivo y condiciones físicas.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: Tupla (litros, temperatura °C, presión mmHg, humedad %) o None si hay un dato
+    #     inválido.
     def _calibration_inputs(self):
         try:
             values = (
@@ -1714,6 +2061,10 @@ class MainWindow(QMainWindow):
         except ValueError:
             return None
 
+    # Función: Lee el volumen nominal del control y comprueba que esté entre 0 y 10 L.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: Float o None; la exigencia concreta de 3 L se valida al iniciar el perfil MIR.
     def _mir_calibration_target(self):
         try:
             value = float(self.calibration_volume_input.text().replace(',', '.'))
@@ -1721,6 +2072,11 @@ class MainWindow(QMainWindow):
         except ValueError:
             return None
 
+    # Función: Recalcula el resumen por equipo: verificación/propuesta MIR o factores diarios CPFS;
+    #     habilita guardar solo cuando se cumplen los requisitos.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; no escribe coeficientes ni archivos de calibración.
     def refresh_calibration_result(self):
         descriptor = self.selected_driver()
         if descriptor and descriptor.calibration_profile == 'mir-verification':
@@ -1835,6 +2191,11 @@ class MainWindow(QMainWindow):
         )
         self.calibration_save_button.setEnabled(len(pushes) >= 4 and len(pulls) >= 4 and result["ok_ats"])
 
+    # Función: Para MIR solicita aplicar una propuesta habilitada; para CPFS confirma y persiste
+    #     factores válidos y los activa en memoria.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; requiere condiciones/golpes adecuados y comunica la acción completada.
     def save_calibration(self):
         descriptor = self.selected_driver()
         if descriptor and descriptor.calibration_profile == 'mir-verification':
@@ -1888,11 +2249,21 @@ class MainWindow(QMainWindow):
         self.calibration_result_label.setStyleSheet("color: #166534; font-weight: 600;")
         QMessageBox.information(self, "Calibracion", "Calibracion guardada y aplicada.")
 
+    # Función: Consulta las fichas una vez, reemplaza los datos del modelo y reaplica la búsqueda
+    #     activa con su contador.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; no carga las curvas de los estudios.
     def refresh_patients(self):
         self.patients = list(db.list_patients())
         self.patient_model.load_patients(self.patients,self.patient_search_input.text())
         self.filter_patients(self.patient_search_input.text() if hasattr(self, "patient_search_input") else "")
 
+    # Función: Limpia el formulario, restaura sexo/etnia sin declarar y muestra el alta de una ficha
+    #     nueva.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; no crea registros hasta guardar.
     def show_new_patient(self):
         self.editing_patient_id = None
         self.patient_form_title.setText("Nuevo paciente")
@@ -1906,6 +2277,11 @@ class MainWindow(QMainWindow):
         self.ethnicity_input.setCurrentIndex(0)
         self.stack.setCurrentWidget(self.new_patient_page)
 
+    # Función: Aplica la consulta al modelo precalculado y muestra cantidad visible/total sin
+    #     reconstruir widgets por paciente.
+    # Parámetros:
+    #   text: Texto visible del control o consulta de búsqueda.
+    # Devuelve: None.
     def filter_patients(self, text):
         needle = text.strip().lower()
         self.patient_model.set_query(text)
@@ -1915,6 +2291,12 @@ class MainWindow(QMainWindow):
             else f"Total de pacientes: {len(self.patients)}"
         )
 
+    # Función: Valida identificación/fechas/DNI y crea o actualiza la ficha; si es el paciente del
+    #     estudio abierto refresca predichos y cabeceras sin recalcular mediciones.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; muestra errores sin guardar una ficha inválida y refresca la vista al
+    #     completar.
     def save_patient(self):
         last_name = self.last_name_input.text().strip()
         first_name = self.first_name_input.text().strip()
@@ -1974,9 +2356,19 @@ class MainWindow(QMainWindow):
         self.refresh_patients()
         self.show_patient_detail()
 
+    # Función: Conserva el punto de entrada de alta delegando a la misma validación y guardado que
+    #     la edición.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None.
     def create_patient(self):
         self.save_patient()
 
+    # Función: Obtiene el ID real del índice del modelo y muestra sus estudios si hay selección
+    #     válida.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None.
     def open_selected_patient(self):
         index = self.patient_table.currentIndex()
         if not index.isValid():
@@ -1984,6 +2376,11 @@ class MainWindow(QMainWindow):
         self.current_patient_id = index.sibling(index.row(),0).data(Qt.UserRole)
         self.show_patient_detail()
 
+    # Función: Carga la ficha seleccionada en el formulario de edición sin inferir sexo/etnia
+    #     ausentes; si ya no existe refresca la lista.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; los cambios se persisten solo al guardar.
     def edit_selected_patient(self):
         index = self.patient_table.currentIndex()
         if not index.isValid():
@@ -2006,11 +2403,20 @@ class MainWindow(QMainWindow):
         self.ethnicity_input.setCurrentIndex(max(0,ethnicity_index))
         self.stack.setCurrentWidget(self.new_patient_page)
 
+    # Función: Crea el enlace de nombre que devuelve a la lista de estudios de la ficha.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: PatientStudyLink con estilo de título y señal conectada.
     def _patient_study_link(self):
         label = role(PatientStudyLink(), 'pageTitle')
         label.activated.connect(self.back_to_patient_studies)
         return label
 
+    # Función: Vuelve a los estudios del paciente solo fuera de captura; si se está midiendo informa
+    #     que hay que finalizar primero.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None.
     def back_to_patient_studies(self):
         if self.capture_active:
             message = 'Finalizá la maniobra para volver a los estudios del paciente'
@@ -2021,6 +2427,11 @@ class MainWindow(QMainWindow):
             return
         self.show_patient_detail()
 
+    # Función: Consulta y presenta cabecera, estudios y tendencia de la ficha actual, conservando la
+    #     pestaña cuando sigue siendo el mismo paciente.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; vuelve a la lista si la ficha dejó de existir.
     def show_patient_detail(self):
         patient = db.get_patient(self.current_patient_id)
         if patient is None:
@@ -2040,6 +2451,10 @@ class MainWindow(QMainWindow):
         self.history_page.load(self.current_patient_id)
         self.stack.setCurrentWidget(self.patient_detail_page)
 
+    # Función: Precarga edad, peso y talla de la ficha en el formulario de nuevo estudio.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; no crea un estudio todavía.
     def show_new_study(self):
         patient = db.get_patient(self.current_patient_id)
         self.study_age_label.setText(self._fmt_age(patient["birth_date"]))
@@ -2047,6 +2462,10 @@ class MainWindow(QMainWindow):
         self.study_height_input.setText("" if patient["height_cm"] is None else str(patient["height_cm"]))
         self.stack.setCurrentWidget(self.new_study_page)
 
+    # Función: Recupera el ID de la fila elegida y carga ese estudio con su paciente y maniobras.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; no actúa sin fila seleccionada.
     def open_selected_study(self):
         row = self.study_table.currentRow()
         if row < 0:
@@ -2054,6 +2473,11 @@ class MainWindow(QMainWindow):
         self.current_session_id = int(self.study_table.item(row, 0).text())
         self.load_study(self.current_session_id)
 
+    # Función: Valida ambiente y antropometría, crea el estudio con referencias guardadas y
+    #     actualiza peso/talla de ficha para próximos estudios.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; carga la medición y muestra aviso de calibración cuando corresponde.
     def start_study(self):
         try:
             environment = self.measurement_environment()
@@ -2076,6 +2500,11 @@ class MainWindow(QMainWindow):
         self.load_study(self.current_session_id)
         self.show_calibration_notice(environment)
 
+    # Función: Cambia el contexto actual, limpia y carga maniobras/curvas/referencias y mediciones
+    #     respiratorias y solicita preparar el equipo para adquirir.
+    # Parámetros:
+    #   session_id: Identificador entero del estudio en SQLite.
+    # Devuelve: None; conserva datos históricos y no sustituye sus resultados por un cálculo nuevo.
     def load_study(self, session_id):
         self.current_session_id = session_id
         session = db.get_session(session_id)
@@ -2134,6 +2563,11 @@ class MainWindow(QMainWindow):
         self._device_requested = True
         self.ensure_study_device()
 
+    # Función: Carga cabecera e informe guardado sin disparar guardados recursivos y actualiza la
+    #     tabla y las curvas antes de mostrar el sumario.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; no requiere que el espirómetro esté conectado.
     def show_summary(self):
         if self.current_session_id is None:
             return
@@ -2148,11 +2582,20 @@ class MainWindow(QMainWindow):
         self.refresh_summary_page()
         self.stack.setCurrentWidget(self.summary_page)
 
+    # Función: Guarda el contenido actual del editor en notes del estudio si hay un estudio activo.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; no modifica mediciones ni selección de curvas.
     def save_summary_report(self):
         if self.current_session_id is None:
             return
         db.update_session_notes(self.current_session_id, self.summary_report_input.toPlainText())
 
+    # Función: Genera un borrador local FVC/SVC/MVV, permite editarlo y lo añade al texto existente
+    #     solo si el usuario acepta.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; cancelar conserva intacto el informe previo.
     def preview_auto_report(self):
         if self.current_session_id is None:
             return
@@ -2186,6 +2629,11 @@ class MainWindow(QMainWindow):
                 self.summary_report_toggle.setChecked(True)
                 self.summary_report_input.setFocus()
 
+    # Función: Guarda el texto y abre vista previa de impresión con el papel configurado y renderer
+    #     compartido.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; la impresión efectiva se controla desde el diálogo de vista previa.
     def preview_report(self):
         if self.current_session_id is None:
             return
@@ -2202,12 +2650,22 @@ class MainWindow(QMainWindow):
         preview.showMaximized()
         preview.exec()
 
+    # Función: Dibuja el payload del estudio en el dispositivo de impresión solicitado.
+    # Parámetros:
+    #   device: QPrinter/QPdfWriter de salida o dispositivo Qt equivalente según la acción.
+    # Devuelve: None; crea/cierra un QPainter sobre el dispositivo sin recalcular resultados.
     def render_report(self, device):
         painter = QPainter(device)
         renderer = SpirometryReportRenderer(self._report_payload())
         renderer.render(painter, QRectF(device.paperRect(QPrinter.Unit.DevicePixel)))
         painter.end()
 
+    # Función: Genera un PDF del estudio con papel configurado y la imagen de firma según la
+    #     elección de esta exportación.
+    # Parámetros:
+    #   path: Ruta del archivo que se lee o escribe; se acepta str o Path según el llamador.
+    #   include_signature: Bool o None; None usa la preferencia persistente de inclusión de imagen.
+    # Devuelve: None; escribe el archivo y propaga errores del sistema/renderer.
     def export_report_pdf(self, path, include_signature=None):
         if include_signature is None:
             include_signature=db.get_setting(report_signature.INCLUDE_SETTING,'0')=='1'
@@ -2219,6 +2677,11 @@ class MainWindow(QMainWindow):
         renderer.render(painter, QRectF(writer.pageLayout().fullRectPixels(writer.resolution())))
         painter.end()
 
+    # Función: Guarda el informe, solicita destino y permite cambiar la inclusión de imagen de firma
+    #     para este PDF, añadiendo extensión si falta.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; cancelar el selector no exporta un archivo.
     def save_report_pdf(self):
         if self.current_session_id is None:
             return
@@ -2247,6 +2710,11 @@ class MainWindow(QMainWindow):
             path += ".pdf"
         self.export_report_pdf(path,include_signature=include_signature)
 
+    # Función: Guarda el texto y solicita destino .hl7 para el estudio actual, conservando decimales
+    #     y el perfil de intercambio del módulo HL7.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; muestra errores de validación/escritura y no envía datos por red.
     def save_study_hl7(self):
         if self.current_session_id is None:
             return
@@ -2268,6 +2736,11 @@ class MainWindow(QMainWindow):
         except (OSError, ValueError) as exc:
             QMessageBox.warning(self, 'Exportar HL7', str(exc))
 
+    # Función: Recupera HTML normalizado, logo y márgenes persistidos para construir informes con la
+    #     misma apariencia.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: Dict de opciones de encabezado y márgenes en mm.
     def _report_appearance(self):
         return {
             "header_html": self._normalize_report_header_html(
@@ -2280,6 +2753,11 @@ class MainWindow(QMainWindow):
             "margin_bottom_mm": self._setting_int("report_margin_bottom_mm", 12),
         }
 
+    # Función: Crea una instantánea independiente de registros, filtros, gráficos y apariencia de
+    #     tendencia para que la impresión no cambie con la interfaz.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: Dict de informe histórico o None si faltan paciente/registros seleccionados.
     def _history_report_payload(self):
         import copy
         page=self.history_page
@@ -2300,12 +2778,21 @@ class MainWindow(QMainWindow):
             'issued_at':datetime.now().strftime('%d/%m/%Y %H:%M'),
         }
 
+    # Función: Configura tamaño de papel, orientación apaisada y márgenes externos cero para que el
+    #     renderer aplique sus márgenes internos.
+    # Parámetros:
+    #   device: QPrinter/QPdfWriter de salida o dispositivo Qt equivalente según la acción.
+    # Devuelve: None; modifica el dispositivo PDF/impresora.
     def _configure_history_device(self,device):
         if isinstance(device,QPrinter):device.setFullPage(True)
         device.setPageSize(self._report_page_size())
         device.setPageOrientation(QPageLayout.Landscape)
         device.setPageMargins(QMarginsF(0,0,0,0),QPageLayout.Millimeter)
 
+    # Función: Captura el payload de tendencia y abre su vista previa de impresión apaisada.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; no abre nada si no hay registros imprimibles.
     def preview_history_report(self):
         payload=self._history_report_payload()
         if payload is None:return
@@ -2318,6 +2805,12 @@ class MainWindow(QMainWindow):
         preview.paintRequested.connect(lambda device:self.render_history_report(device,payload))
         preview.showMaximized();preview.exec()
 
+    # Función: Dibuja la instantánea de tendencia y garantiza cerrar el painter aun si falla el
+    #     renderer.
+    # Parámetros:
+    #   device: QPrinter/QPdfWriter de salida o dispositivo Qt equivalente según la acción.
+    #   payload: Dict de instantánea histórica creado por _history_report_payload.
+    # Devuelve: None; OSError si no puede iniciarse el dispositivo de impresión.
     def render_history_report(self,device,payload):
         from app.history_report import HistoryReportRenderer
         painter=QPainter(device)
@@ -2327,6 +2820,12 @@ class MainWindow(QMainWindow):
             HistoryReportRenderer(payload).render(painter,rect)
         finally:painter.end()
 
+    # Función: Crea un PDF apaisado de tendencia a 144 dpi, usando el payload entregado o la
+    #     selección actual.
+    # Parámetros:
+    #   path: Ruta del archivo que se lee o escribe; se acepta str o Path según el llamador.
+    #   payload: Instantánea opcional de tendencia; None la captura desde la pantalla.
+    # Devuelve: Bool True si se renderiza, False si no hay datos; errores de escritura se propagan.
     def export_history_pdf(self,path,payload=None):
         payload=payload or self._history_report_payload()
         if payload is None:return False
@@ -2336,6 +2835,11 @@ class MainWindow(QMainWindow):
         self.render_history_report(writer,payload)
         return True
 
+    # Función: Solicita destino para la tendencia seleccionada y muestra errores de exportación sin
+    #     cambiar el historial.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; cancelar el selector no genera archivo.
     def save_history_pdf(self):
         payload=self._history_report_payload()
         if payload is None:return
@@ -2349,6 +2853,13 @@ class MainWindow(QMainWindow):
         try:self.export_history_pdf(path,payload)
         except (OSError,RuntimeError) as exc:QMessageBox.warning(self,'Guardar tendencia',str(exc))
 
+    # Función: Reúne resultados formateados, referencias, datos del paciente, informe y gráficos
+    #     renderizados a tamaño de impresión independiente de la pantalla.
+    # Parámetros:
+    #   include_signature: Bool que incluye la imagen de firma en el PDF/payload; no es firma
+    #     criptográfica.
+    # Devuelve: Dict consumido por SpirometryReportRenderer; incluye páginas SVC/MVV solo cuando hay
+    #     curvas/resultados incluidos.
     def _report_payload(self, *, include_signature=False):
         self.refresh_summary_page()
         patient = db.get_patient(self.current_patient_id)
@@ -2417,6 +2928,11 @@ class MainWindow(QMainWindow):
             "report_text": self.summary_report_input.toPlainText(),
         }
 
+    # Función: Renderiza las curvas respiratorias elegidas por prueba/fase, con marcas y
+    #     referencias, en imágenes para el informe.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: Lista de dicts con kind, phase, QImage, result y texto de referencia.
     def _respiratory_report_charts(self):
         records=db.list_respiratory_measurements(self.current_session_id)
         result=[]
@@ -2441,6 +2957,12 @@ class MainWindow(QMainWindow):
                     'reference':reference_description(db.get_session(self.current_session_id)) or 'Sin referencia SVC/MVV configurada'})
         return result
 
+    # Función: Selecciona por fase la SVC o MVV incluida con mayor valor principal y resultado
+    #     disponible.
+    # Parámetros:
+    #   records: Mediciones respiratorias deserializadas del estudio.
+    #   kind: svc o mvv, usado como filtro y clave de valor principal.
+    # Devuelve: Lista de dicts kind/phase/result; puede estar vacía.
     @staticmethod
     def _respiratory_curve_entries(records,kind):
         entries=[]
@@ -2452,6 +2974,13 @@ class MainWindow(QMainWindow):
                 entries.append({'kind':kind,'phase':phase,'result':record['result']})
         return entries
 
+    # Función: Configura curvas, signos, colores PRE/POST, marcas y niveles IC/ERV de un gráfico
+    #     común respiratorio.
+    # Parámetros:
+    #   chart: CurveWidget que recibe coordenadas y estilos de presentación.
+    #   entries: Mediciones seleccionadas con phase y result.
+    #   kind: svc o mvv; define extensión temporal y referencias de nivel.
+    # Devuelve: Lista de dicts de leyenda label/color.
     @staticmethod
     def _configure_respiratory_chart(chart,entries,kind):
         curves=[];markers=[];levels=[];legend=[]
@@ -2469,6 +2998,15 @@ class MainWindow(QMainWindow):
         chart.set_time_markers(markers);chart.set_reference_levels(levels)
         return legend
 
+    # Función: Construye una página por prueba respiratoria con tabla filtrada, curva compuesta
+    #     PRE/POST, avisos y pie específico.
+    # Parámetros:
+    #   entries: Entradas de gráficos respiratorios con kind/phase/result.
+    #   headers: Encabezados de tabla del sumario.
+    #   rows: Matriz de textos del sumario de todos los parámetros.
+    #   red_cells: Matriz booleana que identifica el resaltado clínico ya decidido para cada celda.
+    #   session: Registro del estudio (mapping/Row): fecha, antropometría, notas y procedencia.
+    # Devuelve: Lista de payloads de página, sin duplicar pruebas por fase.
     def _respiratory_report_pages(self,entries,headers,rows,red_cells,session):
         pages=[]
         labels={'svc':{'SVC (L)','IC (L)','ERV (L)','VT SVC (L)','EVC (L)','IVC (L)',
@@ -2494,6 +3032,13 @@ class MainWindow(QMainWindow):
                               r['included'] and r['result'].get(kind) is not None],parameters)})
         return pages
 
+    # Función: Resume referencias, equipo y versión de la página, distinguiendo estudios de jeringa
+    #     e importados y evitando trazas USB largas.
+    # Parámetros:
+    #   session: Registro del estudio (mapping/Row): fecha, antropometría, notas y procedencia.
+    #   results: Resultados incluidos de la prueba que aporta procedencia del equipo.
+    #   parameters: Claves de parámetros cuya referencia corresponde a esta página.
+    # Devuelve: Dict references/equipment/software.
     def _report_footer(self,session,results,parameters):
         source=json.loads(session['source_json'] or '{}')
         patient=db.get_patient(self.current_patient_id)
@@ -2508,6 +3053,10 @@ class MainWindow(QMainWindow):
                             set(parameters)&set(FVC_PARAMETERS) else 'Referencias: sin referencia seleccionada.')
         return {'references':references,'equipment':equipment_label(results),'software':APP_NAME+' '+__version__}
 
+    # Función: Traduce el nombre guardado del papel a su identificador Qt.
+    # Parámetros:
+    #   name: Nombre A4, Legal o Letter.
+    # Devuelve: QPageSize.PageSizeId; A4 como respaldo.
     @staticmethod
     def _page_size_id(name):
         return {
@@ -2516,9 +3065,18 @@ class MainWindow(QMainWindow):
             "Letter": QPageSize.Letter,
         }.get(name, QPageSize.A4)
 
+    # Función: Construye el tamaño de página desde el ajuste persistente.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: QPageSize del papel seleccionado.
     def _report_page_size(self):
         return QPageSize(self._page_size_id(db.get_setting("report_paper_size", "A4")))
 
+    # Función: Lee un ajuste entero con recuperación segura ante texto inválido o ausencia.
+    # Parámetros:
+    #   key: Clave interna del parámetro o ajuste que se consulta.
+    #   default: Entero de respaldo para una clave ausente/inválida.
+    # Devuelve: Entero guardado o default.
     @staticmethod
     def _setting_int(key, default):
         try:
@@ -2526,6 +3084,11 @@ class MainWindow(QMainWindow):
         except (TypeError, ValueError):
             return default
 
+    # Función: Extrae solo FVC, FEV1, cociente y FEF25–75 de las filas formateadas para el gráfico
+    #     de z-score impreso.
+    # Parámetros:
+    #   rows: Matriz del sumario con z-scores en columnas 4 y 7.
+    # Devuelve: Lista (etiqueta, z PRE o None, z POST o None).
     @staticmethod
     def _report_zscore_rows(rows):
         wanted = {"FVC", "FEV1", "FEV1/FVC", "FEF 25-75"}
@@ -2536,6 +3099,10 @@ class MainWindow(QMainWindow):
             result.append((row[0], MainWindow._parse_optional_float(row[4]), MainWindow._parse_optional_float(row[7])))
         return result
 
+    # Función: Convierte texto de celda a float sin interpretar el guion de dato ausente como cero.
+    # Parámetros:
+    #   value: Valor que se presenta o convierte; None representa un dato ausente.
+    # Devuelve: Float o None si el tipo/formato no es convertible.
     @staticmethod
     def _parse_optional_float(value):
         try:
@@ -2543,18 +3110,35 @@ class MainWindow(QMainWindow):
         except (TypeError, ValueError):
             return None
 
+    # Función: Activa negrita en la fuente de una celda sin modificar los demás atributos de fuente.
+    # Parámetros:
+    #   item: QTableWidgetItem de la celda afectada, con su fila/columna y estado actuales.
+    # Devuelve: None.
     @staticmethod
     def _set_bold(item):
         font = QFont(item.font())
         font.setBold(True)
         item.setFont(font)
 
+    # Función: Inserta en tabla todas las FVC guardadas del estudio y sincroniza el avance PRE/POST
+    #     persistido.
+    # Parámetros:
+    #   patient: Registro del paciente (mapping/Row): identificación, sexo, nacimiento y etnia.
+    #   session: Registro del estudio (mapping/Row): fecha, antropometría, notas y procedencia.
+    # Devuelve: None; cada fila conserva su estado de inclusión/impresión y procedencia.
     def load_saved_maneuvers(self, patient, session):
         maneuvers = db.list_maneuvers_for_session(self.current_session_id)
         for maneuver in maneuvers:
             self._insert_saved_maneuver_row(maneuver, patient, session)
         self.set_study_phase()
 
+    # Función: Presenta una FVC guardada con referencias/avisos actuales y registra sus curvas
+    #     proyectadas, fase y selección en los mapas de interfaz.
+    # Parámetros:
+    #   maneuver: Fila/mapping de maniobra FVC con ID, métricas, fase y JSON de procesamiento.
+    #   patient: Registro del paciente (mapping/Row): identificación, sexo, nacimiento y etnia.
+    #   session: Registro del estudio (mapping/Row): fecha, antropometría, notas y procedencia.
+    # Devuelve: None; no reescribe la medición histórica.
     def _insert_saved_maneuver_row(self, maneuver, patient, session):
         processing = quality_processing(maneuver)
         if (processing.get('device') or {}).get('driver_id') == 'mir-minispir-ii':
@@ -2623,6 +3207,11 @@ class MainWindow(QMainWindow):
         self.refresh_curve_row_colors()
         self.refresh_visible_curves()
 
+    # Función: Alterna la acción de captura FVC entre solicitar parada e intentar iniciar una nueva
+    #     maniobra.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; las operaciones USB quedan en el worker.
     def toggle_maneuver(self):
         if self.capture_active and self.worker is not None:
             self.worker.stop()
@@ -2631,19 +3220,38 @@ class MainWindow(QMainWindow):
             return
         self.start_maneuver()
 
+    # Función: Traduce Espacio al botón de maniobra solo en la página FVC y cuando la acción está
+    #     habilitada.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None.
     def space_maneuver(self):
         if self.stack.currentWidget() == self.measurement_page and self.maneuver_button.isEnabled():
             self.maneuver_button.click()
 
+    # Función: Guarda en la página respiratoria propietaria el tiempo de esfuerzo confirmado por el
+    #     worker.
+    # Parámetros:
+    #   marker_time: Inicio de esfuerzo marcado, en segundos relativos, o None si no existe marca.
+    # Devuelve: None.
     def additional_effort_marked(self, marker_time):
         if self._capture_page is not None:
             self._capture_page.mark_time=marker_time
 
+    # Función: Carga y muestra SVC/MVV si no hay otra captura activa.
+    # Parámetros:
+    #   page: RespiratoryPage SVC/MVV propietaria de la captura o vista solicitada.
+    # Devuelve: None; no inicia una maniobra automáticamente.
     def open_additional_measurement(self, page):
         if self.capture_active:return
         page.load()
         self.stack.setCurrentWidget(page)
 
+    # Función: Bloquea cambios de página/fase durante una captura y sincroniza las acciones
+    #     respiratorias.
+    # Parámetros:
+    #   locked: Bool; True impide navegar mientras adquiere.
+    # Devuelve: None.
     def lock_capture_navigation(self, locked):
         self.phase_selector.setEnabled(not locked)
         for button in (self.measurement_tab,self.svc_tab,self.mvv_tab,self.measurement_summary_tab,
@@ -2651,6 +3259,11 @@ class MainWindow(QMainWindow):
             button.setEnabled(not locked)
         for page in (self.svc_page,self.mvv_page):page.sync()
 
+    # Función: Comprueba equipo listo, fase y ambiente e inicia SVC/MVV desde su página, reiniciando
+    #     solo el estado provisional de esa captura.
+    # Parámetros:
+    #   page: RespiratoryPage SVC/MVV propietaria de la captura o vista solicitada.
+    # Devuelve: None; no inicia si falta capacidad, conexión o condiciones válidas.
     def start_additional_capture(self, page):
         if self.capture_active:return
         if not self.supports_measurement(page.kind):return
@@ -2675,12 +3288,22 @@ class MainWindow(QMainWindow):
             direction=page.svc_direction() if page.kind=='svc' else 'evc',
             target_seconds=page.option.currentData() if page.kind=='mvv' else 12)
 
+    # Función: Solicita al driver la política ambiental del paciente/jeringa de la ficha activa sin
+    #     abrir otro transporte.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: Dict de ambiente; ValueError si no hay paciente o condiciones necesarias.
     def measurement_environment(self):
         patient = db.get_patient(self.current_patient_id)
         if patient is None:
             raise ValueError("Seleccioná una ficha de paciente")
         return create_driver(self.driver_id).environment_for_patient(bool(patient['no_btps']))
 
+    # Función: Muestra una recomendación de calibración como máximo una vez por combinación de
+    #     estudio y fecha de calibración.
+    # Parámetros:
+    #   environment: Dict del contexto ambiental; se conserva con la medición para trazabilidad.
+    # Devuelve: None; no impide por sí sola continuar con la última calibración disponible.
     def show_calibration_notice(self, environment):
         notice = environment.get('calibration_notice')
         key = (self.current_session_id, environment.get('calibration_date'))
@@ -2688,6 +3311,11 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "Calibración diaria recomendada", notice, QMessageBox.Ok)
             self._calibration_notice_key = key
 
+    # Función: Habilita atajos/contexto y solicita preparar el equipo en páginas de adquisición o
+    #     cerrar la sesión al abandonarlas.
+    # Parámetros:
+    #   _args: Argumentos de señal Qt recibidos e ignorados por el callback.
+    # Devuelve: None; permite revisar el sumario sin conexión.
     def study_screen_changed(self, *_args):
         self.maneuver_space_shortcut.setEnabled(self.stack.currentWidget() == self.measurement_page)
         self._device_requested = (self.stack.currentWidget() in (self.measurement_page,self.svc_page,self.mvv_page)
@@ -2699,6 +3327,11 @@ class MainWindow(QMainWindow):
             self.worker.shutdown()
         self.update_device_indicator()
 
+    # Función: Crea y conecta el hilo/worker de estudio cuando se necesita y no hay conflicto,
+    #     preservando identidad de estudio y modo soportado.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; la apertura/preparación USB sucede en el worker.
     def ensure_study_device(self):
         if not self._device_requested:
             return
@@ -2745,6 +3378,11 @@ class MainWindow(QMainWindow):
         self.update_device_indicator()
         self.thread.start()
 
+    # Función: Habilita captura y cero solo si la confirmación del worker corresponde al estudio
+    #     todavía activo.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; limpia el aviso de conexión y sincroniza SVC/MVV.
     def study_device_ready(self):
         if not self._device_requested or self._device_study_id != self.current_session_id:
             return
@@ -2757,6 +3395,10 @@ class MainWindow(QMainWindow):
         for page in (self.svc_page,self.mvv_page):page.sync()
         self.update_device_indicator()
 
+    # Función: Solicita un nuevo cero fuera de captura o inicia la preparación si aún no hay worker.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; bloquea captura hasta recibir ready.
     def repeat_zero(self):
         if self.capture_active:
             return
@@ -2775,6 +3417,11 @@ class MainWindow(QMainWindow):
         for page in (self.svc_page,self.mvv_page):page.sync()
         self.worker.zero()
 
+    # Función: Invalida disponibilidad, cierra el estado de captura de interfaz y muestra
+    #     desconexión sin permitir nuevas maniobras.
+    # Parámetros:
+    #   message: Descripción de desconexión emitida por el driver/worker.
+    # Devuelve: None; conserva las mediciones ya guardadas.
     def study_device_disconnected(self, message):
         self._usb_last_attempt=None
         self._device_requested = False
@@ -2786,6 +3433,12 @@ class MainWindow(QMainWindow):
         for page in (self.svc_page,self.mvv_page):page.status.setText(message)
         self.update_device_indicator()
 
+    # Función: Registra el fallo de preparación del equipo y delega su presentación al manejador de
+    #     errores de medición.
+    # Parámetros:
+    #   trace: Traceback o descripción textual de un fallo del worker; se traduce a un mensaje para
+    #     el operador.
+    # Devuelve: None.
     def study_device_failed(self, trace):
         self._device_requested = False
         self.device_ready = False
@@ -2794,6 +3447,14 @@ class MainWindow(QMainWindow):
         self.update_device_indicator()
         self.measurement_failed(trace)
 
+    # Función: Guarda resultados recibidos solo si la sesión sigue perteneciendo al estudio actual,
+    #     derivando SVC/MVV a su almacenamiento y FVC a su manejador.
+    # Parámetros:
+    #   samples: Secuencia de muestras de adquisición que se serializa o procesa sin cambiar el
+    #     original.
+    #   params: Dict final del driver o None si no hubo maniobra calculable.
+    # Devuelve: None; una captura respiratoria sin resultado completo se conserva sin inclusión
+    #     cuando corresponde.
     def study_capture_finished(self, samples, params):
         if self._device_requested and self._device_study_id == self.current_session_id:
             if self._capture_page is not None:
@@ -2809,6 +3470,11 @@ class MainWindow(QMainWindow):
             else:
                 self.measurement_finished(samples, params)
 
+    # Función: Restablece controles/navegación, detiene el temporizador y limpia la página
+    #     propietaria al terminar una captura.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; habilita otra maniobra solo si el equipo sigue listo.
     def capture_closed(self):
         self.capture_active = False
         self.update_device_indicator()
@@ -2826,6 +3492,11 @@ class MainWindow(QMainWindow):
         self.zero_button.setEnabled(self.device_ready and bool(descriptor and descriptor.can_zero))
         self.update_maneuver_buttons()
 
+    # Función: Valida FVC, fase, conexión y contexto y lanza una captura nueva, limpiando únicamente
+    #     trazos y calidad provisionales.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; conserva curvas y mediciones previas del estudio.
     def start_maneuver(self):
         if self.capture_active:
             return
@@ -2862,12 +3533,22 @@ class MainWindow(QMainWindow):
             (f" · calibración {environment['calibration_date']}" if 'calibration_date' in environment else ""))
         self.worker.start_capture(environment)
 
+    # Función: Actualiza la etiqueta de segundos desde el comienzo registrado de la maniobra usando
+    #     reloj monotónico.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; no actúa si aún no hay hora de inicio.
     def update_elapsed_time(self):
         if self.maneuver_started_at is None:
             return
         elapsed = int(time.monotonic() - self.maneuver_started_at)
         self.elapsed_label.setText(f"{elapsed} s")
 
+    # Función: Inicia el contador visual una sola vez al detectar esfuerzo durante una captura
+    #     activa.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; configura el timer a 250 ms.
     def maneuver_detected(self):
         self.update_device_indicator()
         if self.capture_active and self.maneuver_started_at is None:
@@ -2875,6 +3556,11 @@ class MainWindow(QMainWindow):
             self.elapsed_label.setText("0 s")
             self.elapsed_timer.start(250)
 
+    # Función: Enruta el avance a SVC/MVV o superpone la curva provisional FVC con color propio a
+    #     las ya guardadas.
+    # Parámetros:
+    #   vol_curve: Curva provisional de tripletas (tiempo s, volumen L, flujo L/s).
+    # Devuelve: None; la VT MIR viva permanece explícitamente estimada hasta el resultado final.
     def update_live_curve(self, vol_curve):
         if self._capture_page is not None:
             self._capture_page.progress(vol_curve)
@@ -2891,6 +3577,13 @@ class MainWindow(QMainWindow):
             self.volume_time_chart.set_curve_styles([*self.study_volume_time_colors,live_color],len(volume_curves)-1)
             self.volume_time_chart.set_curves(volume_curves)
 
+    # Función: Añade calidad MIR contextual cuando procede y guarda la FVC con sus muestras,
+    #     actualizando tabla, curvas, referencias y feedback.
+    # Parámetros:
+    #   samples: Secuencia de muestras de adquisición que se serializa o procesa sin cambiar el
+    #     original.
+    #   params: Dict FVC calculado/recuperado o None si no hubo resultado.
+    # Devuelve: None; informa ausencia de esfuerzo sin crear una maniobra válida ficticia.
     def measurement_finished(self, samples, params):
         if params and (params.get('device') or {}).get('driver_id') == 'mir-minispir-ii':
             from app.devices.mir_quality import annotate_for_study
@@ -2971,6 +3664,11 @@ class MainWindow(QMainWindow):
         self.refresh_study_summary(notify=True)
         self.update_maneuver_buttons()
 
+    # Función: Pide confirmación y elimina de la base las FVC excluidas, limpiando sus filas y
+    #     curvas de la interfaz.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; cancelar conserva todas las maniobras.
     def delete_excluded_maneuvers(self):
         rows_to_delete = [
             row
@@ -3002,6 +3700,11 @@ class MainWindow(QMainWindow):
         self.refresh_study_summary()
         self.update_maneuver_buttons()
 
+    # Función: Persiste cambios manuales de inclusión o impresión y recalcula la presentación;
+    #     ignora filas especiales y cambios programáticos.
+    # Parámetros:
+    #   item: QTableWidgetItem de la celda afectada, con su fila/columna y estado actuales.
+    # Devuelve: None.
     def maneuver_item_changed(self, item):
         if self.updating_maneuver_table or item.column() not in {2, 3}:
             return
@@ -3025,9 +3728,18 @@ class MainWindow(QMainWindow):
         self.refresh_study_summary()
         self.update_maneuver_buttons()
 
+    # Función: Aplica la fase elegida en el selector FVC a todas las páginas del estudio.
+    # Parámetros:
+    #   _args: Argumentos de señal Qt recibidos e ignorados por el callback.
+    # Devuelve: None.
     def phase_changed(self, *_args):
         self.set_study_phase(self.phase_selector.currentData())
 
+    # Función: Sincroniza los selectores PRE/POST y persiste el inicio de POST; una vez iniciado
+    #     POST impide regresar a PRE.
+    # Parámetros:
+    #   phase: pre, post o None; None usa PRE salvo que POST ya esté iniciado.
+    # Devuelve: None; durante captura conserva la fase activa.
     def set_study_phase(self, phase=None):
         if self.current_session_id is None:return
         if self.capture_active:phase=self.current_phase
@@ -3047,6 +3759,10 @@ class MainWindow(QMainWindow):
         self.apply_maneuver_table_view()
         self.update_session_feedback()
 
+    # Función: Habilita Borrar excluidas únicamente cuando hay alguna FVC sin incluir en la tabla.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None.
     def update_maneuver_buttons(self):
         has_excluded = any(
             self._row_is_maneuver(r) and self.maneuver_table.item(r, 2).checkState() != Qt.Checked
@@ -3055,11 +3771,20 @@ class MainWindow(QMainWindow):
         if hasattr(self, "delete_button"):
             self.delete_button.setEnabled(has_excluded)
 
+    # Función: Asigna colores por orden de adquisición, manteniendo la identidad de la curva aunque
+    #     cambie el orden de la tabla.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: Dict de ID de maniobra a color de CURVE_COLORS.
     def maneuver_colors(self):
         # Curve identity/colors follow acquisition order, independently of table ranking.
         ids = list(self.maneuver_phase)
         return {key: CURVE_COLORS[i % len(CURVE_COLORS)] for i, key in enumerate(ids)}
 
+    # Función: Redibuja el indicador de color de cada maniobra con la paleta estable por ID.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; las filas de encabezado y resumen no reciben indicador.
     def refresh_curve_row_colors(self):
         colors = self.maneuver_colors()
         for row in range(self.maneuver_table.rowCount()):
@@ -3075,6 +3800,11 @@ class MainWindow(QMainWindow):
                 painter.end()
                 self.maneuver_table.item(row, 1).setIcon(QIcon(swatch))
 
+    # Función: Muestra las FVC incluidas y la fila activa aunque esté excluida, con colores estables
+    #     y regiones de calidad de la maniobra activa.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; actualiza los gráficos FV y VT y sus listas de curvas.
     def refresh_visible_curves(self):
         ids = [key for key in self.maneuver_curves if self.maneuver_selected.get(key, False)]
         selected_row = self.maneuver_table.currentRow()
@@ -3111,6 +3841,11 @@ class MainWindow(QMainWindow):
         self.flow_volume_chart.set_quality_regions(plot_regions(params, acquisition=True))
         self.volume_time_chart.set_quality_regions(plot_regions(params))
 
+    # Función: Crea o rellena una fila especial de predichos y referencias, sin convertirla en una
+    #     maniobra seleccionable.
+    # Parámetros:
+    #   row: Índice de fila existente o None para agregarla al final.
+    # Devuelve: None.
     def add_predicted_row(self,row=None):
         if row is None:
             row = self.maneuver_table.rowCount()
@@ -3150,6 +3885,10 @@ class MainWindow(QMainWindow):
             self.maneuver_table.setItem(row, col, item)
         self.updating_maneuver_table = False
 
+    # Función: Añade una fila separadora PRE o POST con fondo propio y sin ID de maniobra.
+    # Parámetros:
+    #   phase: Fase del estudio: pre o post.
+    # Devuelve: None.
     def add_phase_header_row(self, phase):
         row = self.maneuver_table.rowCount()
         self.maneuver_table.insertRow(row)
@@ -3164,6 +3903,10 @@ class MainWindow(QMainWindow):
             self.maneuver_table.setItem(row, col, item)
         self.updating_maneuver_table = False
 
+    # Función: Añade la fila de mejores valores de la fase, inicialmente sin resultados.
+    # Parámetros:
+    #   phase: Fase del estudio: pre o post.
+    # Devuelve: None; usa la etiqueta ATS para PRE y Compuesto para POST.
     def add_phase_summary_row(self, phase):
         row = self.maneuver_table.rowCount()
         self.maneuver_table.insertRow(row)
@@ -3182,10 +3925,19 @@ class MainWindow(QMainWindow):
             self.maneuver_table.setItem(row, col, item)
         self.updating_maneuver_table = False
 
+    # Función: Distingue una maniobra real de los encabezados y resúmenes por su ID en la columna
+    #     oculta.
+    # Parámetros:
+    #   row: Índice de fila, desde cero, en la tabla de maniobras.
+    # Devuelve: Bool; False si no existe celda o está vacía.
     def _row_is_maneuver(self, row):
         item = self.maneuver_table.item(row, 0)
         return item is not None and bool(item.text())
 
+    # Función: Busca la fila de resumen identificada por ATS o Compuesto.
+    # Parámetros:
+    #   phase: Fase del estudio: pre o post.
+    # Devuelve: Índice de fila o rowCount() si no existe.
     def _phase_summary_row(self, phase):
         label = "ATS" if phase == "pre" else "Compuesto"
         for row in range(self.maneuver_table.rowCount()):
@@ -3194,6 +3946,12 @@ class MainWindow(QMainWindow):
                 return row
         return self.maneuver_table.rowCount()
 
+    # Función: Reordena FVC, actualiza referencias del paciente y mejores valores por fase,
+    #     selección de impresión, porcentajes, colores y sumario.
+    # Parámetros:
+    #   notify: Bool; permite avisar acústicamente cuando una fase pasa por primera vez a estado
+    #     listo.
+    # Devuelve: None; no altera las muestras originales y no actúa sin estudio.
     def refresh_study_summary(self, notify=False):
         if self.current_session_id is None:
             return
@@ -3279,6 +4037,13 @@ class MainWindow(QMainWindow):
         self.apply_maneuver_table_view()
         self.update_session_feedback(maneuvers, notify=notify)
 
+    # Función: Evalúa calidad y repetibilidad de la sesión con la edad del paciente, actualiza el
+    #     indicador y opcionalmente avisa al alcanzar el objetivo.
+    # Parámetros:
+    #   maneuvers: Lista ya cargada de maniobras o None para consultarlas.
+    #   notify: Bool; permite avisar acústicamente cuando una fase pasa por primera vez a estado
+    #     listo.
+    # Devuelve: None; el sonido requiere notify y una transición al estado listo.
     def update_session_feedback(self, maneuvers=None, notify=False):
         if self.current_session_id is None:
             return
@@ -3302,12 +4067,21 @@ class MainWindow(QMainWindow):
         if notify and result['ready'] and not previous:
             QApplication.beep()
 
+    # Función: Ordena únicamente las maniobras de cada fase por FVC + FEV1 descendente, conservando
+    #     selección e identidad de colores.
+    # Parámetros:
+    #   maneuvers_by_id: Dict ID a registro FVC usado para calcular la puntuación.
+    # Devuelve: None.
     def rank_maneuver_rows(self, maneuvers_by_id):
         """Order only the maneuver rows in each phase by descending FVC + FEV1."""
         table=self.maneuver_table
         current=table.currentRow()
         selected=int(table.item(current,0).text()) if self._row_is_maneuver(current) else None
         changed=False
+        # Función: Obtiene la puntuación de la maniobra de una fila para ordenar dentro de su fase.
+        # Parámetros:
+        #   row: Índice de fila, desde cero, en la tabla de maniobras.
+        # Devuelve: Suma FVC + FEV1 en L o menos infinito si falta algún valor finito.
         def score(row):
             maneuver=maneuvers_by_id[int(table.item(row,0).text())]
             values=(maneuver['fvc'],maneuver['fev1'])
@@ -3326,11 +4100,24 @@ class MainWindow(QMainWindow):
         if changed:
             self.refresh_visible_curves()
 
+    # Función: Busca la maniobra incluida con el mayor valor disponible de un parámetro.
+    # Parámetros:
+    #   maneuvers: Lista de maniobras FVC del estudio; el llamador filtra fase/inclusión donde
+    #     corresponda.
+    #   key: Clave interna del parámetro o ajuste que se consulta.
+    # Devuelve: Registro de maniobra o None si no hay candidatas.
     @staticmethod
     def _best_metric(maneuvers, key):
         valid = [m for m in maneuvers if m[key] is not None and metric_eligible(m, key)]
         return max(valid, key=lambda m: m[key]) if valid else None
 
+    # Función: Resume cantidad seleccionada, mejores FVC/FEV1 y diferencia entre las dos mejores de
+    #     cada métrica.
+    # Parámetros:
+    #   label: Etiqueta legible de fase para anteponer al resumen.
+    #   maneuvers: Lista de maniobras FVC del estudio; el llamador filtra fase/inclusión donde
+    #     corresponda.
+    # Devuelve: Texto de fase; la comprobación simple de repetibilidad usa 150 mL.
     def _phase_summary(self, label, maneuvers):
         fvc_values = sorted((m["fvc"] for m in maneuvers if m["fvc"] is not None and metric_eligible(m, "fvc")), reverse=True)
         fev1_values = sorted((m["fev1"] for m in maneuvers if m["fev1"] is not None and metric_eligible(m, "fev1")), reverse=True)
@@ -3345,10 +4132,27 @@ class MainWindow(QMainWindow):
             parts.append(f"rep {'OK' if fvc_diff <= 0.150 and fev1_diff <= 0.150 else 'repetir'}")
         return " ".join(parts)
 
+    # Función: Calcula el cambio relativo respecto del valor basal, conservando decimales internos.
+    # Parámetros:
+    #   baseline: Valor basal numérico.
+    #   value: Valor de comparación en la misma unidad.
+    # Devuelve: Porcentaje numérico; 0.0 si el basal es cero o ausente.
     @staticmethod
     def _percent_change(baseline, value):
         return ((value - baseline) / baseline) * 100 if baseline else 0.0
 
+    # Función: Escribe los mejores valores independientes, su cociente, referencias y cambios en la
+    #     fila de resumen de una fase.
+    # Parámetros:
+    #   phase: Fase del estudio: pre o post.
+    #   best_fvc: Registro con mayor FVC incluida o None.
+    #   best_fev1: Registro con mayor FEV1 incluido o None.
+    #   best_fef2575: Registro con mayor FEF25–75 incluido o None.
+    #   best_pef: Registro con mayor PEF incluido o None.
+    #   baseline_fvc: Mejor registro PRE de FVC para comparar POST o None.
+    #   baseline_fev1: Mejor registro PRE de FEV1 para comparar POST o None.
+    #   baseline_fef2575: Mejor registro PRE de FEF25–75 para comparar POST o None.
+    # Devuelve: None; no actúa si aún no existe la fila.
     def _update_phase_summary_row(self, phase, best_fvc, best_fev1, best_fef2575, best_pef, baseline_fvc, baseline_fev1, baseline_fef2575):
         row = self._phase_summary_row(phase)
         if row >= self.maneuver_table.rowCount():
@@ -3383,6 +4187,13 @@ class MainWindow(QMainWindow):
         self._color_reference_cells(self.maneuver_table, row, parameters, references,
             {'fvc':(4,5,6), 'fev1':(7,8,9), 'fev1_fvc':(10,11), 'fef2575':(12,13,14)})
 
+    # Función: Compone el porcentaje del predicho y, cuando hay basal, el cambio relativo entre
+    #     maniobras.
+    # Parámetros:
+    #   maneuver: Fila/mapping de maniobra FVC con ID, métricas, fase y JSON de procesamiento.
+    #   baseline: Registro basal de la misma métrica o None.
+    #   key: Clave interna del parámetro o ajuste que se consulta.
+    # Devuelve: Texto con porcentajes enteros o guion sin maniobra.
     def _summary_percent(self, maneuver, baseline, key):
         if not maneuver:
             return "-"
@@ -3392,12 +4203,23 @@ class MainWindow(QMainWindow):
         change = self._percent_change(baseline[key], maneuver[key])
         return f"{predicted_percent} ({format_percent(change,signed=True)})"
 
+    # Función: Calcula y formatea el porcentaje del predicho actual para una métrica de la maniobra.
+    # Parámetros:
+    #   maneuver: Fila/mapping de maniobra FVC con ID, métricas, fase y JSON de procesamiento.
+    #   key: Clave interna del parámetro o ajuste que se consulta.
+    # Devuelve: Porcentaje entero como texto, o guion sin valor/predicho válido.
     def _metric_percent_of_predicted(self, maneuver, key):
         predicted = (self.predicted_values or {}).get(key)
         if not predicted or maneuver[key] is None:
             return "-"
         return format_percent((maneuver[key] / predicted) * 100)
 
+    # Función: Conserva la curva incluida elegida para imprimir o selecciona una de las mejores por
+    #     fase, priorizando ausencia de alertas.
+    # Parámetros:
+    #   best_ids: Dict (fase, métrica) a ID de las mejores maniobras.
+    #   maneuvers_by_id: Dict ID a registro para comprobar calidad e inclusión.
+    # Devuelve: None; persiste la selección de impresión.
     def _ensure_print_selection(self, best_ids, maneuvers_by_id):
         for phase in ("pre", "post"):
             selected_row = self._current_print_row(phase)
@@ -3422,6 +4244,10 @@ class MainWindow(QMainWindow):
             preferred_row = self._row_for_maneuver(preferred_id) if preferred_id is not None else None
             self._set_print_row(preferred_row, phase)
 
+    # Función: Localiza la maniobra marcada para imprimir dentro de una fase.
+    # Parámetros:
+    #   phase: Fase del estudio: pre o post.
+    # Devuelve: Índice de fila o None.
     def _current_print_row(self, phase):
         for row in range(self.maneuver_table.rowCount()):
             if (
@@ -3432,16 +4258,30 @@ class MainWindow(QMainWindow):
                 return row
         return None
 
+    # Función: Recupera la fase asociada al ID de una fila de maniobra.
+    # Parámetros:
+    #   row: Índice de una fila real con ID; no debe ser encabezado ni resumen.
+    # Devuelve: pre, post o None si el ID no tiene fase registrada.
     def _phase_for_row(self, row):
         maneuver_id = int(self.maneuver_table.item(row, 0).text())
         return self.maneuver_phase.get(maneuver_id)
 
+    # Función: Busca en la tabla la fila de una maniobra por su ID persistente.
+    # Parámetros:
+    #   maneuver_id: Identificador entero de la maniobra FVC almacenada.
+    # Devuelve: Índice de fila o None si no está cargada.
     def _row_for_maneuver(self, maneuver_id):
         for row in range(self.maneuver_table.rowCount()):
             if self._row_is_maneuver(row) and int(self.maneuver_table.item(row, 0).text()) == maneuver_id:
                 return row
         return None
 
+    # Función: Marca una única curva para imprimir por fase y guarda la elección evitando señales
+    #     recursivas de tabla.
+    # Parámetros:
+    #   row: Índice de maniobra elegida o None para quitar la selección de esa fase.
+    #   phase: Fase del estudio: pre o post.
+    # Devuelve: None.
     def _set_print_row(self, row, phase):
         maneuver_id = None
         self.updating_maneuver_table = True
@@ -3455,6 +4295,11 @@ class MainWindow(QMainWindow):
         self.updating_maneuver_table = False
         db.set_print_selected(self.current_session_id, phase, maneuver_id)
 
+    # Función: Alterna la altura de la tabla entre vista compacta y todas sus filas, actualizando
+    #     texto y ayuda del botón.
+    # Parámetros:
+    #   _args: Argumentos de señal Qt recibidos e ignorados por el callback.
+    # Devuelve: None; conserva un mínimo de altura de 70 píxeles.
     def apply_summary_table_view(self, *_args):
         expanded = self.summary_table_toggle.isChecked()
         self.summary_table_toggle.setText('Contraer tabla' if expanded else 'Expandir tabla')
@@ -3465,6 +4310,11 @@ class MainWindow(QMainWindow):
                   2*self.summary_table.frameWidth()+4) if expanded else 190
         self.summary_table.setFixedHeight(max(height, 70))
 
+    # Función: Reconstruye valores y curvas del sumario con FVC incluidas y resultados SVC/MVV
+    #     disponibles, referencias guardadas y formato de presentación.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; no recalcula ni sustituye muestras históricas.
     def refresh_summary_page(self):
         if self.current_session_id is None or not hasattr(self, "summary_table"):
             return
@@ -3573,6 +4423,11 @@ class MainWindow(QMainWindow):
         self.summary_zscore_chart.threshold_label = "z = −1.645" if imported else "LLN"
         self.summary_zscore_chart.update()
 
+    # Función: Lee de la tabla las filas de FVC, FEV1, cociente y FEF25–75 para el gráfico de
+    #     z-score.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: Lista de tuplas (etiqueta, z PRE o None, z POST o None).
     def _summary_zscore_rows(self):
         wanted = {"FVC", "FEV1", "FEV1/FVC", "FEF 25-75"}
         rows = []
@@ -3591,10 +4446,21 @@ class MainWindow(QMainWindow):
             )
         return rows
 
+    # Función: Delega la composición de mejores parámetros FVC al mismo resumen usado por la
+    #     tendencia.
+    # Parámetros:
+    #   maneuvers: Lista de maniobras FVC del estudio; el llamador filtra fase/inclusión donde
+    #     corresponda.
+    # Devuelve: Dict de métricas del resumen FVC.
     def _summary_best_values(self, maneuvers):
         from app.history import fvc_summary
         return fvc_summary(maneuvers)
 
+    # Función: Obtiene la referencia del estudio para un valor y formatea su z-score.
+    # Parámetros:
+    #   key: Clave interna del parámetro o ajuste que se consulta.
+    #   value: Valor que se presenta o convierte; None representa un dato ausente.
+    # Devuelve: Texto con dos decimales o guion si no está disponible.
     def _summary_value_zscore(self, key, value):
         if value is None:
             return "-"
@@ -3603,23 +4469,45 @@ class MainWindow(QMainWindow):
         references = gli2012_for_maneuver(patient, session, {key: value})
         return self._fmt_reference(references, key, "zscore")
 
+    # Función: Formatea valores del sumario distinguiendo el cociente FEV1/FVC de los valores
+    #     absolutos.
+    # Parámetros:
+    #   key: Clave interna del parámetro o ajuste que se consulta.
+    #   value: Valor que se presenta o convierte; None representa un dato ausente.
+    # Devuelve: Cociente porcentual entero con signo %, número con dos decimales o guion sin dato.
     @staticmethod
     def _fmt_summary_value(key, value):
         if value is None:
             return "-"
         return f"{format_percent(value*100)}%" if key == "fev1_fvc" else f"{value:.2f}"
 
+    # Función: Formatea el porcentaje de un valor respecto de su predicho sin modificar el valor
+    #     almacenado.
+    # Parámetros:
+    #   value: Valor que se presenta o convierte; None representa un dato ausente.
+    #   predicted: Valor predicho en la misma unidad que value.
+    # Devuelve: Texto entero o guion si falta valor o el predicho es nulo/cero.
     @staticmethod
     def _summary_value_percent(value, predicted):
         if value is None or not predicted:
             return "-"
         return format_percent((value / predicted) * 100)
 
+    # Función: Convierte la lista de alertas a texto y presenta tos/cierre glótico como
+    #     posibilidades.
+    # Parámetros:
+    #   errors: Lista de etiquetas de calidad.
+    # Devuelve: OK si no hay alertas; de lo contrario, etiquetas separadas por punto y coma.
     @staticmethod
     def _fmt_quality(errors):
         labels = {'Tos':'Posible tos', 'Cierre glotico':'Posible cierre glótico'}
         return "OK" if not errors else "; ".join(labels.get(error, error) for error in errors)
 
+    # Función: Recupera alertas JSON guardadas o construye el respaldo histórico con BEV, duración y
+    #     meseta.
+    # Parámetros:
+    #   maneuver: Fila/mapping de maniobra FVC con ID, métricas, fase y JSON de procesamiento.
+    # Devuelve: Lista de etiquetas; el respaldo compara BEV con el mayor entre 100 mL y 5 % de FVC.
     @staticmethod
     def _quality_errors_from_row(maneuver):
         if maneuver["quality_errors_json"]:
@@ -3634,6 +4522,11 @@ class MainWindow(QMainWindow):
             errors.append("Sin meseta")
         return errors
 
+    # Función: Busca el z-score contextual de una métrica de maniobra para mostrarlo en tabla.
+    # Parámetros:
+    #   maneuver: Fila/mapping de maniobra FVC con ID, métricas, fase y JSON de procesamiento.
+    #   key: Clave interna del parámetro o ajuste que se consulta.
+    # Devuelve: Texto con dos decimales o guion sin maniobra/referencia.
     def _summary_zscore(self, maneuver, key):
         if not maneuver:
             return "-"
@@ -3642,6 +4535,12 @@ class MainWindow(QMainWindow):
         references = gli2012_for_maneuver(patient, session, {key: maneuver[key]})
         return self._fmt_reference(references, key, "zscore")
 
+    # Función: Presenta un fallo de adquisición con un mensaje operativo, distinguiendo cero
+    #     inestable de otros errores.
+    # Parámetros:
+    #   trace: Traceback o descripción textual de un fallo del worker; se traduce a un mensaje para
+    #     el operador.
+    # Devuelve: None; actualiza la etiqueta de estado y abre un aviso.
     def measurement_failed(self, trace):
         if "Cero inestable o fuera de rango:" in trace:
             self.status_label.setText("Repetir puesta a cero")
@@ -3650,6 +4549,13 @@ class MainWindow(QMainWindow):
         self.status_label.setText("Error")
         QMessageBox.critical(self, "Medicion", self._device_error_message(trace))
 
+    # Función: Traduce fallos USB y de puesta a cero conocidos a instrucciones legibles para
+    #     recuperar la conexión.
+    # Parámetros:
+    #   trace: Traceback o descripción textual de un fallo del worker; se traduce a un mensaje para
+    #     el operador.
+    #   zero_action: Nombre visible de la acción de cero a indicar al operador.
+    # Devuelve: Texto de ayuda para mostrar en el diálogo.
     @staticmethod
     def _device_error_message(trace, zero_action="Flujo cero"):
         reason=trace.strip().splitlines()[-1] if trace.strip() else ''
@@ -3702,6 +4608,11 @@ class MainWindow(QMainWindow):
             "Si el problema continua, pruebe otro puerto USB o reinicie la aplicacion."
         )
 
+    # Función: Libera referencias de hilo/worker, restablece controles y continúa cambios de equipo
+    #     o preparación pendientes.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; también puede iniciar la calibración que estaba esperando el cierre.
     def measurement_thread_finished(self):
         thread = self.thread
         self.device_ready = False
@@ -3725,10 +4636,20 @@ class MainWindow(QMainWindow):
             if self.stack.currentWidget() == self.calibration_page:
                 self.start_calibration_session()
 
+    # Función: Guarda en ajustes el estado binario del divisor tabla/gráficos codificado en
+    #     hexadecimal.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; permite restaurar la distribución en el próximo inicio.
     def _save_measurement_splitter(self):
         db.set_setting('fvc_splitter_state',
                        bytes(self.measurement_splitter.saveState()).hex())
 
+    # Función: Guarda el divisor pendiente, detiene detección USB y solicita el cierre ordenado de
+    #     workers e hilos antes de cerrar la ventana.
+    # Parámetros:
+    #   event: Evento Qt recibido; su clase concreta depende del método sobrescrito.
+    # Devuelve: None; espera la finalización de los hilos activos.
     def closeEvent(self, event):
         if self._splitter_save_timer.isActive():
             self._splitter_save_timer.stop()
@@ -3748,10 +4669,19 @@ class MainWindow(QMainWindow):
                 thread.wait()
         super().closeEvent(event)
 
+    # Función: Formatea una magnitud numérica con precisión fija para tablas y etiquetas.
+    # Parámetros:
+    #   value: Valor que se presenta o convierte; None representa un dato ausente.
+    #   digits: Cantidad de decimales; por defecto 2.
+    # Devuelve: Texto numérico o guion si value es None.
     @staticmethod
     def _fmt_metric(value, digits=2):
         return "-" if value is None else f"{value:.{digits}f}"
 
+    # Función: Convierte una fecha ISO a la presentación de fecha de nacimiento.
+    # Parámetros:
+    #   value: Valor que se presenta o convierte; None representa un dato ausente.
+    # Devuelve: DD/MM/YYYY, guion sin dato o texto original si no se puede interpretar.
     @staticmethod
     def _fmt_birth_date(value):
         if not value:
@@ -3761,6 +4691,10 @@ class MainWindow(QMainWindow):
         except ValueError:
             return value
 
+    # Función: Convierte la fecha y hora ISO del estudio al formato de presentación común.
+    # Parámetros:
+    #   value: Valor que se presenta o convierte; None representa un dato ausente.
+    # Devuelve: DD/MM/YYYY HH:MM, guion sin dato o texto original si es inválido.
     @staticmethod
     def _fmt_study_datetime(value):
         if not value:
@@ -3770,10 +4704,19 @@ class MainWindow(QMainWindow):
         except ValueError:
             return value
 
+    # Función: Construye la segunda línea común del encabezado con DNI, edad actual y sexo del
+    #     paciente.
+    # Parámetros:
+    #   patient: Registro del paciente (mapping/Row): identificación, sexo, nacimiento y etnia.
+    # Devuelve: Texto para las páginas de estudio y detalle del paciente.
     def _patient_header_details(self, patient):
         return (f"DNI: {patient['dni'] or '-'}    Edad: {self._fmt_age(patient['birth_date'])}"
                 f"    Sexo: {self._fmt_sex(patient['sex'])}")
 
+    # Función: Calcula años cumplidos respecto de la fecha actual para el encabezado del paciente.
+    # Parámetros:
+    #   birth_date: Fecha de nacimiento ISO YYYY-MM-DD; cadena vacía si no está disponible.
+    # Devuelve: Texto N años o guion sin fecha ISO válida; no calcula edad a la fecha del estudio.
     @staticmethod
     def _fmt_age(birth_date):
         if not birth_date:
@@ -3786,10 +4729,21 @@ class MainWindow(QMainWindow):
         years = today.year - born.year - ((today.month, today.day) < (born.month, born.day))
         return f"{years} años"
 
+    # Función: Traduce los códigos de sexo almacenados a etiquetas de presentación.
+    # Parámetros:
+    #   value: Valor que se presenta o convierte; None representa un dato ausente.
+    # Devuelve: Femenino para F, Masculino para M o guion para otro valor/ausencia.
     @staticmethod
     def _fmt_sex(value):
         return {"F": "Femenino", "M": "Masculino"}.get(value, "-")
 
+    # Función: Extrae un campo de referencia y aplica formato de porcentaje o magnitud.
+    # Parámetros:
+    #   references: Dict de referencias por parámetro, con predicho, LIN, porcentaje y z-score
+    #     disponibles.
+    #   key: Clave interna del parámetro o ajuste que se consulta.
+    #   field: Clave del campo de referencia, por ejemplo predicted, percent o zscore.
+    # Devuelve: Porcentaje entero para percent, dos decimales para otros campos o guion sin dato.
     @staticmethod
     def _fmt_reference(references, key, field):
         if not references or not references.get(key):

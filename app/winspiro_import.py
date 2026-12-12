@@ -29,6 +29,14 @@ TABLES=('Subjects','Visits','Sessions','Trials','TrialsParameters','TrialsCurves
 REVIEW='Importado de Winspiro: Aceptable o Mejor activa Incluir. Las demás maniobras quedan sin incluir y pueden revisarse manualmente.'
 
 
+# Función: Lee un campo largo Jet respetando su longitud declarada y sus páginas
+#     compartidas/encadenadas, sin incorporar bytes de otro campo.
+# Parámetros:
+#   table: Objeto tabla Jet de access-parser con acceso a páginas y versión.
+#   descriptor: Descriptor binario LVAL del campo largo.
+#   return_raw: Bool; True conserva bytes crudos de curvas, False decodifica texto.
+# Devuelve: bytes si return_raw, o texto Jet decodificado; ValueError para cabecera, cadena o
+#     longitud incorrectas.
 def _exact_memo(table,descriptor,return_raw=False):
     """Honor Jet's declared LVAL length, including shared overflow pages.
 
@@ -63,6 +71,12 @@ def _exact_memo(table,descriptor,return_raw=False):
     return parse_type(TYPE_TEXT,raw,len(raw),version=table.version)
 
 
+# Función: Lee una tabla con el lector LVAL acotado y corrige BYTE sin signo sin alterar enteros Jet
+#     con signo.
+# Parámetros:
+#   database: AccessParser sobre la copia de lectura.
+#   name: Nombre de tabla original que se solicita.
+# Devuelve: Dict columna→lista de valores.
 def _read_table(database,name):
     table=database.get_table(name)
     table._parse_memo=MethodType(_exact_memo,table)
@@ -75,26 +89,50 @@ def _read_table(database,name):
     return columns
 
 
+# Función: Convierte únicamente números finitos int/float; rechaza booleanos y otros tipos sin
+#     adivinar su significado.
+# Parámetros:
+#   value: Dato original de una celda Jet que debe validarse antes de convertir.
+# Devuelve: Float o None.
 def number(value):
     return float(value) if type(value) in (int,float) and math.isfinite(value) else None
 
 
+# Función: Conserva una medición/referencia original únicamente si es numérica, finita y positiva.
+# Parámetros:
+#   value: Dato original de una celda Jet que debe validarse antes de convertir.
+# Devuelve: Float positivo o None.
 def positive(value):
     value=number(value)
     return value if value is not None and value>0 else None
 
 
+# Función: Exige enteros Jet reales para IDs/códigos, sin aceptar booleanos ni redondear floats.
+# Parámetros:
+#   value: Dato original de una celda Jet que debe validarse antes de convertir.
+# Devuelve: Entero original; ValueError en otro caso.
 def integer(value):
     if type(value) is not int:raise ValueError('Identificador o código Winspiro inválido')
     return value
 
 
+# Función: Convierte fecha OLE y fracción diaria Winspiro a fecha/hora ISO con precisión de
+#     segundos.
+# Parámetros:
+#   day: Número entero de días desde 1899-12-30.
+#   time: Fracción de día entre 0 inclusive y 1 exclusivo; por defecto medianoche.
+# Devuelve: Cadena ISO; ValueError para tipos o fracción horaria fuera de rango.
 def stamp(day,time=0):
     day=integer(day);time=number(time)
     if time is None or not 0<=time<1:raise ValueError('Hora Winspiro inválida')
     return (datetime(1899,12,30)+timedelta(days=day,seconds=round(time*86400))).isoformat(timespec='seconds')
 
 
+# Función: Proyecta estructuras Jet a JSON seguro, preservando blobs como base64 y rechazando floats
+#     no finitos.
+# Parámetros:
+#   value: Dato original de una celda Jet que debe validarse antes de convertir.
+# Devuelve: Estructura serializable sin ejecutar expresiones de la base.
 def safe(value):
     if isinstance(value,bytes):return {'base64':base64.b64encode(value).decode('ascii')}
     if isinstance(value,dict):return {k:safe(v) for k,v in value.items()}
@@ -103,6 +141,11 @@ def safe(value):
     return value
 
 
+# Función: Indexa filas por un identificador entero único y rechaza claves duplicadas.
+# Parámetros:
+#   rows: Filas originales representadas como dicts.
+#   key: Nombre de columna identificadora que vincula las filas.
+# Devuelve: Dict ID→fila; ValueError ante identidad inválida o repetida.
 def _index(rows,key):
     result={}
     for row in rows:
@@ -112,12 +155,24 @@ def _index(rows,key):
     return result
 
 
+# Función: Agrupa filas por una clave entera, preservando todas las relaciones uno-a-muchos.
+# Parámetros:
+#   rows: Filas originales representadas como dicts.
+#   key: Nombre de columna identificadora que vincula las filas.
+# Devuelve: defaultdict/list por ID; ValueError si la clave no es entera.
 def _group(rows,key):
     result=defaultdict(list)
     for row in rows:result[integer(row[key])].append(row)
     return result
 
 
+# Función: Verifica índices y escalas de la curva FVC guardada y aplica la proyección MIR
+#     conservando BEV/FET/FVC originales.
+# Parámetros:
+#   curves: Filas TrialsCurves de una única maniobra.
+#   metrics: Resultados originales con fvc L, duration s y bev_ml mL; no se recalculan desde la
+#     curva.
+# Devuelve: Dict de coordenadas FV/VT y modelo; ValueError si la codificación no está reconocida.
 def fvc_drawing(curves,metrics):
     from app.devices.mir_drawing import draw_curves
     if len(curves)!=1:raise ValueError('curva FVC ausente o múltiple')
@@ -136,6 +191,12 @@ def fvc_drawing(curves,metrics):
             'model':drawing['model'],'time_source':'Winspiro stored FV projection and measured FET/FVC'}
 
 
+# Función: Decodifica el stream de volumen SVC/MVV guardado en TrialsCurves y comprueba su intervalo
+#     frente a Step.
+# Parámetros:
+#   curves: Filas TrialsCurves de una única maniobra.
+# Devuelve: Lista de tripletas (tiempo s, volumen nativo L, 0); ValueError para formato o índices
+#     desconocidos.
 def volume_curve(curves):
     if len(curves)!=1:raise ValueError('curva de volumen ausente o múltiple')
     row=curves[0];raw=row['CurvePoints']
@@ -152,6 +213,13 @@ def volume_curve(curves):
     return points
 
 
+# Función: Recupera predicho y LIN originales por parámetro; ante múltiples predichos divergentes no
+#     selecciona uno automáticamente.
+# Parámetros:
+#   rows: Filas originales representadas como dicts.
+#   parameter_rows: Filas de parámetros de maniobras como respaldo de SessionPredicted.
+#   warnings: Lista mutable que acumula observaciones de importación.
+# Devuelve: Dict de referencias con zscore=None; agrega avisos cuando hay ambigüedad.
 def _references(rows,parameter_rows,warnings):
     refs={}
     stored=_index(rows,'ID_Parameter')
@@ -171,6 +239,15 @@ def _references(rows,parameter_rows,warnings):
     return refs
 
 
+# Función: Relaciona sujetos, visitas, sesiones, maniobras, curvas y referencias para convertir una
+#     base Winspiro a estudios sin ejecutar sus fórmulas.
+# Parámetros:
+#   tables: Dict nombre de tabla→lista de filas ya leídas del catálogo Jet.
+#   filename: Nombre del archivo fuente para procedencia y avisos.
+#   sha256: Hash de la copia fuente que identifica los datos originales.
+#   progress: Callback de progreso o None; recibe etapa, avance, total y descripción.
+#   cancelled: Callback sin argumentos que informa si se solicitó cancelar.
+# Devuelve: Tupla (Study validados, errores de sesiones omitidas), con progreso y cancelación.
 def convert_tables(tables,filename,sha256,progress=None,cancelled=None):
     """Conversion separated from Jet reader for synthetic, reproducible tests."""
     from app.study_transfer import Study,validate,_json,_checkpoint
@@ -277,6 +354,13 @@ def convert_tables(tables,filename,sha256,progress=None,cancelled=None):
     return studies,errors
 
 
+# Función: Rechaza una base bloqueada/excesiva, crea una copia temporal de solo lectura, verifica
+#     hash antes/después y lee tablas compatibles.
+# Parámetros:
+#   path: Ruta del archivo que se lee o escribe; se acepta str o Path según el llamador.
+#   progress: Callback de progreso o None; recibe etapa, avance, total y descripción.
+#   cancelled: Callback sin argumentos que informa si se solicitó cancelar.
+# Devuelve: Tupla (estudios, errores); TransferError si cambió el original o no puede interpretarse.
 def read_winspiro(path,progress=None,cancelled=None):
     from app.study_transfer import TransferError,TransferCancelled,_checkpoint
     from access_parser import AccessParser
@@ -285,6 +369,11 @@ def read_winspiro(path,progress=None,cancelled=None):
     if path.stat().st_size>512*1024*1024:raise TransferError('Base Winspiro demasiado grande (máximo 512 MiB).')
     if path.with_suffix('.ldb').exists() or path.with_suffix('.laccdb').exists():
         raise TransferError('Cerrá Winspiro y elegí una copia de la base sin archivo de bloqueo.')
+    # Función: Calcula SHA256 por bloques de 1 MiB para comprobar que el origen permanece idéntico
+    #     durante la lectura.
+    # Parámetros:
+    #   file: Path del archivo a leer, sin modificarlo.
+    # Devuelve: Hash hexadecimal.
     def digest(file):
         checksum=hashlib.sha256()
         with file.open('rb') as stream:

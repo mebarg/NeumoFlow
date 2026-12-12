@@ -18,6 +18,14 @@ from app.number_format import format_percent
 COLORS=('#2563eb','#dc2626')
 
 
+# Función: Recupera un estudio de la ficha/fase solicitadas y selecciona sus curvas
+#     incluidas/impresas junto con el mismo resumen de tendencia.
+# Parámetros:
+#   patient_id: Identificador entero de la ficha de paciente en SQLite.
+#   session_id: Identificador entero del estudio en SQLite.
+#   phase: Fase del estudio: pre o post.
+# Devuelve: Dict con fecha, valores, curvas FV/VT/SVC/MVV, referencia y criterios de selección;
+#     ValueError para otra ficha/fase.
 def comparison_study(patient_id,session_id,phase):
     session=db.get_session(session_id)
     if session is None or session['patient_id']!=patient_id:
@@ -46,6 +54,14 @@ def comparison_study(patient_id,session_id,phase):
                 curves=curves,details=details,reference=row['reference'] if row else 'Sin valores incluidos')
 
 
+# Función: Calcula el cambio B−A y su variación porcentual; para FEV1/FVC expresa el cambio absoluto
+#     en puntos porcentuales.
+# Parámetros:
+#   key: Clave de métrica; fev1_fvc se almacena como fracción.
+#   a: Valor del estudio A en unidades clínicas.
+#   b: Valor del estudio B en las mismas unidades.
+# Devuelve: Tupla de textos (diferencia, % cambio); «–» cuando falta un dato o el porcentaje divide
+#     por cero.
 def difference(key,a,b):
     if a is None or b is None:return '–','–'
     delta=0. if math.isclose(a,b,rel_tol=1e-12,abs_tol=1e-12) else b-a
@@ -54,6 +70,13 @@ def difference(key,a,b):
 
 
 class StudyComparisonDialog(QDialog):
+    # Función: Construye selectores de dos estudios y fase, tabla de diferencias y gráficos
+    #     superpuestos sin modificar la ficha.
+    # Parámetros:
+    #   patient_id: Identificador entero de la ficha de paciente en SQLite.
+    #   parent: QWidget o None; propietario Qt que controla la vida del objeto.
+    #   selected: IDs de estudios inicialmente elegidos, o None para la selección predeterminada.
+    # Devuelve: None; consulta el historial e inicializa la comparación.
     def __init__(self,patient_id,parent=None,selected=None):
         super().__init__(parent)
         self.patient_id=patient_id
@@ -96,6 +119,12 @@ class StudyComparisonDialog(QDialog):
         for combo in [*self.selectors,self.phase]:combo.currentIndexChanged.connect(self.refresh)
         self.refresh()
 
+    # Función: Actualiza valores, diferencias, referencias, curvas y leyendas para dos estudios
+    #     distintos de la fase elegida.
+    # Parámetros:
+    #   _: Argumentos posicionales de señales Qt que se ignoran.
+    # Devuelve: None; si la selección no es válida limpia los resultados y solicita elegir estudios
+    #     diferentes.
     def refresh(self,*_):
         ids=[c.currentData() for c in self.selectors]
         valid=all(sid is not None for sid in ids) and ids[0]!=ids[1]

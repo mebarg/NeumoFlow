@@ -38,9 +38,19 @@ VISIT_OPAQUE_ZERO = {'StrapRawTest', 'StrapTGVTest', 'FOTTest'} | {
 
 
 class Reader:
+    # Función: Crea un cursor de lectura binaria sin copiar ni interpretar aún el documento.
+    # Parámetros:
+    #   data: Bytes del COW original o del bloque binario que está leyendo Reader.
+    #   offset: Posición inicial en bytes dentro de data; por defecto cero.
+    # Devuelve: None.
     def __init__(self, data, offset=0):
         self.data, self.offset = data, offset
 
+    # Función: Consume exactamente el número solicitado de bytes y avanza el cursor, sin permitir
+    #     lecturas fuera del documento.
+    # Parámetros:
+    #   size: Cantidad no negativa de bytes.
+    # Devuelve: Segmento binario solicitado; CowFormatError si está truncado.
     def take(self, size):
         if size < 0 or self.offset + size > len(self.data):
             raise CowFormatError(f'Registro truncado en byte {self.offset}')
@@ -48,6 +58,10 @@ class Reader:
         self.offset += size
         return result
 
+    # Función: Lee texto terminado en NUL y lo decodifica en Windows-1252.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: Cadena; CowFormatError si no hay terminador o no se reconoce la codificación.
     def text(self):
         end = self.data.find(b'\0', self.offset)
         if end < 0:
@@ -58,12 +72,22 @@ class Reader:
         except UnicodeDecodeError as exc:
             raise CowFormatError('Texto COW con codificación no reconocida') from exc
 
+    # Función: Lee un escalar little endian de formato conocido y rechaza números de coma flotante
+    #     no finitos.
+    # Parámetros:
+    #   code: Código struct del tipo numérico esperado por el esquema COW.
+    # Devuelve: Número Python; errores de estructura o CowFormatError ante contenido incompatible.
     def number(self, code):
         value = struct.unpack('<'+code, self.take(struct.calcsize('<'+code)))[0]
         if isinstance(value, float) and not math.isfinite(value):
             raise CowFormatError('Valor numérico no finito en registro COW')
         return value
 
+    # Función: Interpreta la fecha COW de ocho uint16 (año, mes, día, hora, minuto, segundo y
+    #     reservas), sin confundirla con SYSTEMTIME.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: Cadena ISO o None para fecha nula; CowFormatError para fecha inválida.
     def date(self):
         # Eight little-endian uint16 values: Y, M, D, h, m, s, then two
         # reserved values. This is not Windows SYSTEMTIME (day-of-week absent).
@@ -75,6 +99,11 @@ class Reader:
         except ValueError as exc:
             raise CowFormatError('Fecha inválida en registro COW') from exc
 
+    # Función: Lee los campos tipados de una tabla hasta %LastField%, rechazando vacíos, duplicados
+    #     y campos desconocidos.
+    # Parámetros:
+    #   name: Nombre de tabla/registro que selecciona el esquema permitido.
+    # Devuelve: Dict de campos del registro; CowFormatError si el esquema o cierre es inválido.
     def record(self, name):
         fields = {}
         while self.offset < len(self.data):
@@ -129,11 +158,19 @@ class CowStudy:
     sections: dict
     protocol_stages: list
 
+    # Función: Filtra los registros FVL que contienen alguno de los blobs de curva soportados.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: Lista de registros originales que tienen datos gráficos.
     @property
     def curve_records(self):
         return [r for r in self.fvl_records if any(r.get(key) for key in FVL_BLOBS)]
 
 
+# Función: Limita el tamaño del archivo, lee sus bytes y delega al lector en memoria.
+# Parámetros:
+#   path: Ruta del archivo que se lee o escribe; se acepta str o Path según el llamador.
+# Devuelve: CowStudy con datos y SHA256; CowFormatError para archivos mayores de 64 MiB.
 def read_cow(path):
     path = Path(path)
     if path.stat().st_size > 64 * 1024 * 1024:
@@ -141,6 +178,13 @@ def read_cow(path):
     return read_cow_bytes(path.read_bytes(), path)
 
 
+# Función: Reconoce formato COW plano o cifrado, valida tabla/campos y vínculos paciente/visita de
+#     las maniobras sin crear temporales.
+# Parámetros:
+#   data: Bytes del COW original o del bloque binario que está leyendo Reader.
+#   path: Ruta del archivo que se lee o escribe; se acepta str o Path según el llamador.
+# Devuelve: CowStudy con procedencia, registros FVL y etapas; CowFormatError si el perfil no es
+#     compatible.
 def read_cow_bytes(data, path='<COW conservado>'):
     """Parse a preserved COW in memory, without creating temporary files."""
     path = Path(path)

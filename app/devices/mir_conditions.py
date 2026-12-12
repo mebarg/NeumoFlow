@@ -21,10 +21,21 @@ POLICY = {
 }
 
 
+# Función: Proporciona una copia independiente de la política de resultados nativos y correcciones
+#     internas MIR.
+# Parámetros:
+#   Sin parámetros.
+# Devuelve: Dict que el llamador puede adjuntar sin modificar POLICY.
 def result_policy():
     return deepcopy(POLICY)
 
 
+# Función: Audita coeficientes e IN87 de una sesión preparada en reposo, verificando identidad antes
+#     y después, sin iniciar medición ni escribir calibración.
+# Parámetros:
+#   driver: Instancia MiniSpirDriver abierta/preparada que aporta transporte, reloj e identidad.
+# Devuelve: Dict con identidad, coeficientes, factor informado y política; registra la lectura o
+#     lanza error.
 def read_conditions(driver):
     """Use the identity/81/87 read sequence already observed in verification."""
     if not driver.prepared or driver.active or (driver.verification is not None and driver.verification.active):

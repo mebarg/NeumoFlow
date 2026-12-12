@@ -18,6 +18,13 @@ class Task(QThread):
     progress = Signal(str, int, int, str)
     cancelled = Signal()
 
+    # Función: Conserva el callable y la política de progreso de una operación de transferencia en
+    #     QThread.
+    # Parámetros:
+    #   function: Callable de trabajo; recibe progress/cancelled solo cuando reporting=True.
+    #   parent: QWidget o None; propietario Qt que controla la vida del objeto.
+    #   reporting: Bool; indica que el trabajo acepta callbacks de avance y cancelación.
+    # Devuelve: None; no ejecuta el trabajo hasta start/run.
     def __init__(self, function, parent, reporting=False):
         super().__init__(parent)
         self.function = function
@@ -25,12 +32,24 @@ class Task(QThread):
         self.last_progress = 0
         self.last_stage = None
 
+    # Función: Emite avance al cambiar de etapa, terminar o transcurrir al menos 0,1 s para no
+    #     saturar la interfaz.
+    # Parámetros:
+    #   stage: Nombre de la etapa de lectura/importación.
+    #   done: Cantidad de elementos completados.
+    #   total: Total previsto; cero indica progreso indeterminado.
+    #   name: Archivo o estudio que se está procesando.
+    # Devuelve: None; actualiza el reloj de última emisión.
     def report(self, stage, done, total, name):
         now = monotonic()
         if stage != self.last_stage or done == total or now-self.last_progress >= .1:
             self.progress.emit(stage, done, total, name)
             self.last_stage, self.last_progress = stage, now
 
+    # Función: Ejecuta el callable y traduce resultado, cancelación o excepción a señales Qt.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; no propaga excepciones al hilo gráfico.
     def run(self):
         try:
             result = self.function(self.report, self.isInterruptionRequested) if self.reporting else self.function()
@@ -42,6 +61,12 @@ class Task(QThread):
 
 
 class TransferDialog(QDialog):
+    # Función: Construye la selección de estudios para importar/exportar, con vista previa, revisión
+    #     de identidades y progreso cancelable.
+    # Parámetros:
+    #   parent: QWidget o None; propietario Qt que controla la vida del objeto.
+    #   exporting: Bool; True exporta paquetes .espiro, False prepara importación.
+    # Devuelve: None; en exportación consulta candidatos al abrir.
     def __init__(self, parent=None, exporting=False):
         super().__init__(parent)
         self.exporting = exporting
@@ -132,6 +157,11 @@ class TransferDialog(QDialog):
             self.items = transfer.export_candidates()
             self.fill_table()
 
+    # Función: Bloquea controles incompatibles mientras hay trabajo o renderizado y configura
+    #     barra/cancelación.
+    # Parámetros:
+    #   busy: Bool; True indica tarea en curso.
+    # Devuelve: None.
     def set_busy(self, busy):
         for widget in (self.action, self.folder_button, self.winspiro_button, self.select_all, self.select_none,
                        self.replace_box, self.close_button, self.table,self.review_button):
@@ -141,6 +171,13 @@ class TransferDialog(QDialog):
         self.cancel_button.setVisible(busy)
         self.cancel_button.setEnabled(True)
 
+    # Función: Crea y conecta el hilo de transferencia a callbacks de resultado, error, avance y
+    #     cierre y lo inicia.
+    # Parámetros:
+    #   function: Callable de trabajo; recibe progress/cancelled solo cuando reporting=True.
+    #   callback: Callable que se invoca al completar el trabajo o la carga de vista previa.
+    #   reporting: Bool; indica que el trabajo acepta callbacks de avance y cancelación.
+    # Devuelve: None; deja controles en modo ocupado.
     def start_task(self, function, callback, reporting=False):
         self.task = Task(function, self, reporting)
         self.set_busy(True)
@@ -153,12 +190,25 @@ class TransferDialog(QDialog):
         self.task.finished.connect(self.task_finished)
         self.task.start()
 
+    # Función: Elimina de forma diferida el hilo terminado y reactiva controles si no sigue
+    #     rellenando la tabla.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None.
     def task_finished(self):
         task, self.task = self.task, None
         task.deleteLater()
         if not self.rendering:
             self.set_busy(False)
 
+    # Función: Actualiza barra y texto de avance, incluidos el nombre del archivo actual y etapas
+    #     indeterminadas.
+    # Parámetros:
+    #   stage: Nombre de la etapa de lectura/importación.
+    #   done: Cantidad de elementos completados.
+    #   total: Total previsto; cero indica progreso indeterminado.
+    #   name: Archivo o estudio que se está procesando.
+    # Devuelve: None.
     def update_progress(self, stage, done, total, name=''):
         self.progress_bar.setRange(0, total)
         self.progress_bar.setValue(done)
@@ -166,6 +216,11 @@ class TransferDialog(QDialog):
         if name:
             self.status.setText(self.status.text()+' · '+name)
 
+    # Función: Solicita interrupción cooperativa del trabajo y/o de la vista previa, sin cerrar el
+    #     diálogo mientras procesa.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; la transacción de importación hará rollback si corresponde.
     def cancel_operation(self):
         if self.task:
             self.task.requestInterruption()
@@ -174,23 +229,45 @@ class TransferDialog(QDialog):
         self.cancel_button.setEnabled(False)
         self.status.setText('Cancelando… se termina el archivo actual. Si se estaba importando, se revierten los cambios.')
 
+    # Función: Informa que terminó una cancelación sin cambios guardados.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None.
     def operation_cancelled(self):
         self.status.setText('Operación cancelada. No se guardaron cambios.')
 
+    # Función: Muestra el fallo de transferencia y deja visible que la operación no se completó.
+    # Parámetros:
+    #   message: Descripción textual de la excepción del trabajo.
+    # Devuelve: None.
     def failed(self, message):
         self.status.setText('No se completó la operación.')
         QMessageBox.warning(self, self.windowTitle(), message)
 
+    # Función: Permite cerrar el diálogo solo si no hay tarea ni renderizado activo.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; ignora el cierre prematuro.
     def reject(self):
         if self.task is None and not self.rendering:
             super().reject()
 
+    # Función: Evita destruir el diálogo/hilo durante una operación y delega el cierre cuando ya
+    #     está inactivo.
+    # Parámetros:
+    #   event: Evento Qt recibido; su clase concreta depende del método sobrescrito.
+    # Devuelve: None; acepta o ignora el evento según su estado.
     def closeEvent(self, event):
         if self.task is not None or self.rendering:
             event.ignore()
         else:
             super().closeEvent(event)
 
+    # Función: Abre el selector de carpeta de importación y, si se acepta, inicia la lectura de
+    #     fuentes compatibles.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None.
     def choose_folder(self):
         dialog = file_dialog(self, 'Carpeta de estudios para importar', 'Estudios (*.cow *.espiro *.wdb *.wsp)')
         dialog.setFileMode(QFileDialog.Directory)
@@ -199,6 +276,10 @@ class TransferDialog(QDialog):
         dialog.deleteLater()
         self.scan_location(folder)
 
+    # Función: Abre un selector WDB/WSP y escanea la base elegida si no se cancela.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None.
     def choose_winspiro(self):
         dialog=file_dialog(self,'Base Winspiro para importar','Winspiro (*.wdb *.wsp)')
         dialog.setFileMode(QFileDialog.ExistingFile)
@@ -206,6 +287,11 @@ class TransferDialog(QDialog):
         dialog.deleteLater()
         self.scan_location(path)
 
+    # Función: Limpia el lote anterior y lanza lectura con almacenamiento temporal para mantener
+    #     ligera la vista previa.
+    # Parámetros:
+    #   folder: Ruta de la carpeta de origen/destino de la operación.
+    # Devuelve: None; no hace nada si la ruta es vacía.
     def scan_location(self,folder):
         if folder:
             self.items = []
@@ -218,10 +304,19 @@ class TransferDialog(QDialog):
             self.start_task(lambda progress, cancelled: transfer.scan_folder(folder, progress, cancelled, spool=True),
                             self.scanned, reporting=True)
 
+    # Función: Recibe el lote leído y sus observaciones y comienza a rellenar la tabla.
+    # Parámetros:
+    #   result: Tupla (lista de estudios, lista de errores por archivo).
+    # Devuelve: None.
     def scanned(self, result):
         self.items, self.errors = result
         self.fill_table(self.scan_complete)
 
+    # Función: Presenta hasta 200 observaciones y el conteo total de archivos/sesiones omitidos al
+    #     terminar la vista previa.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; conserva detalle adicional en tooltip.
     def scan_complete(self):
         self.status.setToolTip('')
         messages = '\n'.join(f'{name}: {error}' for name, error in self.errors[:200])
@@ -233,6 +328,11 @@ class TransferDialog(QDialog):
             self.status.setToolTip(messages)
             self.status.setText(self.status.text()+f' {len(self.errors)} observaciones de archivos o sesiones; detalles debajo.')
 
+    # Función: Prepara la tabla y su estado de selección y la rellena de inmediato o por lotes
+    #     cuando hay muchos estudios.
+    # Parámetros:
+    #   callback: Callable que se invoca al completar el trabajo o la carga de vista previa.
+    # Devuelve: None; invoca callback cuando se haya terminado.
     def fill_table(self, callback=None):
         self.fill_callback = callback
         self.fill_index = 0
@@ -246,6 +346,11 @@ class TransferDialog(QDialog):
         else:
             self.fill_batch()
 
+    # Función: Añade hasta cien filas por paso, aplica fechas DD/MM/YYYY HH:MM y estados de
+    #     duplicado sin bloquear un lote grande.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; permite cancelar la vista previa y conserva la selección revisada.
     def fill_batch(self):
         if self.cancel_render:
             self.fill_timer.stop()
@@ -304,16 +409,30 @@ class TransferDialog(QDialog):
         if self.task is None:
             self.set_busy(False)
 
+    # Función: Marca o desmarca las casillas de todos los estudios de la tabla.
+    # Parámetros:
+    #   checked: Bool de selección masiva.
+    # Devuelve: None.
     def select_rows(self, checked):
         for row in range(self.table.rowCount()):
             self.table.item(row, 0).setCheckState(Qt.Checked if checked else Qt.Unchecked)
 
+    # Función: Actualiza los rótulos de duplicados al permitir reemplazos, sin seleccionar ninguno
+    #     automáticamente.
+    # Parámetros:
+    #   enabled: Bool emitido por la casilla; la función consulta el estado actual del control.
+    # Devuelve: None.
     def replacement_changed(self, enabled):
         # No implicit selection of duplicates: replacement needs the option AND the row.
         for i, item in enumerate(self.items):
             if not self.exporting and item.duplicate_id:
                 self.table.item(i, 6).setText(self.import_state(item))
 
+    # Función: Describe si una entrada es nueva, duplicada o requiere revisión de paciente según las
+    #     decisiones actuales.
+    # Parámetros:
+    #   item: Study/StoredStudy de la vista previa, con duplicate_id y patient_review.
+    # Devuelve: Cadena de estado para la fila.
     def import_state(self,item):
         if item.patient_review.get('required') and item.patient['transfer_uid'] not in self.patient_choices:
             return 'Revisar paciente'
@@ -321,6 +440,11 @@ class TransferDialog(QDialog):
         if item.patient['transfer_uid'] in self.patient_choices:state+=' · paciente revisado'
         return state
 
+    # Función: Revisa identidades de estudios seleccionados y conserva asociaciones/omisiones
+    #     explícitas antes de importar, revalidando duplicados.
+    # Parámetros:
+    #   required_only: Bool; True abre solo decisiones obligatorias aún pendientes.
+    # Devuelve: Bool; False si se cancela o falla una revisión, True si puede seguir.
     def review_patients(self,required_only=False):
         from app.import_identity import PatientIndex,batch_conflicts
         from app.import_patient_dialog import ImportPatientDialog
@@ -366,6 +490,11 @@ class TransferDialog(QDialog):
         self.show_details()
         return True
 
+    # Función: Materializa solo la entrada seleccionada y muestra tipos, incluidas, advertencias y
+    #     ficha destino prevista.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; no actúa en exportación o mientras se rellena la tabla.
     def show_details(self):
         if self.rendering:
             return
@@ -390,6 +519,11 @@ class TransferDialog(QDialog):
             text += ['', 'Archivos omitidos / observaciones (hasta 200):'] + [f'{name}: {message}' for name, message in self.errors[:200]]
         self.details.setPlainText('\n'.join(text))
 
+    # Función: Valida la selección y abre destino .espiro o revisa pacientes antes de lanzar la
+    #     transacción de importación.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; cancelación del selector/revisión no escribe un paquete ni importa estudios.
     def execute(self):
         selected = [item for i, item in enumerate(self.items) if self.table.item(i, 0).checkState() == Qt.Checked]
         if not selected:
@@ -416,11 +550,20 @@ class TransferDialog(QDialog):
             self.start_task(lambda progress, cancelled: transfer.import_studies(selected, replace=replace,
                             progress=progress, cancelled=cancelled,patient_choices=dict(self.patient_choices)), self.imported, reporting=True)
 
+    # Función: Confirma número de estudios exportados/verificados y muestra la ruta de destino.
+    # Parámetros:
+    #   result: Tupla (cantidad exportada, ruta textual del paquete).
+    # Devuelve: None.
     def exported(self, result):
         count, path = result
         self.status.setText(f'{count} estudios exportados y verificados.')
         self.details.setPlainText('Archivo guardado:\n'+path)
 
+    # Función: Conserva decisiones de selección, marca las entradas ya importadas como duplicados y
+    #     refresca el lote tras la transacción confirmada.
+    # Parámetros:
+    #   result: Dict imported/skipped/replaced/backup/session_ids devuelto por import_studies.
+    # Devuelve: None.
     def imported(self, result):
         self.changed |= bool(result['imported'])
         self.saved_checks = {item.uid: self.table.item(i, 0).checkState()
@@ -430,6 +573,11 @@ class TransferDialog(QDialog):
         self.fill_table(lambda: self.import_complete(result))
         self.cancel_button.hide()  # The transaction has already committed.
 
+    # Función: Presenta los conteos finales de importación y la ruta de respaldo si se reemplazaron
+    #     registros.
+    # Parámetros:
+    #   result: Resumen de la transacción con contadores y backup opcional.
+    # Devuelve: None.
     def import_complete(self, result):
         self.status.setText(f"Importados: {result['imported']}. Reemplazados: {result['replaced']}. Omitidos: {result['skipped']}.")
         self.details.setPlainText('Copia de seguridad: '+result['backup'] if result['backup'] else 'Importación terminada. Los archivos originales se conservan.')

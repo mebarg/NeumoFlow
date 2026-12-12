@@ -3,15 +3,30 @@ import json
 import unicodedata
 
 
+# Función: Normaliza texto para búsqueda de coincidencias mediante casefold, eliminación de acentos
+#     y espacios redundantes.
+# Parámetros:
+#   text: Cadena o ausencia que se trata como vacía.
+# Devuelve: Cadena de comparación; texto original y ficha no se modifican.
 def normal(text):
     value=unicodedata.normalize('NFKD',(text or '').casefold())
     return ' '.join(''.join(c for c in value if not unicodedata.combining(c)).split())
 
 
+# Función: Serializa los campos de identidad utilizados para detectar decisiones de importación
+#     obsoletas.
+# Parámetros:
+#   patient: Registro del paciente (mapping/Row): identificación, sexo, nacimiento y etnia.
+# Devuelve: Cadena JSON canónica con UUID, DNI, apellido, nombre, nacimiento y sexo.
 def identity(patient):
     return json.dumps({k:patient.get(k) or '' for k in ('transfer_uid','dni','last_name','first_name','birth_date','sex')},sort_keys=True)
 
 
+# Función: Detecta documentos repetidos asociados a identidades incompatibles dentro de los archivos
+#     seleccionados.
+# Parámetros:
+#   studies: Estudios entrantes con registro patient y UUID de transferencia.
+# Devuelve: Dict UUID de origen→mensaje de conflicto; no fusiona fichas.
 def batch_conflicts(studies):
     """A document shared by different incoming identities also needs review."""
     documents={};conflicts={}
@@ -29,6 +44,11 @@ def batch_conflicts(studies):
 
 
 class PatientIndex:
+    # Función: Lee las fichas y vínculos una vez y crea índices de UUID, DNI, nombre y nacimiento
+    #     para revisar un lote eficientemente.
+    # Parámetros:
+    #   conn: Conexión SQLite activa; el llamador administra su contexto/confirmación.
+    # Devuelve: None; consultas sin escribir registros.
     def __init__(self,conn):
         self.patients=[dict(p) for p in conn.execute('SELECT * FROM patients')]
         self.by_uid={p['transfer_uid']:p for p in self.patients}
@@ -41,6 +61,11 @@ class PatientIndex:
             if p['dni']:self.by_normal_dni.setdefault(''.join(c for c in normal(p['dni']) if c.isalnum()),[]).append(p)
         self.links={r['source_uid']:dict(r) for r in conn.execute('SELECT * FROM import_patient_links')}
 
+    # Función: Evalúa coincidencias y vínculos previos, distingue coincidencia segura de candidatos
+    #     que requieren decisión humana.
+    # Parámetros:
+    #   patient: Registro del paciente (mapping/Row): identificación, sexo, nacimiento y etnia.
+    # Devuelve: Dict required/candidates/match_id; match_id=None cuando no hay asociación segura.
     def review(self,patient):
         uid=patient['transfer_uid'];linked=self.links.get(uid)
         direct=self.by_uid.get(uid)
@@ -67,6 +92,10 @@ class PatientIndex:
                 (direct or by_dni)['id'] if compatible and not conflict else None}
 
 
+# Función: Construye una etiqueta legible de una ficha candidata con nombre, documento y nacimiento.
+# Parámetros:
+#   patient: Registro del paciente (mapping/Row): identificación, sexo, nacimiento y etnia.
+# Devuelve: Texto para el selector de destino de importación.
 def patient_label(patient):
     birth=patient['birth_date'] or 'sin fecha de nacimiento'
     if patient['birth_date']:

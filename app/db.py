@@ -10,6 +10,11 @@ from app.paths import ensure_user_data_dir
 DB_PATH = ensure_user_data_dir() / "espirometro.sqlite3"
 
 
+# Función: Abre SQLite con filas accesibles por nombre, confirma al salir correctamente y cierra
+#     siempre la conexión.
+# Parámetros:
+#   Sin parámetros.
+# Devuelve: Context manager que entrega sqlite3.Connection; errores SQL se propagan.
 @contextmanager
 def connect():
     conn = sqlite3.connect(DB_PATH)
@@ -21,6 +26,11 @@ def connect():
         conn.close()
 
 
+# Función: Crea tablas, índices y columnas faltantes y asigna UUID de transferencia a registros
+#     antiguos sin borrarlos.
+# Parámetros:
+#   Sin parámetros.
+# Devuelve: None; persiste las migraciones del esquema local.
 def init_db():
     with connect() as conn:
         conn.executescript(
@@ -121,6 +131,19 @@ def init_db():
             patient_id INTEGER NOT NULL REFERENCES patients(id), created_at TEXT NOT NULL)''')
 
 
+# Función: Inserta una ficha y le asigna un UUID estable de transferencia.
+# Parámetros:
+#   last_name: Apellido del paciente como texto.
+#   first_name: Nombre del paciente como texto.
+#   dni: DNI/identificador de paciente como texto; puede estar vacío.
+#   birth_date: Fecha de nacimiento ISO YYYY-MM-DD; cadena vacía si no está disponible.
+#   sex: Código de sexo utilizado por las ecuaciones: M o F; sin valor si falta.
+#   ethnicity: Clave de población declarada; no se infiere un grupo ausente.
+#   height_cm: Talla de pie en centímetros.
+#   weight_kg: Peso en kilogramos o None cuando no se conoce.
+#   no_btps: Bool; indica una medición de jeringa/sin corrección BTPS, no un paciente clínico.
+# Devuelve: ID entero de la ficha nueva; restricciones SQLite (por ejemplo DNI duplicado) se
+#     propagan.
 def create_patient(last_name, first_name, dni="", birth_date="", sex="", ethnicity="", height_cm=None, weight_kg=None, no_btps=False):
     with connect() as conn:
         cur = conn.execute(
@@ -145,6 +168,11 @@ def create_patient(last_name, first_name, dni="", birth_date="", sex="", ethnici
         return cur.lastrowid
 
 
+# Función: Consulta las fichas con la fecha de su último estudio y las ordena por apellido, nombre e
+#     ID.
+# Parámetros:
+#   Sin parámetros.
+# Devuelve: Lista de sqlite3.Row; no carga curvas ni modifica datos.
 def list_patients():
     with connect() as conn:
         return conn.execute(
@@ -160,16 +188,35 @@ def list_patients():
         ).fetchall()
 
 
+# Función: Consulta una ficha por su clave interna.
+# Parámetros:
+#   patient_id: Identificador entero de la ficha de paciente en SQLite.
+# Devuelve: sqlite3.Row o None si no existe.
 def get_patient(patient_id):
     with connect() as conn:
         return conn.execute("SELECT * FROM patients WHERE id = ?", (patient_id,)).fetchone()
 
 
+# Función: Busca una ficha por coincidencia exacta de DNI.
+# Parámetros:
+#   dni: DNI/identificador de paciente como texto; puede estar vacío.
+# Devuelve: sqlite3.Row o None.
 def get_patient_by_dni(dni):
     with connect() as conn:
         return conn.execute("SELECT * FROM patients WHERE dni = ?", (dni,)).fetchone()
 
 
+# Función: Actualiza identificación, etnia y modo sin BTPS de una ficha existente.
+# Parámetros:
+#   patient_id: Identificador entero de la ficha de paciente en SQLite.
+#   last_name: Apellido del paciente como texto.
+#   first_name: Nombre del paciente como texto.
+#   dni: DNI/identificador de paciente como texto; puede estar vacío.
+#   birth_date: Fecha de nacimiento ISO YYYY-MM-DD; cadena vacía si no está disponible.
+#   sex: Código de sexo utilizado por las ecuaciones: M o F; sin valor si falta.
+#   ethnicity: Clave de población declarada; no se infiere un grupo ausente.
+#   no_btps: Bool; indica una medición de jeringa/sin corrección BTPS, no un paciente clínico.
+# Devuelve: None; guarda cambios sin sobrescribir las curvas ni los estudios.
 def update_patient(patient_id, last_name, first_name, dni, birth_date, sex, ethnicity, no_btps=False):
     with connect() as conn:
         conn.execute(
@@ -182,6 +229,12 @@ def update_patient(patient_id, last_name, first_name, dni, birth_date, sex, ethn
         )
 
 
+# Función: Guarda talla y peso actuales de la ficha para estudios posteriores.
+# Parámetros:
+#   patient_id: Identificador entero de la ficha de paciente en SQLite.
+#   height_cm: Talla de pie en centímetros.
+#   weight_kg: Peso en kilogramos o None cuando no se conoce.
+# Devuelve: None; no reescribe la antropometría histórica de cada estudio.
 def update_patient_anthropometrics(patient_id, height_cm, weight_kg):
     with connect() as conn:
         conn.execute(
@@ -190,6 +243,11 @@ def update_patient_anthropometrics(patient_id, height_cm, weight_kg):
         )
 
 
+# Función: Modifica solo la etnia declarada de una ficha.
+# Parámetros:
+#   patient_id: Identificador entero de la ficha de paciente en SQLite.
+#   ethnicity: Clave de población declarada; no se infiere un grupo ausente.
+# Devuelve: None; mantiene el resto de datos del paciente.
 def update_patient_ethnicity(patient_id, ethnicity):
     with connect() as conn:
         conn.execute(
@@ -198,12 +256,22 @@ def update_patient_ethnicity(patient_id, ethnicity):
         )
 
 
+# Función: Recupera un ajuste de aplicación sin interpretarlo.
+# Parámetros:
+#   key: Clave de texto del ajuste en app_settings.
+#   default: Valor de respaldo si no existe la clave de ajuste.
+# Devuelve: Valor guardado o default si no hay fila para la clave.
 def get_setting(key, default=None):
     with connect() as conn:
         row = conn.execute("SELECT value FROM app_settings WHERE key = ?", (key,)).fetchone()
         return row["value"] if row is not None else default
 
 
+# Función: Inserta o reemplaza el valor de un ajuste por su clave.
+# Parámetros:
+#   key: Clave de texto del ajuste en app_settings.
+#   value: Valor serializable como texto del ajuste; lo guarda sin interpretarlo.
+# Devuelve: None; operación persistente confirmada por connect.
 def set_setting(key, value):
     with connect() as conn:
         conn.execute(
@@ -215,6 +283,11 @@ def set_setting(key, value):
         )
 
 
+# Función: Lista estudios de una ficha de más reciente a más antiguo, contando maniobras FVC y
+#     respiratorias.
+# Parámetros:
+#   patient_id: Identificador entero de la ficha de paciente en SQLite.
+# Devuelve: Lista de sqlite3.Row, incluida la columna maneuver_count.
 def list_sessions_for_patient(patient_id):
     with connect() as conn:
         return conn.execute(
@@ -230,11 +303,20 @@ def list_sessions_for_patient(patient_id):
         ).fetchall()
 
 
+# Función: Consulta el registro completo de un estudio por su ID.
+# Parámetros:
+#   session_id: Identificador entero del estudio en SQLite.
+# Devuelve: sqlite3.Row o None.
 def get_session(session_id):
     with connect() as conn:
         return conn.execute("SELECT * FROM sessions WHERE id = ?", (session_id,)).fetchone()
 
 
+# Función: Guarda el texto libre del informe asociado al estudio.
+# Parámetros:
+#   session_id: Identificador entero del estudio en SQLite.
+#   notes: Texto libre del informe del estudio, conservando saltos de línea.
+# Devuelve: None; conserva mediciones y referencias.
 def update_session_notes(session_id, notes):
     with connect() as conn:
         conn.execute(
@@ -243,6 +325,10 @@ def update_session_notes(session_id, notes):
         )
 
 
+# Función: Recupera todas las maniobras FVC, incluidas y excluidas, en orden de adquisición.
+# Parámetros:
+#   session_id: Identificador entero del estudio en SQLite.
+# Devuelve: Lista de sqlite3.Row con resultados, muestras y JSON de procesamiento.
 def list_maneuvers_for_session(session_id):
     with connect() as conn:
         return conn.execute(
@@ -256,6 +342,15 @@ def list_maneuvers_for_session(session_id):
         ).fetchall()
 
 
+# Función: Crea un estudio con su antropometría y congela la selección de ecuaciones y etnia,
+#     asignando UUID de transferencia.
+# Parámetros:
+#   patient_id: Identificador entero de la ficha de paciente en SQLite.
+#   calibration_date: Fecha/hora ISO de la calibración asociada o None.
+#   height_cm: Talla de pie en centímetros.
+#   weight_kg: Peso en kilogramos o None cuando no se conoce.
+#   notes: Texto libre del informe del estudio, conservando saltos de línea.
+# Devuelve: ID entero del estudio nuevo.
 def create_session(patient_id, calibration_date=None, height_cm=None, weight_kg=None, notes=""):
     from app.reference_policy import configured_selection, snapshot, SETTING
     patient = get_patient(patient_id)
@@ -280,6 +375,10 @@ def create_session(patient_id, calibration_date=None, height_cm=None, weight_kg=
         return cur.lastrowid
 
 
+# Función: Consulta el avance PRE→POST persistido o detecta cualquier medición POST ya almacenada.
+# Parámetros:
+#   session_id: Identificador entero del estudio en SQLite.
+# Devuelve: Bool; False si el estudio no existe o sigue en PRE.
 def post_phase_started(session_id):
     with connect() as conn:
         session = conn.execute('SELECT source_json FROM sessions WHERE id=?', (session_id,)).fetchone()
@@ -293,6 +392,11 @@ def post_phase_started(session_id):
             (session_id, session_id)).fetchone() is not None
 
 
+# Función: Persiste el inicio de POST sin modificar las referencias de origen; repetirlo no duplica
+#     el cambio.
+# Parámetros:
+#   session_id: Identificador entero del estudio en SQLite.
+# Devuelve: None; ValueError si el estudio no existe.
 def begin_post_phase(session_id):
     """Persist the one-way acquisition stage without changing original references."""
     with connect() as conn:
@@ -310,6 +414,15 @@ def begin_post_phase(session_id):
                      (json.dumps(source, ensure_ascii=False), session_id))
 
 
+# Función: Inserta resultados FVC, calidad y muestras en JSON, junto con fase y estado de inclusión.
+# Parámetros:
+#   session_id: Identificador entero del estudio en SQLite.
+#   params: Dict de resultados y procedencia FVC; contiene volúmenes L, flujos L/s y calidad.
+#   samples: Secuencia de muestras de adquisición que se serializa o procesa sin cambiar el
+#     original.
+#   review_status: Estado de revisión: pending, accepted, excluded o rejected.
+#   phase: Fase del estudio: pre o post.
+# Devuelve: ID entero de la maniobra creada.
 def save_maneuver(session_id, params, samples, review_status="accepted", phase="pre"):
     accepted = review_status == "accepted"
     with connect() as conn:
@@ -343,6 +456,11 @@ def save_maneuver(session_id, params, samples, review_status="accepted", phase="
         return cur.lastrowid
 
 
+# Función: Valida y guarda el estado de revisión, sincronizando el indicador accepted.
+# Parámetros:
+#   maneuver_id: Identificador entero de la maniobra FVC almacenada.
+#   review_status: Estado de revisión: pending, accepted, excluded o rejected.
+# Devuelve: None; ValueError para un estado desconocido.
 def update_maneuver_status(maneuver_id, review_status):
     if review_status not in {"pending", "accepted", "excluded", "rejected"}:
         raise ValueError(f"Estado de maniobra invalido: {review_status}")
@@ -357,6 +475,12 @@ def update_maneuver_status(maneuver_id, review_status):
         )
 
 
+# Función: Desmarca la curva de impresión de una fase y selecciona la maniobra indicada, si la hay.
+# Parámetros:
+#   session_id: Identificador entero del estudio en SQLite.
+#   phase: Fase del estudio: pre o post.
+#   maneuver_id: ID de la curva elegida o None para dejar la fase sin selección.
+# Devuelve: None; modifica únicamente la selección de impresión.
 def set_print_selected(session_id, phase, maneuver_id):
     with connect() as conn:
         conn.execute(
@@ -367,11 +491,19 @@ def set_print_selected(session_id, phase, maneuver_id):
             conn.execute("UPDATE maneuvers SET print_selected = 1 WHERE id = ?", (maneuver_id,))
 
 
+# Función: Elimina definitivamente una maniobra FVC por ID.
+# Parámetros:
+#   maneuver_id: Identificador entero de la maniobra FVC almacenada.
+# Devuelve: None; esta función no muestra confirmación de interfaz.
 def delete_maneuver(maneuver_id):
     with connect() as conn:
         conn.execute("DELETE FROM maneuvers WHERE id = ?", (maneuver_id,))
 
 
+# Función: Elimina todas las FVC del estudio cuyo estado no sea accepted.
+# Parámetros:
+#   session_id: Identificador entero del estudio en SQLite.
+# Devuelve: Número entero de filas borradas.
 def delete_excluded_maneuvers(session_id):
     with connect() as conn:
         cur = conn.execute(
@@ -384,6 +516,10 @@ def delete_excluded_maneuvers(session_id):
         return cur.rowcount
 
 
+# Función: Recupera maniobras recientes junto con el nombre del paciente, sin filtrar por inclusión.
+# Parámetros:
+#   limit: Máximo de filas solicitado a SQLite; por defecto 50.
+# Devuelve: Lista de filas en orden temporal descendente.
 def list_recent_maneuvers(limit=50):
     with connect() as conn:
         return conn.execute(
@@ -399,12 +535,28 @@ def list_recent_maneuvers(limit=50):
         ).fetchall()
 
 
+# Función: Consulta SVC/MVV del estudio y deserializa su result_json, conservando también las
+#     columnas originales.
+# Parámetros:
+#   session_id: Identificador entero del estudio en SQLite.
+#   kind: Tipo respiratorio: svc o mvv; None solo donde se permite consultar ambos.
+# Devuelve: Lista de dicts con result como dict de resultados.
 def list_respiratory_measurements(session_id, kind=None):
     with connect() as conn:
         rows=conn.execute('SELECT * FROM respiratory_measurements WHERE session_id=? ORDER BY id', (session_id,)).fetchall()
     return [{**dict(row),'result':json.loads(row['result_json'])} for row in rows if kind is None or row['kind']==kind]
 
 
+# Función: Valida tipo/fase, guarda resultados y muestras sin NaN e incluye por defecto una medición
+#     con valor principal positivo.
+# Parámetros:
+#   session_id: Identificador entero del estudio en SQLite.
+#   kind: Tipo respiratorio: svc o mvv; None solo donde se permite consultar ambos.
+#   phase: Fase del estudio: pre o post.
+#   result: Dict completo SVC/MVV, con measurement_type concordante con kind.
+#   samples: Secuencia de muestras de adquisición que se serializa o procesa sin cambiar el
+#     original.
+# Devuelve: ID entero nuevo; ValueError para tipo/fase inconsistentes o JSON inválido.
 def save_respiratory_measurement(session_id, kind, phase, result, samples):
     if kind not in ('svc','mvv') or phase not in ('pre','post') or result.get('measurement_type')!=kind:
         raise ValueError('Tipo de medición inválido')
@@ -415,16 +567,30 @@ def save_respiratory_measurement(session_id, kind, phase, result, samples):
             (session_id,kind,phase,datetime.now().isoformat(timespec='seconds'),int(included),json.dumps(result,allow_nan=False),json.dumps(samples,allow_nan=False))).lastrowid
 
 
+# Función: Cambia el indicador de inclusión de una medición respiratoria.
+# Parámetros:
+#   measurement_id: Identificador entero de la medición SVC/MVV almacenada.
+#   included: Bool; indica si la medición participa del resumen y del informe.
+# Devuelve: None; convierte el indicador recibido a 0/1.
 def include_respiratory_measurement(measurement_id, included):
     with connect() as conn:
         conn.execute('UPDATE respiratory_measurements SET included=? WHERE id=?',(int(bool(included)),measurement_id))
 
 
+# Función: Elimina definitivamente una medición SVC/MVV por ID.
+# Parámetros:
+#   measurement_id: Identificador entero de la medición SVC/MVV almacenada.
+# Devuelve: None; la confirmación corresponde a la interfaz llamadora.
 def delete_respiratory_measurement(measurement_id):
     with connect() as conn:
         conn.execute('DELETE FROM respiratory_measurements WHERE id=?',(measurement_id,))
 
 
+# Función: Borra solo las SVC o MVV excluidas del estudio, conservando las incluidas.
+# Parámetros:
+#   session_id: Identificador entero del estudio en SQLite.
+#   kind: Tipo respiratorio: svc o mvv; None solo donde se permite consultar ambos.
+# Devuelve: Cantidad de filas eliminadas; ValueError si kind no es svc/mvv.
 def delete_excluded_respiratory_measurements(session_id, kind):
     if kind not in ('svc','mvv'):
         raise ValueError('Tipo de medición inválido')
@@ -433,6 +599,14 @@ def delete_excluded_respiratory_measurements(session_id, kind):
                             (session_id,kind)).rowcount
 
 
+# Función: Aplica decisiones de calidad CPFS con protección frente a cambios concurrentes, sin
+#     reescribir valores ni curvas.
+# Parámetros:
+#   maneuver_id: Identificador entero de la maniobra FVC almacenada.
+#   expected_params: Copia de los resultados al abrir la revisión; detecta escrituras sobre una
+#     versión obsoleta.
+#   decisions: Dict de decisiones del operador, validado por el módulo de calidad correspondiente.
+# Devuelve: None; ValueError si falta la maniobra o cambió la evaluación esperada.
 def review_maneuver_quality(maneuver_id, expected_params, decisions):
     """Persist only operator quality decisions; do not rewrite measured values/curves."""
     from app.fvc_quality import apply_decisions, validate_quality
@@ -451,6 +625,14 @@ def review_maneuver_quality(maneuver_id, expected_params, decisions):
                      (json.dumps(updated), json.dumps(updated['calidad_errores']), maneuver_id))
 
 
+# Función: Guarda la adjudicación MIR ligada a los resultados originales, rechazando una copia de
+#     revisión obsoleta.
+# Parámetros:
+#   maneuver_id: Identificador entero de la maniobra FVC almacenada.
+#   expected_params: Copia de los resultados al abrir la revisión; detecta escrituras sobre una
+#     versión obsoleta.
+#   decisions: Dict de decisiones del operador, validado por el módulo de calidad correspondiente.
+# Devuelve: None; ValueError si el registro cambió o la decisión no es válida.
 def review_mir_maneuver_quality(maneuver_id, expected_params, decisions):
     """Save MIR adjudication with original-data binding and stale-write protection."""
     from app.devices.mir_review import apply_review
@@ -465,6 +647,14 @@ def review_mir_maneuver_quality(maneuver_id, expected_params, decisions):
         conn.execute('UPDATE maneuvers SET processing_json=? WHERE id=?', (json.dumps(updated), maneuver_id))
 
 
+# Función: Recalcula IC/ERV desde el nivel de referencia elegido y guarda solo el JSON resultante,
+#     comprobando su versión.
+# Parámetros:
+#   measurement_id: Identificador entero de la medición SVC/MVV almacenada.
+#   expected_result: Copia de la medición SVC al abrir el ajuste; se compara antes de escribir.
+#   reference: Ajuste propuesto del nivel respiratorio para recalcular IC/ERV, validado por
+#     svc_reference.
+# Devuelve: None; ValueError si no hay SVC, el ajuste es inválido o la copia quedó obsoleta.
 def adjust_svc_reference(measurement_id, expected_result, reference):
     from app.svc_reference import adjust
     with connect() as conn:

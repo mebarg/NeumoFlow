@@ -9,6 +9,10 @@ from app.main_window import MainWindow
 from app.branding import APP_NAME, app_icon
 
 
+# Función: Valida el argumento ANCHOxALTO de la línea de comandos y separa sus dimensiones.
+# Parámetros:
+#   value: Cadena, por ejemplo 1366x768; ambas dimensiones deben ser positivas.
+# Devuelve: Tupla de enteros (ancho, alto); lanza ArgumentTypeError si el formato es incorrecto.
 def window_size(value):
     match = re.fullmatch(r'([1-9][0-9]{0,4})[xX]([1-9][0-9]{0,4})', value)
     if not match:
@@ -16,6 +20,11 @@ def window_size(value):
     return tuple(map(int, match.groups()))
 
 
+# Función: Interpreta opciones, crea QApplication y MainWindow e inicia el bucle Qt, o ejecuta la
+#     autocomprobación solicitada.
+# Parámetros:
+#   argv: Lista opcional de argumentos sin el nombre del ejecutable; None utiliza sys.argv[1:].
+# Devuelve: Código entero de salida del bucle Qt o de la autocomprobación.
 def main(argv=None):
     parser = argparse.ArgumentParser(description='NeumoFlow')
     parser.add_argument('--window-size', type=window_size, metavar='ANCHOxALTO',

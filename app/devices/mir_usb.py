@@ -16,6 +16,11 @@ from .base import DeviceDisconnectedError
 VID, PID, EP_IN = 0x152b, 0x0003, 0x81
 
 
+# Función: Enumera MiniSpir II por VID/PID con libusb empaquetado cuando existe, sin abrir sus
+#     interfaces.
+# Parámetros:
+#   Sin parámetros.
+# Devuelve: Lista de dispositivos PyUSB coincidentes.
 def find_devices():
     backend = None
     try:
@@ -29,6 +34,13 @@ def find_devices():
 
 class MirBulkReadError(RuntimeError):
     """A failed transfer, retaining every byte actually received for audit."""
+    # Función: Construye un error de transferencia que conserva los bytes parciales y la cantidad
+    #     esperada para auditoría.
+    # Parámetros:
+    #   message: Descripción textual de la transferencia fallida.
+    #   data: Bytes recibidos antes del fallo, conservados sin recortar.
+    #   expected: Longitud total esperada del bloque en bytes.
+    # Devuelve: None; inicializa los atributos data y expected.
     def __init__(self, message, data, expected):
         super().__init__(message)
         self.data = bytes(data)
@@ -36,12 +48,25 @@ class MirBulkReadError(RuntimeError):
 
 
 class MiniSpirUSB:
+    # Función: Configura enumerador, callback de auditoría y reloj, sin abrir el equipo.
+    # Parámetros:
+    #   finder: Callable sin argumentos que enumera los equipos compatibles.
+    #   record: Callback opcional de eventos con nombre y campos; None usa una función vacía.
+    #   clock: Callable monotónico que devuelve segundos; permite comprobar plazos con un reloj
+    #     inyectado.
+    # Devuelve: None; queda sin interfaz reclamada.
     def __init__(self, finder=find_devices, record=None, clock=time.monotonic):
         self.finder, self.record = finder, record or (lambda *args, **kwargs: None)
         self.device = None
         self.claimed = self.detached = False
         self.clock = clock
 
+    # Función: Exige un único MiniSpir, configura y reclama su interfaz y verifica extremos bulk;
+    #     limpia una apertura parcial si falla.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; errores de presencia/perfil/USB se propagan; puede desacoplar temporalmente el
+    #     driver del kernel en Linux.
     def open(self):
         if self.device is not None:
             raise RuntimeError('La conexión MIR ya está abierta')
@@ -76,12 +101,22 @@ class MiniSpirUSB:
             self.close()
             raise
 
+    # Función: Envía un comando de control permitido y lo registra en auditoría.
+    # Parámetros:
+    #   request: Byte de petición USB; se limita a la lista observada para este perfil.
+    # Devuelve: None; ValueError si el comando no está implementado.
     def command(self, request):
         if request not in (0x00, 0x1b, 0x81, 0x86, 0x1c):
             raise ValueError('Comando MIR fuera del perfil implementado')
         self.device.ctrl_transfer(0x40, request, 0, 0, None, timeout=500)
         self.record('command', request=request)
 
+    # Función: Ejecuta únicamente la transacción observada 0x85 y cuatro bytes de coeficientes,
+    #     comprobando escritura completa.
+    # Parámetros:
+    #   payload: bytes de longitud 4: dos enteros BE16 con signo para las correcciones.
+    # Devuelve: None; ValueError para payload incorrecto o RuntimeError si no se escriben cuatro
+    #     bytes.
     def write_calibration(self, payload):
         """Observed 85 + four-byte bulk transaction, only for calibration."""
         if not isinstance(payload, bytes) or len(payload) != 4:
@@ -93,6 +128,12 @@ class MiniSpirUSB:
         if written != 4:
             raise RuntimeError('Escritura de correcciones MIR incompleta')
 
+    # Función: Envía una consulta permitida y devuelve hasta ocho bytes de respuesta de control,
+    #     registrando el contenido crudo.
+    # Parámetros:
+    #   request: Byte de petición USB; se limita a la lista observada para este perfil.
+    #   timeout_ms: Plazo de espera de lectura/consulta USB en milisegundos.
+    # Devuelve: bytes de respuesta; errores de USB/timeout se propagan.
     def query(self, request, timeout_ms=100):
         if request not in (0x01, 0x02, 0x04, 0x08, 0xa2, 0xa3, 0x87):
             raise ValueError('Consulta MIR fuera del perfil implementado')
@@ -100,6 +141,12 @@ class MiniSpirUSB:
         self.record('query', request=request, raw_hex=data.hex())
         return data
 
+    # Función: Descarga un bloque con buffers alineados a 64 bytes y límites globales de
+    #     tiempo/lecturas, sin perder datos parciales ante errores.
+    # Parámetros:
+    #   length: Cantidad exacta de bytes de un bloque; entre 1 y 131072.
+    # Devuelve: bytes exactos; MirBulkReadError conserva lo recibido si la descarga queda
+    #     incompleta.
     def read_exact(self, length):
         if not 0 < length <= 131072:
             raise ValueError('Longitud bulk MIR fuera del límite permitido')
@@ -125,6 +172,11 @@ class MiniSpirUSB:
             data.extend(chunk)
         return bytes(data)
 
+    # Función: Libera la interfaz y recursos PyUSB y, si lo desacopló, vuelve a asociar el driver
+    #     del kernel; es idempotente.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; restablece las banderas de apertura incluso en rutas de error.
     def close(self):
         device, self.device = self.device, None
         if device is None:

@@ -9,6 +9,12 @@ from app.breeze_cow import CowFormatError
 from app.breeze_source import decode_source_blob
 
 
+# Función: Obtiene proyecciones FV/VT del origen importado o driver, comprueba sus coordenadas y
+#     conserva curvas guardadas como respaldo.
+# Parámetros:
+#   processing: Dict de procesamiento guardado con métricas, origen y curvas originales.
+# Devuelve: Tupla (curva FV, curva VT) de tripletas para el widget; no modifica datos de origen ni
+#     métricas.
 def display_curves(processing):
     """Ask the device for pure display projections; preserve saved source data.
 
@@ -55,6 +61,13 @@ def display_curves(processing):
             [[time, volume, 0.] for time, volume in projected.volume_time])
 
 
+# Función: Recopila de las maniobras incluidas los límites y la trazabilidad declarados por el
+#     controlador.
+# Parámetros:
+#   records: Filas de maniobras/mediciones que incluyen estado de selección y procedencia.
+#   patient: Ficha opcional usada para enriquecer avisos del equipo.
+#   session: Estudio opcional que aporta la fecha para los avisos MIR.
+# Devuelve: Lista de avisos únicos para el contexto de presentación/informe.
 def validation_notices(records, patient=None, session=None):
     """Collect driver-declared limitations and provenance from saved maneuvers."""
     notices = []
@@ -90,11 +103,22 @@ def validation_notices(records, patient=None, session=None):
     return notices
 
 
+# Función: Extrae avisos de validación solo de mediciones respiratorias incluidas y elimina
+#     duplicados.
+# Parámetros:
+#   records: Filas de maniobras/mediciones que incluyen estado de selección y procedencia.
+# Devuelve: Lista de textos únicos.
 def respiratory_validation_notices(records):
     return list(dict.fromkeys(record['result']['validation_notice'] for record in records
                              if record['included'] and record['result'].get('validation_notice')))
 
 
+# Función: Presenta la rama espiratoria guardada restaurando su origen exportado; traduce puntos sin
+#     reintegrar ni recalcular métricas/T0.
+# Parámetros:
+#   processing: Dict de procesamiento guardado con métricas, origen y curvas originales.
+# Devuelve: Lista (tiempo relativo s, volumen relativo L, flujo original); [] si no hay coordenadas
+#     válidas.
 def volume_time_curve(processing):
     """Use the saved expiratory branch and restore its exported display origin.
 

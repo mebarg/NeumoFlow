@@ -13,6 +13,12 @@ from app.devices.mir_messages import measurement_warnings
 
 
 class RespiratoryPage(QWidget):
+    # Función: Construye la pestaña SVC/MVV con selección de fase, controles, tabla y gráfico y
+    #     conecta sus acciones al propietario.
+    # Parámetros:
+    #   window: MainWindow propietario de conexión, estudio actual, worker y sumario.
+    #   kind: Tipo de pestaña: svc o mvv.
+    # Devuelve: None; no inicia hardware por sí misma.
     def __init__(self, window, kind):
         super().__init__()
         self.window,self.kind=window,kind
@@ -86,6 +92,11 @@ class RespiratoryPage(QWidget):
         self.shortcut.activated.connect(lambda:self.toggle() if self.start.isEnabled() else None)
         self.sync()
 
+    # Función: Redacta las instrucciones según prueba y equipo, diferenciando finalización MVV
+    #     nativa y marca de intervalo CPFS.
+    # Parámetros:
+    #   _: Argumentos de la señal Qt que este callback no utiliza.
+    # Devuelve: None; modifica la guía de la pantalla.
     def update_guide(self,*_):
         if self.kind=='mvv':
             if self.window.driver_id=='mir-minispir-ii':
@@ -102,9 +113,18 @@ class RespiratoryPage(QWidget):
                            'Una sola SVC. '+('Los resultados son los calculados por el equipo.' if self.window.driver_id=='mir-minispir-ii' else
                            'El recorrido se detecta automáticamente. IC y ERV requieren la base estable.'))
 
+    # Función: Solicita el protocolo SVC único con estimación automática de dirección.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: Cadena auto.
     def svc_direction(self):
         return 'auto'
 
+    # Función: Sincroniza opciones, disponibilidad de captura/ajuste y atajos con conexión, estudio,
+    #     datos seleccionados y captura en curso.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; ajustar una SVC guardada no depende de estar conectado.
     def sync(self):
         w=self.window
         mir_mvv=self.kind=='mvv' and w.driver_id=='mir-minispir-ii'
@@ -142,6 +162,11 @@ class RespiratoryPage(QWidget):
         self.update_guide()
         self.shortcut.setEnabled(w.stack.currentWidget() is self if hasattr(w,'stack') else False)
 
+    # Función: Solicita iniciar la captura de esta prueba o detenerla si es la página que está
+    #     adquiriendo.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; la adquisición real queda en el worker.
     def toggle(self):
         if self.window.capture_active:
             if self.window._capture_page is self:
@@ -150,11 +175,20 @@ class RespiratoryPage(QWidget):
         else:
             self.window.start_additional_capture(self)
 
+    # Función: Marca una sola vez el comienzo de la ventana MVV cuando esta página está capturando.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; encola mark_effort y actualiza controles, sin recalcular un resultado nativo.
     def mark_effort(self):
         if self.kind == 'mvv' and self.window._capture_page is self and self.window.capture_active and not self.marked:
             self.window.worker.mark_effort();self.marked=True;self.mark.setEnabled(False)
             self.status.setText('Esfuerzo lento en curso' if self.kind=='svc' else 'Intervalo MVV en curso')
 
+    # Función: Actualiza curva y guía de respiraciones estables/inicio/meseta, respetando la fuente
+    #     temporal de cada controlador.
+    # Parámetros:
+    #   curve: Curva viva de tripletas (tiempo s, volumen nativo L, flujo L/s).
+    # Devuelve: None; los avisos acústicos son orientación, no certificación de calidad.
     def progress(self,curve):
         self.live_curve=curve
         self.chart.set_curve(volume_time_curve(curve,self.window.driver_id))
@@ -203,6 +237,11 @@ class RespiratoryPage(QWidget):
                     QApplication.beep();QApplication.beep();self.plateau_cued=True
                     self.status.setText('Meseta detectada · volver a respiración tranquila y finalizar')
 
+    # Función: Consulta mediciones de la prueba, referencias y cabeceras; rellena tabla sin disparar
+    #     escrituras de sus casillas y actualiza curvas/repetibilidad.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; no consulta ni requiere hardware para revisar registros guardados.
     def load(self):
         w=self.window
         if w.current_session_id is None:return
@@ -221,6 +260,11 @@ class RespiratoryPage(QWidget):
         else:
             native=any((r['result'].get('device') or {}).get('driver_id') in ('mir-minispir-ii','winspiro-volume') for r in self.records)
             self.table.horizontalHeaderItem(6).setText('Curva/intervalo (s)' if native else 'Intervalo (s)')
+        # Función: Representa una magnitud respiratoria en la tabla sin cambiar el número
+        #     almacenado.
+        # Parámetros:
+        #   value: Número clínico o None.
+        # Devuelve: Texto con dos decimales o «–» si está ausente.
         def fmt(value):return '–' if value is None else f'{value:.2f}'
         for row,record in enumerate(self.records):
             r=record['result']
@@ -251,6 +295,11 @@ class RespiratoryPage(QWidget):
         self.loading=False
         self.show_curves();self.update_repeatability();self.sync()
 
+    # Función: Refleja estados de captura y detecta el evento de perfil respiratorio MIR listo para
+    #     actualizar la guía.
+    # Parámetros:
+    #   text: Mensaje de estado emitido por el driver/worker.
+    # Devuelve: None.
     def driver_status(self, text):
         self.status.setText(text)
         if text == 'Capturando':
@@ -259,6 +308,11 @@ class RespiratoryPage(QWidget):
             self.device_profile_ready = True
             self.progress(self.live_curve)
 
+    # Función: Valida que exista resultado principal antes de incluir la medición, persiste la
+    #     casilla y refresca el sumario.
+    # Parámetros:
+    #   item: QTableWidgetItem de la casilla modificada, con ID de medición en UserRole.
+    # Devuelve: None; revierte la vista si el operador intenta incluir una captura incompleta.
     def include_changed(self,item):
         if self.loading or item.column()!=2:return
         record=next(r for r in self.records if r['id']==item.data(Qt.UserRole))
@@ -268,6 +322,11 @@ class RespiratoryPage(QWidget):
         db.include_respiratory_measurement(item.data(Qt.UserRole),item.checkState()==Qt.Checked)
         self.load();self.window.refresh_summary_page()
 
+    # Función: Abre el ajuste de una SVC seleccionada guardada, aplica solo si se acepta y comprueba
+    #     que la medición no haya cambiado.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; muestra errores de validación y refresca tabla/sumario tras guardar.
     def edit_reference(self):
         row=self.table.currentRow()
         if self.kind!='svc' or self.window.capture_active or not 0<=row<len(self.records):return
@@ -288,6 +347,11 @@ class RespiratoryPage(QWidget):
             QMessageBox.warning(self,'Referencia IC/ERV',str(exc))
         finally:dialog.deleteLater()
 
+    # Función: Muestra la curva seleccionada o todas, con signos visuales uniformes, marcas de
+    #     inicio y niveles IC/ERV.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; no cambia las coordenadas originales guardadas.
     def show_curves(self):
         row=self.table.currentRow()
         records=self.records if row<0 or row>=len(self.records) else [self.records[row]]
@@ -305,6 +369,11 @@ class RespiratoryPage(QWidget):
         self.chart.set_reference_levels(levels if self.kind=='svc' else [])
         if hasattr(self,'adjust_reference'):self.sync()
 
+    # Función: Resume incluidas y diferencias por fase/grupo, respetando EVC/IVC nativos y el
+    #     protocolo único.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; actualiza texto orientativo sin cambiar inclusión.
     def update_repeatability(self):
         lines=[]
         for phase in ('pre','post'):
@@ -345,6 +414,11 @@ class RespiratoryPage(QWidget):
                 lines.append(text)
         self.repeatability.setText(' | '.join(lines)+' · Incluir exige revisar curvas y esfuerzo; no certifica calidad ATS/ERS.')
 
+    # Función: Pide confirmación y borra solo las mediciones excluidas del tipo actual si no hay
+    #     captura activa.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; actualiza la tabla, el sumario y el número borrado.
     def delete_excluded(self):
         if self.window.capture_active or self.window.current_session_id is None:return
         if not any(not r['included'] for r in db.list_respiratory_measurements(self.window.current_session_id,self.kind)):return

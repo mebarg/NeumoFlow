@@ -26,6 +26,14 @@ PROVENANCE = {
 
 
 class MirCalibrationAccumulator:
+    # Función: Inicializa contadores de pulsos/errores por sentido y rango para la corrección nativa
+    #     observada de jeringa 3 L.
+    # Parámetros:
+    #   target_l: Volumen nominal en L; este perfil solo admite 3.0.
+    #   max_stroke_error_pct: Error porcentual máximo aceptado por golpe, positivo y como máximo 15
+    #     %.
+    #   max_attempts_per_direction: Número máximo de intentos por sentido; predeterminado 20.
+    # Devuelve: None; ValueError para volumen o límites inválidos.
     def __init__(self, target_l=3.0, max_stroke_error_pct=15.0, max_attempts_per_direction=20):
         if isinstance(target_l, bool) or target_l != 3.0:
             raise ValueError('El ajuste MIR observado requiere una jeringa de 3 L')
@@ -45,6 +53,12 @@ class MirCalibrationAccumulator:
         self.max_attempts_per_direction = max_attempts_per_direction
         self._invalid = False
 
+    # Función: Acumula pulsos por rango y solo incorpora su error al recibir un marcador final
+    #     A1/A3; descarta golpes fuera de tolerancia.
+    # Parámetros:
+    #   record: bytes de exactamente tres posiciones: etiqueta y palabra big endian.
+    # Devuelve: Dict del golpe aceptado/descartado o None para pulsos/estados; ValueError invalida
+    #     la sesión si falla el protocolo/límite.
     def add_record(self, record):
         """Consume an exact three-byte IN01 record; return a completed stroke.
 
@@ -97,6 +111,12 @@ class MirCalibrationAccumulator:
         return {'direction': direction, 'vol_modelo': word / 100 * (1 if direction == 'push' else -1),
                 'error_pct': error, 'flow_counts': counts, 'raw_hex': record.hex(), 'accepted': True}
 
+    # Función: Promedia errores ponderados por pulsos dentro de cada rango y luego los rangos
+    #     activos por igual para cada sentido.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: Dict de correcciones, cobertura, intentos y wire_hex; ValueError sin golpes válidos
+    #     en ambos sentidos o fuera de BE16.
     def result(self):
         if self._invalid:
             raise ValueError('El ajuste MIR está invalidado')

@@ -33,6 +33,12 @@ CURVE_COLORS = [
 
 class CurveWidget(QWidget):
     referencePicked = Signal(float)
+    # Función: Crea el gráfico vacío y su estado de ejes, curvas, calidad, referencia y estilos sin
+    #     procesar mediciones.
+    # Parámetros:
+    #   mode: flow_volume o volume_time; determina qué coordenadas de cada tripleta se dibujan.
+    #   parent: QWidget o None; propietario Qt que controla la vida del objeto.
+    # Devuelve: None.
     def __init__(self, mode, parent=None):
         super().__init__(parent)
         self.mode = mode
@@ -53,9 +59,20 @@ class CurveWidget(QWidget):
         self._volume_step = 1.
         self.setMinimumHeight(180)
 
+    # Función: Sustituye la selección gráfica por una sola curva o limpia la selección si está
+    #     vacía.
+    # Parámetros:
+    #   vol_curve: Una curva de tripletas (tiempo s, volumen L, flujo L/s), o vacía para limpiar.
+    # Devuelve: None; delega a set_curves y solicita repintado.
     def set_curve(self, vol_curve):
         self.set_curves([vol_curve] if vol_curve else [])
 
+    # Función: Añade una guía teórica independiente de las maniobras solo en FV y actualiza los
+    #     límites de dibujo.
+    # Parámetros:
+    #   points: Secuencia de pares (volumen L, flujo L/s).
+    #   label: Rótulo de la guía teórica; se oculta cuando no hay puntos.
+    # Devuelve: None; no incorpora la guía a la selección, colores o cálculos clínicos.
     def set_predicted_curve(self, points, label=''):
         """Separate graphical reference, excluded from maneuver colors/selection."""
         self.predicted_curve = list(points or []) if self.mode == 'flow_volume' else []
@@ -63,34 +80,66 @@ class CurveWidget(QWidget):
         self._expand_study_axes()
         self.update()
 
+    # Función: Reúne las curvas visibles y, fuera de calibración, la guía teórica para determinar
+    #     los ejes.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: Lista de curvas de tripletas; no cambia los datos medidos.
     def _axis_curves(self):
         reference = ([(0., v, f) for v, f in self.predicted_curve]
                      if self.predicted_curve and not self.calibration_mode else [])
         return self.curves + ([reference] if reference else [])
 
+    # Función: Copia la selección de curvas no vacías, expande los ejes si procede y pide repintar.
+    # Parámetros:
+    #   curves: Secuencia de curvas, cada una con tripletas (tiempo s, volumen L, flujo L/s).
+    # Devuelve: None.
     def set_curves(self, curves):
         self.curves = [list(curve or []) for curve in curves if curve]
         self._expand_study_axes()
         self.update()
 
+    # Función: Conserva colores por identidad de maniobra y el índice de la curva destacada,
+    #     independientemente de otras curvas ocultas.
+    # Parámetros:
+    #   colors: Secuencia de colores Qt/hex en el orden de las curvas.
+    #   highlighted: Índice opcional de la curva a resaltar; None no destaca ninguna.
+    # Devuelve: None; solo afecta la presentación.
     def set_curve_styles(self, colors, highlighted=None):
         """Presentation only: keep a maneuver's color when other curves are hidden."""
         self.curve_colors = list(colors)
         self.highlighted_curve = highlighted
         self.update()
 
+    # Función: Sustituye las zonas/etiquetas de artefactos a resaltar en la curva.
+    # Parámetros:
+    #   regions: Iterable opcional de dicts points/label/confirmed.
+    # Devuelve: None; solicita repintado.
     def set_quality_regions(self, regions):
         self.quality_regions = list(regions or [])
         self.update()
 
+    # Función: Normaliza y guarda marcas temporales finitas para dibujar referencias verticales.
+    # Parámetros:
+    #   markers: Iterable de pares (tiempo en segundos, etiqueta).
+    # Devuelve: None.
     def set_time_markers(self, markers):
         self.time_markers = [(float(t), str(label)) for t, label in markers if math.isfinite(t)]
         self.update()
 
+    # Función: Normaliza niveles de volumen finitos para el ajuste visual IC/ERV.
+    # Parámetros:
+    #   levels: Iterable de pares (volumen en litros, etiqueta).
+    # Devuelve: None.
     def set_reference_levels(self, levels):
         self.reference_levels = [(float(v), str(label)) for v, label in levels if math.isfinite(v)]
         self.update()
 
+    # Función: Si está habilitado el ajuste de referencia, convierte un clic dentro de los ejes a
+    #     volumen y emite referencePicked.
+    # Parámetros:
+    #   event: Evento Qt recibido; su clase concreta depende del método sobrescrito.
+    # Devuelve: None; acepta el evento usado o delega al QWidget.
     def mousePressEvent(self, event):
         if self.reference_editable and event.button() == Qt.LeftButton and self._reference_geometry:
             bounds, minimum, span = self._reference_geometry
@@ -101,6 +150,13 @@ class CurveWidget(QWidget):
                 return
         super().mousePressEvent(event)
 
+    # Función: Reserva ambos signos de volumen/flujo antes de capturar y define pasos de crecimiento
+    #     sin recortar futuras muestras.
+    # Parámetros:
+    #   volume_l: Volumen de referencia positivo en L; añade margen del 10 %.
+    #   time_s: Extensión temporal inicial y paso de crecimiento en segundos.
+    #   flow_lps: Rango absoluto inicial de flujo en L/s.
+    # Devuelve: None; ValueError para escalas no finitas/no positivas.
     def configure_study_axes(self, volume_l, time_s=10., flow_lps=12.):
         """Reserve both signs before capture; grow only when data exceed bounds."""
         if not all(math.isfinite(v) and v>0 for v in (volume_l,time_s,flow_lps)):
@@ -112,6 +168,11 @@ class CurveWidget(QWidget):
         self._expand_study_axes()
         self.update()
 
+    # Función: Amplía solo los límites que las curvas o la guía superan, preservando un eje estable
+    #     durante la adquisición.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; ignora puntos no finitos y no actúa en calibración.
     def _expand_study_axes(self):
         if self._study_limits is None or self.calibration_mode:
             return
@@ -129,6 +190,10 @@ class CurveWidget(QWidget):
                 if abs(f)>limits['flow']:
                     limits['flow']=math.ceil(abs(f)/2)*2
 
+    # Función: Traduce la configuración persistente de ejes a límites XY según el tipo de gráfico.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: Tupla (xmin,xmax,ymin,ymax) o None si no se fijaron ejes de estudio.
     def study_axis_limits(self):
         if self._study_limits is None:
             return None
@@ -137,6 +202,11 @@ class CurveWidget(QWidget):
             return (limits['volume_min'],limits['volume_max'],-limits['flow'],limits['flow'])
         return (0.,limits['time'],limits['volume_min'],limits['volume_max'])
 
+    # Función: Ajusta el rango vertical común a las curvas visibles con margen y pasos legibles,
+    #     manteniendo la rama inspiratoria.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: Par (mínimo,máximo) del eje Y o None si auto_vertical está desactivado/no hay datos.
     def fitted_vertical_limits(self):
         """One shared vertical scale for all visible curves, including inspiration."""
         if not self.auto_vertical or self.calibration_mode:return None
@@ -152,6 +222,13 @@ class CurveWidget(QWidget):
         if maximum<=minimum:maximum=minimum+step
         return minimum,maximum
 
+    # Función: Añade espacio a los ejes FV para que 2 L/s verticales y 1 L horizontal midan lo mismo
+    #     físicamente, sin deformar ni recortar la curva.
+    # Parámetros:
+    #   limits: Tupla (mínimo X, máximo X, mínimo Y, máximo Y) en unidades de los ejes.
+    #   width: Ancho útil de la zona de dibujo en píxeles/unidades de dispositivo.
+    #   height: Alto útil de la zona de dibujo en píxeles/unidades de dispositivo.
+    # Devuelve: Tupla de límites ampliados; conserva limits en otros modos o geometría inválida.
     def proportional_axis_limits(self, limits, width, height):
         """Keep 2 L/s and 1 L the same physical distance (ATS/ERS 2019).
 
@@ -173,6 +250,11 @@ class CurveWidget(QWidget):
             min_y-=padding;max_y+=padding
         return min_x,max_x,min_y,max_y
 
+    # Función: Dibuja ejes, rejilla, referencias, curvas y regiones de calidad según modo
+    #     pantalla/impresión y escalas configuradas.
+    # Parámetros:
+    #   event: Evento Qt recibido; su clase concreta depende del método sobrescrito.
+    # Devuelve: None; pinta el widget sin modificar mediciones ni resultados.
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
@@ -245,6 +327,11 @@ class CurveWidget(QWidget):
 
         self._reference_geometry = (QRectF(bounds), min_y, span_y)
 
+        # Función: Proyecta una coordenada clínica XY al rectángulo de ejes activo.
+        # Parámetros:
+        #   x: Valor en el eje horizontal (L o s según modo).
+        #   y: Valor en el eje vertical (L/s o L según modo).
+        # Devuelve: QPointF en coordenadas del widget.
         def map_point(x, y):
             px = bounds.left() + ((x - min_x) / span_x) * bounds.width()
             py = bounds.bottom() - ((y - min_y) / span_y) * bounds.height()
@@ -275,6 +362,12 @@ class CurveWidget(QWidget):
 
         if stable or (self.mode=='flow_volume' and not self.calibration_mode):
             # Ticks follow the displayed scales, including proportional margins.
+            # Función: Elige una separación de marcas legible en la serie 1–2–5 por potencia de
+            #     diez.
+            # Parámetros:
+            #   span: Amplitud visible del eje que debe repartirse en aproximadamente seis
+            #     intervalos.
+            # Devuelve: Paso numérico positivo para las etiquetas del eje.
             def nice_step(span):
                 raw=span/6
                 power=10**math.floor(math.log10(raw))
@@ -386,6 +479,10 @@ class CurveWidget(QWidget):
 
 
 class ZScoreWidget(QWidget):
+    # Función: Inicializa el gráfico compacto de z-scores con umbral LIN y filas vacías.
+    # Parámetros:
+    #   parent: QWidget o None; propietario Qt que controla la vida del objeto.
+    # Devuelve: None.
     def __init__(self, parent=None):
         super().__init__(parent)
         self.rows = []
@@ -393,10 +490,18 @@ class ZScoreWidget(QWidget):
         self.setMinimumHeight(150)
         self.setMaximumHeight(170)
 
+    # Función: Sustituye las filas del gráfico de z-scores y solicita redibujado.
+    # Parámetros:
+    #   rows: Filas de z-score con etiqueta y valores PRE/POST opcionales.
+    # Devuelve: None.
     def set_rows(self, rows):
         self.rows = list(rows or [])
         self.update()
 
+    # Función: Dibuja escala, área de referencia, umbral y marcadores PRE/POST de cada parámetro.
+    # Parámetros:
+    #   event: Evento Qt recibido; su clase concreta depende del método sobrescrito.
+    # Devuelve: None; usa estilos compartidos para distinguir fases también en gris.
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
@@ -426,6 +531,10 @@ class ZScoreWidget(QWidget):
         axis_min = -5.0
         axis_max = 2.0
 
+        # Función: Limita un z-score al eje visible y obtiene su posición horizontal.
+        # Parámetros:
+        #   value: z-score numérico a representar.
+        # Devuelve: Coordenada X del widget.
         def map_x(value):
             bounded = max(axis_min, min(axis_max, value))
             return left + ((bounded - axis_min) / (axis_max - axis_min)) * chart_w

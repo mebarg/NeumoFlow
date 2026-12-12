@@ -14,15 +14,32 @@ COLORS={'pre':'#2563eb','post':'#0f8a74'}
 class TrendChart(QWidget):
     selected=Signal(int,str)
 
+    # Función: Crea un gráfico de tendencia para una métrica con filtros PRE/POST, selección y
+    #     objetivos de interacción vacíos.
+    # Parámetros:
+    #   key: Clave de métrica incluida en history.METRICS.
+    #   parent: QWidget o None; propietario Qt que controla la vida del objeto.
+    # Devuelve: None.
     def __init__(self,key,parent=None):
         super().__init__(parent)
         self.key=key;self.records=[];self.phases={'pre','post'};self.selection=None;self.targets=[];self.date_labels=[]
         self.setMinimumHeight(90);self.setMouseTracking(True)
 
+    # Función: Redibuja la tendencia del widget usando el mismo motor que la impresión.
+    # Parámetros:
+    #   event: Evento Qt recibido; su clase concreta depende del método sobrescrito.
+    # Devuelve: None.
     def paintEvent(self,event):
         painter=QPainter(self)
         self.draw_chart(painter,self.width(),self.height())
 
+    # Función: Representa valores absolutos por fecha, diferenciando fases y selección; reconstruye
+    #     posiciones para clics y ayudas.
+    # Parámetros:
+    #   painter: QPainter activo; las coordenadas pertenecen a su dispositivo de dibujo.
+    #   width: Ancho del área de representación en unidades del painter.
+    #   height: Alto del área de representación en unidades del painter.
+    # Devuelve: None; no une ni sustituye datos de estudios diferentes.
     def draw_chart(self,painter,width,height):
         """Draw the same chart on screen or directly onto a PDF/printer painter."""
         painter.setRenderHint(QPainter.Antialiasing)
@@ -41,6 +58,11 @@ class TrendChart(QWidget):
         pad=max(span*.04,3600.);low-=pad;high+=pad
         values=[r['values'][self.key]*(100 if self.key=='fev1_fvc' else 1) for r in points]
         vmax=max(values);vmin=min(0.,min(values));vmax=max(vmax*1.12,vmin+1.)
+        # Función: Proyecta la fecha y el valor clínico de un registro al área de tendencia; el
+        #     cociente se expresa como porcentaje.
+        # Parámetros:
+        #   record: Dict del historial con fecha, fase, valores y procedencia.
+        # Devuelve: QPointF del registro dentro del gráfico.
         def position(record):
             value=record['values'][self.key]*(100 if self.key=='fev1_fvc' else 1)
             stamp=datetime.fromisoformat(record['created_at']).timestamp()
@@ -91,11 +113,20 @@ class TrendChart(QWidget):
             if self.selection and self.selection==(record['session_id'],record['phase']):
                 painter.setBrush(Qt.NoBrush);painter.setPen(QPen(QColor('#20303d'),1));painter.drawEllipse(pos,6.5,6.5)
 
+    # Función: Busca el punto visible más próximo al cursor dentro de un radio de 10 unidades.
+    # Parámetros:
+    #   pos: QPointF del cursor en coordenadas locales del gráfico.
+    # Devuelve: Registro del punto o None si no hay objetivo cercano.
     def _hit(self,pos):
         candidates=[((point.x()-pos.x())**2+(point.y()-pos.y())**2,record) for point,record in self.targets]
         distance,record=min(candidates,key=lambda item:item[0]) if candidates else (math.inf,None)
         return record if distance<=100 else None
 
+    # Función: Muestra la fecha, fase, valor y origen del punto bajo el cursor y actualiza el cursor
+    #     interactivo.
+    # Parámetros:
+    #   event: Evento Qt recibido; su clase concreta depende del método sobrescrito.
+    # Devuelve: None; oculta la ayuda cuando no hay punto cercano.
     def mouseMoveEvent(self,event):
         record=self._hit(event.position())
         if record:
@@ -108,6 +139,10 @@ class TrendChart(QWidget):
             self.setCursor(Qt.PointingHandCursor)
         else:QToolTip.hideText();self.unsetCursor()
 
+    # Función: Emite el estudio/fase del punto elegido con el botón izquierdo.
+    # Parámetros:
+    #   event: Evento Qt recibido; su clase concreta depende del método sobrescrito.
+    # Devuelve: None; no abre ni modifica el estudio por sí mismo.
     def mousePressEvent(self,event):
         record=self._hit(event.position())
         if event.button()==Qt.LeftButton and record:self.selected.emit(record['session_id'],record['phase'])
@@ -116,6 +151,12 @@ class TrendChart(QWidget):
 class HistoryPage(QWidget):
     open_study=Signal(int)
 
+    # Función: Construye filtros de fase, selección de estudios, tabla y gráficos de tendencia,
+    #     conectando acciones de revisión e impresión.
+    # Parámetros:
+    #   window: MainWindow propietario, utilizado para acciones de imprimir/guardar y crear áreas
+    #     desplazables.
+    # Devuelve: None; no carga una ficha hasta load.
     def __init__(self,window):
         super().__init__();self.records=[];self.selected_studies=set();self.patient_id=None
         layout=QVBoxLayout(self);layout.setContentsMargins(0,8,0,0);layout.setSpacing(8)
@@ -163,6 +204,11 @@ class HistoryPage(QWidget):
         layout.addWidget(splitter,1)
         self.status=QLabel();self.status.setWordWrap(True);self.status.setProperty('role','muted');layout.addWidget(self.status)
 
+    # Función: Carga el historial de una ficha y rellena tabla/selectores, limpiando gráficos
+    #     ocultos al cambiar de paciente.
+    # Parámetros:
+    #   patient_id: Identificador entero de la ficha de paciente en SQLite.
+    # Devuelve: None; consulta resultados guardados sin abrir el equipo.
     def load(self,patient_id):
         self.patient_id=patient_id
         self.records=patient_history(patient_id)
@@ -193,6 +239,11 @@ class HistoryPage(QWidget):
                     self.table.setItem(index,column,item)
         self.refresh()
 
+    # Función: Sincroniza las casillas PRE/POST de un mismo estudio y actualiza la selección para
+    #     gráficos/informe.
+    # Parámetros:
+    #   item: QTableWidgetItem modificado; solo actúa sobre la columna de selección.
+    # Devuelve: None.
     def plot_changed(self,item):
         if item.column()!=0:return
         sid=item.data(Qt.UserRole)[0]
@@ -204,6 +255,11 @@ class HistoryPage(QWidget):
                 if record['session_id']==sid:self.table.item(index,0).setCheckState(item.checkState())
         self.refresh()
 
+    # Función: Aplica filtros y selección a tabla/gráficos y habilita acciones de abrir, comparar o
+    #     imprimir según los datos visibles.
+    # Parámetros:
+    #   _: Argumentos adicionales de señales Qt, ignorados.
+    # Devuelve: None.
     def refresh(self,*_):
         phases={phase for phase,check in (('pre',self.pre),('post',self.post)) if check.isChecked()}
         for index,record in enumerate(self.records):self.table.setRowHidden(index,bool(record['phase']) and record['phase'] not in phases)
@@ -215,14 +271,29 @@ class HistoryPage(QWidget):
         self.compare_button.setEnabled(len({r['session_id'] for r in self.records})>=2)
         self.selection_changed()
 
+    # Función: Filtra los registros seleccionados que pertenecen a fases visibles, incluyendo
+    #     visitas sin fase.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: Lista de dicts que se utilizarán al imprimir/exportar tendencia.
     def report_records(self):
         phases={phase for phase,check in (('pre',self.pre),('post',self.post)) if check.isChecked()}
         return [record for record in self.records if record['session_id'] in self.selected_studies and
                 (not record['phase'] or record['phase'] in phases)]
 
+    # Función: Cambia la clave de un gráfico de tendencia y solicita redibujarlo.
+    # Parámetros:
+    #   chart: TrendChart cuyo indicador se modifica.
+    #   key: Clave de métrica incluida en history.METRICS.
+    # Devuelve: None.
     @staticmethod
     def change_metric(chart,key):chart.key=key;chart.update()
 
+    # Función: Resalta en todos los gráficos la fila actual y habilita abrir solo si existe un
+    #     registro visible seleccionado.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None.
     def selection_changed(self):
         row=self.table.currentRow()
         record=self.records[row] if 0<=row<len(self.records) and not self.table.isRowHidden(row) else None
@@ -230,15 +301,29 @@ class HistoryPage(QWidget):
         for chart in self.charts:
             chart.selection=(record['session_id'],record['phase']) if record else None;chart.update()
 
+    # Función: Localiza la fila del estudio/fase elegidos en un gráfico y la desplaza a la vista.
+    # Parámetros:
+    #   sid: ID entero del estudio pulsado en el gráfico.
+    #   phase: Fase del estudio: pre o post.
+    # Devuelve: None.
     def select_point(self,sid,phase):
         for index,record in enumerate(self.records):
             if record['session_id']==sid and record['phase']==phase:
                 self.table.selectRow(index);self.table.scrollToItem(self.table.item(index,0));return
 
+    # Función: Emite open_study para la fila seleccionada si no está oculta por filtros.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; el propietario decide cómo abrir el estudio.
     def open_selected(self):
         row=self.table.currentRow()
         if 0<=row<len(self.records) and not self.table.isRowHidden(row):self.open_study.emit(self.records[row]['session_id'])
 
+    # Función: Abre el diálogo de comparación con los dos últimos estudios seleccionados
+    #     cronológicamente.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; elimina el diálogo al cerrarlo.
     def compare_studies(self):
         from app.study_comparison import StudyComparisonDialog
         ids=sorted(self.selected_studies,key=lambda sid:(next(r['created_at'] for r in self.records if r['session_id']==sid),sid))

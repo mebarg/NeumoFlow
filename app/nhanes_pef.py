@@ -23,6 +23,17 @@ COEFFICIENTS={
 }
 
 
+# Función: Aplica los coeficientes NHANES III de PEF al tramo etario y grupo declarado, sin
+#     sustituciones de etnia.
+# Parámetros:
+#   sex: Código de sexo utilizado por las ecuaciones: M o F; sin valor si falta.
+#   age: Edad en años, admite fracciones; debe pertenecer al dominio de la ecuación.
+#   height_cm: Talla de pie en centímetros.
+#   ethnicity: Clave de población declarada; no se infiere un grupo ausente.
+#   measured: PEF medido en L/s o None; sin medición conserva predicho/LIN y deja porcentaje/z-score
+#     en None.
+# Devuelve: Dict con ecuación, predicho/LIN en L/s y porcentaje/z-score; None si no hay referencia
+#     válida.
 def reference(sex,age,height_cm,ethnicity,measured=None):
     if (sex not in ('M','F') or type(age) not in (int,float) or
             type(height_cm) not in (int,float) or not math.isfinite(age) or

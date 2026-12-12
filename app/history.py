@@ -15,7 +15,16 @@ METRICS = {
 }
 
 
+# Función: Selecciona máximos elegibles FVC, FEV1, FEF25–75 y PEF, y calcula el cociente entre los
+#     mejores FEV1 y FVC.
+# Parámetros:
+#   maneuvers: Iterable de maniobras ya filtradas por inclusión y fase por el llamador.
+# Devuelve: Dict de valores clínicos; valores ausentes None, cociente como fracción.
 def fvc_summary(maneuvers):
+    # Función: Busca el máximo de una métrica solo entre las maniobras elegibles del cierre.
+    # Parámetros:
+    #   key: Nombre de la métrica en cada maniobra y en las reglas de elegibilidad.
+    # Devuelve: Valor máximo o None si no hay mediciones elegibles.
     def best(key):
         values=[m[key] for m in maneuvers if m[key] is not None and metric_eligible(m, key)]
         return max(values) if values else None
@@ -24,11 +33,24 @@ def fvc_summary(maneuvers):
     return result
 
 
+# Función: Formatea resultados de tendencia sin cambiar su precisión almacenada.
+# Parámetros:
+#   key: Clave de métrica; fev1_fvc identifica un cociente almacenado como fracción.
+#   value: Número medido o None; los valores no finitos se presentan como ausentes.
+# Devuelve: Texto con dos decimales, porcentaje entero para cociente o «–» si falta.
 def display_value(key, value):
     if value is None or not math.isfinite(value): return '–'
     return format_percent(value*100) if key=='fev1_fvc' else f'{value:.2f}'
 
 
+# Función: Reúne estudios y fases en orden cronológico utilizando las mismas selecciones FVC/SVC/MVV
+#     del sumario, sin escribir datos.
+# Parámetros:
+#   patient_id: Identificador entero de la ficha de paciente en SQLite.
+#   session_ids: Iterable opcional de estudios a consultar; ignora los que no pertenecen al
+#     paciente.
+# Devuelve: Lista de dicts con session_id, fecha, fase, valores, referencia, origen y número de
+#     incluidas.
 def patient_history(patient_id,session_ids=None):
     """One chronological row per visit/phase, including empty visits without zeros.
 

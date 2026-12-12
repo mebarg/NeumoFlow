@@ -23,6 +23,13 @@ class StudySessionWorker(QObject):
     disconnected = Signal(str)
     closed = Signal()
 
+    # Función: Prepara colas y eventos de una sesión persistente del equipo, sin abrir hardware
+    #     desde el hilo de interfaz.
+    # Parámetros:
+    #   driver_id: Identificador interno del controlador del espirómetro.
+    #   driver_factory: Callable opcional sin argumentos que crea un controlador; permite inyectar
+    #     un transporte de prueba.
+    # Devuelve: None; el transporte se crea en run.
     def __init__(self, driver_id=DEFAULT_DRIVER, driver_factory=None):
         super().__init__()
         self.driver_id = driver_id
@@ -32,25 +39,57 @@ class StudySessionWorker(QObject):
         self.stop_requested = Event()
         self.environment = None
 
+    # Función: Copia/valida la configuración, borra la orden de parada y encola el inicio para el
+    #     hilo de adquisición.
+    # Parámetros:
+    #   environment: Dict del contexto ambiental; se conserva con la medición para trazabilidad.
+    #   mode: Modo de medición: fvc, svc o mvv.
+    #   direction: Dirección SVC: evc, ivc o auto según las capacidades.
+    #   target_seconds: Duración objetivo de MVV, 12 o 15 s.
+    # Devuelve: None; ValueError si CaptureConfig rechaza la configuración.
     def start_capture(self, environment, mode='fvc', direction='evc', target_seconds=12):
         config = CaptureConfig(deepcopy(environment), mode, direction, target_seconds)
         self.environment = config.environment
         self.stop_requested.clear()
         self.commands.put(('capture', config))
 
+    # Función: Encola una marca de esfuerzo para SVC/MVV; run usa la primera marca durante la
+    #     captura.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; no accede directamente al driver desde la interfaz.
     def mark_effort(self):
         self.commands.put(('mark', None))
 
+    # Función: Señaliza que debe terminar y finalizarse la maniobra activa.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; la operación efectiva ocurre en el bucle del worker.
     def stop(self):
         self.stop_requested.set()
 
+    # Función: Encola una puesta a cero que se aplica solo fuera de una captura.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None.
     def zero(self):
         self.commands.put(('zero', None))
 
+    # Función: Solicita cierre de la sesión y parada de adquisición mediante eventos seguros entre
+    #     hilos.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; el cierre del driver se realiza en run.
     def shutdown(self):
         self.shutdown_requested.set()
         self.stop_requested.set()
 
+    # Función: Abre/prepara el driver, atiende comandos, drena datos en reposo y emite
+    #     curvas/resultados; limita FVC a 30 s y SVC/MVV a 60 s.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; emite señales de estado, datos, fallo/desconexión y cierre, y libera el driver
+    #     en finally.
     @Slot()
     def run(self):
         driver = None
@@ -136,16 +175,33 @@ class MeasurementWorker(QObject):
     finished = Signal(object, object)
     failed = Signal(str)
 
+    # Función: Configura el worker compatible de una sola maniobra, copiando el ambiente y la
+    #     fábrica de driver opcional.
+    # Parámetros:
+    #   environment: Dict del contexto ambiental; se conserva con la medición para trazabilidad.
+    #   driver_id: Identificador interno del controlador del espirómetro.
+    #   driver_factory: Callable opcional sin argumentos que crea un controlador; permite inyectar
+    #     un transporte de prueba.
+    # Devuelve: None; no abre el dispositivo.
     def __init__(self, environment=None, driver_id=DEFAULT_DRIVER, driver_factory=None):
         super().__init__()
         self._stop_requested = False
         self.environment = deepcopy(environment)
         self.driver_id, self.driver_factory = driver_id, driver_factory
 
+    # Función: Activa la bandera de finalización de la maniobra única.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None.
     @Slot()
     def stop(self):
         self._stop_requested = True
 
+    # Función: Captura una FVC de hasta 30 s con el contrato del driver, emite detección/avances y
+    #     finaliza antes de liberar el equipo.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; resultados por finished y excepciones por failed, con cierre en finally.
     @Slot()
     def run(self):
         driver = None
@@ -200,6 +256,13 @@ class CalibrationSessionWorker(QObject):
     calibration_info = Signal(object)
     calibration_applied = Signal(object)
 
+    # Función: Prepara ambiente, driver y eventos para verificación/calibración en segundo plano.
+    # Parámetros:
+    #   environment: Dict del contexto ambiental; se conserva con la medición para trazabilidad.
+    #   driver_id: Identificador interno del controlador del espirómetro.
+    #   driver_factory: Callable opcional sin argumentos que crea un controlador; permite inyectar
+    #     un transporte de prueba.
+    # Devuelve: None; los recursos de transporte y registro se abren en run.
     def __init__(self, environment=None, driver_id=DEFAULT_DRIVER, driver_factory=None):
         super().__init__()
         self._shutdown = False
@@ -207,13 +270,28 @@ class CalibrationSessionWorker(QObject):
         self.environment = deepcopy(environment)
         self.driver_id, self.driver_factory = driver_id, driver_factory
 
+    # Función: Solicita terminar el bucle de golpes de jeringa.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; la adquisición consulta la bandera.
     @Slot()
     def shutdown(self):
         self._shutdown = True
 
+    # Función: Activa la solicitud de aplicar correcciones en el instrumento, que run procesará
+    #     fuera de la interfaz.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; no escribe coeficientes por sí sola.
     def apply_calibration(self):
         self._apply_requested.set()
 
+    # Función: Gestiona conexión, registro, golpes y aplicación opcional; detiene el procedimiento,
+    #     cierra archivos y libera USB también ante errores.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; emite golpes, metadatos, corrección aplicada, ruta de registro y estado de
+    #     cierre mediante señales.
     @Slot()
     def run(self):
         driver = recording = None

@@ -4,6 +4,12 @@ from PySide6.QtCore import QThread,Signal
 USB_IDS={(0x0ee5,0x0103):'cpfs-d',(0x152b,0x0003):'mir-minispir-ii'}
 
 
+# Función: Enumera solo VID/PID USB compatibles, con backend empaquetado si está disponible, sin
+#     reclamar interfaces ni enviar comandos.
+# Parámetros:
+#   Sin parámetros.
+# Devuelve: Tupla ordenada de IDs de drivers encontrados; puede contener IDs repetidos si hay varios
+#     equipos iguales.
 def connected_spirometers():
     import usb.core
     import usb.backend.libusb1
@@ -23,6 +29,11 @@ def connected_spirometers():
 class USBDiscoveryThread(QThread):
     detected=Signal(object)
 
+    # Función: Ejecuta la enumeración en segundo plano y emite detected; un error de enumeración no
+    #     prueba que el equipo esté desconectado.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; ante error no emite resultado.
     def run(self):
         try:result=connected_spirometers()
         except Exception:return  # Enumeration failure does not prove disconnection.

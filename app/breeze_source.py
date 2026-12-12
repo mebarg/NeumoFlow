@@ -16,6 +16,11 @@ class SourceChannel:
     representation: int
     raw: tuple
 
+    # Función: Aplica el divisor de escala del canal a sus muestras enteras guardadas, usando
+    #     divisor 1 si es cero.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: Tupla de valores en unidades del canal.
     @property
     def values(self):
         divisor = self.scale or 1
@@ -30,15 +35,28 @@ class SourceData:
     markers: tuple
     extra_data: bytes
 
+    # Función: Busca por ID un canal y devuelve sus muestras escaladas, sin fabricar un canal
+    #     ausente.
+    # Parámetros:
+    #   channel_id: ID entero del canal fuente; FVL observado usa 1 tiempo, 2 volumen y 3 flujo.
+    # Devuelve: Tupla de números o None si no existe.
     def channel(self, channel_id):
         return next((channel.values for channel in self.channels if channel.channel_id == channel_id), None)
 
+    # Función: Exige IDs y divisores del perfil FVL verificado antes de asignar unidades clínicas.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; CowFormatError para un canal/escala desconocido.
     def _check_fvl_scales(self):
         expected = {1: 200, 2: 1000, 3: 1000}
         if any(channel.channel_id not in expected or channel.scale != expected[channel.channel_id]
                for channel in self.channels):
             raise CowFormatError('Escala o canal FVL fuera del perfil comprobado')
 
+    # Función: Recupera pares volumen/flujo incluso de blobs tidales que no incluyen canal temporal.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: Lista de pares (L, L/s); CowFormatError si falta volumen o flujo.
     def flow_volume_points(self):
         """Return volume/flow, including tidal blobs that store no time channel."""
         self._check_fvl_scales()
@@ -47,6 +65,12 @@ class SourceData:
             raise CowFormatError('Faltan canales FVL de volumen o flujo')
         return list(zip(volumes, flows))
 
+    # Función: Decodifica las tres coordenadas FVL sin asumir otra frecuencia de muestreo ni
+    #     recalcular resultados desde puntos cuantizados.
+    # Parámetros:
+    #   relative_time: Bool; True resta el primer tiempo, False conserva los tiempos originales.
+    # Devuelve: Lista (segundos, litros, L/s); [] sin puntos y CowFormatError si faltan canales o
+    #     tiempos ordenados.
     def fvl_points(self, relative_time=False):
         """Return observed FVL channels as (seconds, liters, liters/second).
 
@@ -66,6 +90,12 @@ class SourceData:
         return [(t-offset, v, f) for t, v, f in zip(times, volumes, flows)]
 
 
+# Función: Decodifica cabecera, canales, escalas y marcadores de un blob de curva versión 10 con
+#     comprobación de longitudes.
+# Parámetros:
+#   blob: Bytes de curva SourceData conservados en el COW.
+# Devuelve: SourceData con canales, marcas y cola original; CowFormatError para estructura fuera del
+#     perfil.
 def decode_source_blob(blob):
     if len(blob) < 24:
         raise CowFormatError('Bloque de curva truncado: falta la cabecera')

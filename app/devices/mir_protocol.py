@@ -30,6 +30,12 @@ class MirProtocolError(ValueError):
     """Truncated, unsupported or inconsistent protocol payload."""
 
 
+# Función: Normaliza un payload a bytes y verifica opcionalmente su longitud exacta.
+# Parámetros:
+#   data: Payload binario del perfil MiniSpir observado; bytes, bytearray o memoryview.
+#   length: Longitud esperada en bytes o None para no imponerla.
+#   label: Nombre del bloque que se incluye en el mensaje de error.
+# Devuelve: bytes; MirProtocolError si el tipo o el tamaño es incompatible.
 def _bytes(data, length=None, label='Payload'):
     if not isinstance(data, (bytes, bytearray, memoryview)):
         raise MirProtocolError(label + ': se requieren bytes')
@@ -39,6 +45,12 @@ def _bytes(data, length=None, label='Payload'):
     return data
 
 
+# Función: Decodifica identidad de 32 bytes y exige el perfil MiniSpir II firmware 1.9 observado y
+#     una serie ASCII válida.
+# Parámetros:
+#   data: Payload binario del perfil MiniSpir observado; bytes, bytearray o memoryview.
+# Devuelve: Dict con perfil, firmware, serie y bytes originales hex; MirProtocolError para otro
+#     perfil.
 def parse_identity(data):
     data = _bytes(data, 32, 'Identificación MIR')
     # These bytes narrow the supported observed profile; 0D is not the USB PID
@@ -53,12 +65,23 @@ def parse_identity(data):
             'serial': serial.decode('ascii'), 'raw_hex': data.hex()}
 
 
+# Función: Separa un registro MIR de tres bytes en etiqueta y palabra big endian, sin confundir
+#     estados con flujo.
+# Parámetros:
+#   data: Payload binario del perfil MiniSpir observado; bytes, bytearray o memoryview.
+# Devuelve: Tupla (tag entero, word BE16).
 def parse_record(data):
     """Return (tag, BE16 word); FF/04/06 are status, not flow samples."""
     data = _bytes(data, 3, 'Registro MIR')
     return data[0], int.from_bytes(data[1:], 'big')
 
 
+# Función: Reproduce la aritmética de flujo observada en VB6, con umbral estricto >32768 y resta
+#     655,35.
+# Parámetros:
+#   word: Entero sin signo entre 0 y 65535; no se admiten booleanos.
+# Devuelve: Flujo firmado en L/s, redondeado a dos decimales; MirProtocolError si la palabra no es
+#     BE16.
 def decode_flow(word):
     """Literal VB6 arithmetic: >32768 (not >=), subtract 655.35 (not 655.36)."""
     if not isinstance(word, int) or isinstance(word, bool) or not 0 <= word <= 65535:
@@ -66,6 +89,10 @@ def decode_flow(word):
     return round(word / 100 - (655.35 if word > 32768 else 0), 2)
 
 
+# Función: Valida la respuesta de inicio 0x30 y obtiene el incremento de volumen.
+# Parámetros:
+#   record: Registro binario MIR de exactamente tres bytes.
+# Devuelve: Paso de volumen positivo en litros; MirProtocolError si el registro no lo contiene.
 def decode_step(record):
     tag, word = parse_record(record)
     if tag != 0x30 or not word:
@@ -73,10 +100,21 @@ def decode_step(record):
     return word / 10000
 
 
+# Función: Divide un bloque binario en palabras enteras big endian.
+# Parámetros:
+#   data: Payload binario del perfil MiniSpir observado; bytes, bytearray o memoryview.
+# Devuelve: Lista de enteros BE16; la longitud coherente la valida el llamador.
 def _words(data):
     return [int.from_bytes(data[i:i + 2], 'big') for i in range(0, len(data), 2)]
 
 
+# Función: Decodifica métricas A2 y segmenta A3 en espiración/inspiración/VT, conservando crudos,
+#     hashes y la reconstrucción experimental.
+# Parámetros:
+#   a2: Bloque de resultados A2 de exactamente 120 bytes, sin cabecera de longitud USB.
+#   a3: Bloque de curvas A3 crudo, sin prefijo Winspiro ni cabecera de longitud USB.
+# Devuelve: Dict de resultados en L/L/s/s y cocientes como fracción; MirProtocolError para
+#     tamaños/escalas incompatibles.
 def decode_results(a2, a3):
     """Decode observed A2 metrics and experimental A3 base FV / dV/Q VT.
 
@@ -157,6 +195,15 @@ def decode_results(a2, a3):
     return result
 
 
+# Función: Recupera métricas A2 válidas cuando A3 falta o no se puede decodificar, sin inventar
+#     curvas finales.
+# Parámetros:
+#   a2: Bloque de resultados A2 de exactamente 120 bytes, sin cabecera de longitud USB.
+#   a3: Bloque de curvas A3 crudo, sin prefijo Winspiro ni cabecera de longitud USB.
+#   reason: Descripción del fallo de descarga/decodificación que se conserva con el resultado.
+#   download: Dict opcional de auditoría de la transferencia A3.
+# Devuelve: Dict de resultado parcial con vol_curve vacía, motivo, bytes parciales y metadatos de
+#     descarga.
 def decode_metrics_only(a2, a3, reason, download=None):
     """Retain valid observed A2 results when the separate A3 cannot be decoded.
 

@@ -20,11 +20,23 @@ COEFFICIENTS = {
 }
 
 
+# Función: Carga una sola vez las tablas spline GLI Global 2022 incluidas en la aplicación.
+# Parámetros:
+#   Sin parámetros.
+# Devuelve: Diccionario de tablas por parámetro y sexo; se reutiliza mediante caché.
 @lru_cache(maxsize=1)
 def _tables():
     return json.loads((Path(__file__).parent/'data/gli_global_2022.json').read_text())['tables']
 
 
+# Función: Interpola las tablas trimestrales y obtiene los coeficientes LMS GLI Global, sin
+#     extrapolar fuera de 3–95 años.
+# Parámetros:
+#   sex: Código de sexo utilizado por las ecuaciones: M o F; sin valor si falta.
+#   age: Edad en años, admite fracciones; debe pertenecer al dominio de la ecuación.
+#   height_cm: Talla de pie en centímetros.
+#   key: Clave fvc, fev1 o fev1_fvc; el cociente se maneja como fracción.
+# Devuelve: Tupla (L, M, S), con M en unidades del parámetro, o None si no es aplicable.
 def lms(sex, age, height_cm, key):
     if ((sex, key) not in COEFFICIENTS or age is None or height_cm is None or
             not math.isfinite(age) or not 3 <= age <= 95 or
@@ -44,6 +56,14 @@ def lms(sex, age, height_cm, key):
             math.exp(cs[0]+cs[1]*a+ss))
 
 
+# Función: Calcula predicho, porcentaje, z-score y LIN a partir del LMS GLI Global.
+# Parámetros:
+#   sex: Código de sexo utilizado por las ecuaciones: M o F; sin valor si falta.
+#   age: Edad en años, admite fracciones; debe pertenecer al dominio de la ecuación.
+#   height_cm: Talla de pie en centímetros.
+#   key: Parámetro fvc, fev1 o fev1_fvc.
+#   value: Medición no negativa: litros para volúmenes o fracción para FEV1/FVC.
+# Devuelve: Dict predicted/percent/zscore/lln o None si faltan datos válidos.
 def reference(sex, age, height_cm, key, value):
     if value is None or not math.isfinite(value) or value < 0:
         return None

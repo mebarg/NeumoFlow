@@ -12,6 +12,13 @@ from app.reference_values import age_years
 LABEL = 'Teórica · flujos ECCS 1993'
 
 
+# Función: Obtiene anclas espiratorias ECCS 1993 para la guía gráfica; de 18 a 25 años utiliza 25 en
+#     la ecuación.
+# Parámetros:
+#   sex: Código de sexo utilizado por las ecuaciones: M o F; sin valor si falta.
+#   age: Edad en años, admite fracciones; debe pertenecer al dominio de la ecuación.
+#   height_cm: Talla de pie en centímetros.
+# Devuelve: Tupla (PEF, FEF25, FEF50, FEF75) en L/s o None fuera de edad/talla/sexo válidos.
 def eccs_flows(sex, age, height_cm):
     """Return PEF, FEF25, FEF50, FEF75 in L/s (percent already expired)."""
     if sex not in ('M', 'F') or age is None or height_cm is None:
@@ -32,6 +39,14 @@ def eccs_flows(sex, age, height_cm):
     return values if all(v > 0. for v in values) else None
 
 
+# Función: Combina FVC predicha con anclas ECCS para dibujar una referencia orientativa, sin alterar
+#     resultados clínicos.
+# Parámetros:
+#   patient: Registro del paciente (mapping/Row): identificación, sexo, nacimiento y etnia.
+#   session: Registro del estudio (mapping/Row): fecha, antropometría, notas y procedencia.
+#   predicted: Dict de predichos del estudio; requiere fvc positiva, finita y en litros.
+# Devuelve: Lista de puntos (volumen L, flujo L/s); [] sin datos aplicables. No crea rama
+#     inspiratoria.
 def flow_volume_reference(patient, session, predicted):
     """Combine the study's predicted FVC with auxiliary ECCS flow anchors.
 

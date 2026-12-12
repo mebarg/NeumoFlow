@@ -20,6 +20,11 @@ ETHNICITY_LABELS = {
 _gli = GLI_2012()
 
 
+# Función: Calcula edad fraccionaria con año medio de 365,2425 días; no modifica la ficha.
+# Parámetros:
+#   birth_date: Fecha de nacimiento ISO YYYY-MM-DD; cadena vacía si no está disponible.
+#   on_date: date de referencia; None utiliza la fecha actual.
+# Devuelve: Float de años o None si falta una fecha de nacimiento válida.
 def age_years(birth_date, on_date=None):
     if not birth_date:
         return None
@@ -31,6 +36,14 @@ def age_years(birth_date, on_date=None):
     return (current - born).days / 365.2425
 
 
+# Función: Resuelve las referencias FVC/PEF según la política guardada o la procedencia original
+#     Breeze/Winspiro, sin corregir otra vez las mediciones.
+# Parámetros:
+#   patient: Registro del paciente (mapping/Row): identificación, sexo, nacimiento y etnia.
+#   session: Registro del estudio (mapping/Row): fecha, antropometría, notas y procedencia.
+#   params: Dict de valores medidos: volúmenes L, flujos L/s y cociente FEV1/FVC como fracción.
+# Devuelve: Dict por parámetro con predicho, porcentaje, LIN y z-score, o None si faltan datos
+#     básicos.
 def gli2012_for_maneuver(patient, session, params):
     """Dispatch the saved per-parameter policy; retain the original public API name."""
     # Imported historical results keep their original reference values. Unknown
@@ -95,6 +108,12 @@ def gli2012_for_maneuver(patient, session, params):
     return out
 
 
+# Función: Obtiene los predichos disponibles usando valores semilla y el mismo selector de
+#     referencias que las maniobras.
+# Parámetros:
+#   patient: Registro del paciente (mapping/Row): identificación, sexo, nacimiento y etnia.
+#   session: Registro del estudio (mapping/Row): fecha, antropometría, notas y procedencia.
+# Devuelve: Dict parámetro→predicho en unidades clínicas; None si no puede obtener referencias.
 def gli2012_predicted(patient, session):
     seed = {"fvc": 1.0, "fev1": 1.0, "fef2575": 1.0, "fev1_fvc": 1.0, "pef": 1.0}
     refs = gli2012_for_maneuver(patient, session, seed)
@@ -103,6 +122,14 @@ def gli2012_predicted(patient, session):
     return {key: value["predicted"] for key, value in refs.items() if value}
 
 
+# Función: Evalúa SVC/IC/ERV/MVV con la política del estudio; SVC puede usar solo el predicho de
+#     FVC, nunca heredar su LIN/z-score.
+# Parámetros:
+#   patient: Registro del paciente (mapping/Row): identificación, sexo, nacimiento y etnia.
+#   session: Registro del estudio (mapping/Row): fecha, antropometría, notas y procedencia.
+#   values: Dict de mediciones SVC/IC/ERV en L y MVV en L/min.
+# Devuelve: Dict de referencias por clave o {} si no corresponden; una referencia individual puede
+#     ser None.
 def respiratory_references(patient,session,values):
     """Only the native study's saved SVC/MVV policy; historical studies stay unchanged."""
     from app import gli_volumes,mvv_reference
@@ -134,6 +161,12 @@ def respiratory_references(patient,session,values):
     return out
 
 
+# Función: Extrae los predichos SVC/IC/ERV/MVV sin depender de una maniobra concreta.
+# Parámetros:
+#   patient: Registro del paciente (mapping/Row): identificación, sexo, nacimiento y etnia.
+#   session: Registro del estudio (mapping/Row): fecha, antropometría, notas y procedencia.
+# Devuelve: Dict de claves con referencia válida y su predicho; no incluye claves sin modelo
+#     aplicable.
 def respiratory_predicted(patient,session):
     return {key:ref['predicted'] for key,ref in respiratory_references(
         patient,session,dict(svc=1.,ic=1.,erv=1.,mvv=1.)).items() if ref}

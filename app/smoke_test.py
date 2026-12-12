@@ -5,6 +5,12 @@ from pathlib import Path
 import traceback
 
 
+# Función: Comprueba renderizado Qt, fuentes, recursos, ecuaciones y carga libusb sin abrir
+#     dispositivos ni la base clínica; escribe un JSON.
+# Parámetros:
+#   report_path: Ruta de destino del informe de comprobación en JSON.
+# Devuelve: 0 si todas las comprobaciones pasan, 1 si se registró una excepción; errores al escribir
+#     el JSON se propagan.
 def run(report_path):
     result={'ok':False}
     try:

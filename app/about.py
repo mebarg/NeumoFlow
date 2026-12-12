@@ -2,6 +2,11 @@
 from html import escape
 
 
+# Función: Genera la ayuda integrada de funciones, equipos, referencias, almacenamiento y licencias,
+#     escapando la versión antes de interpolarla.
+# Parámetros:
+#   version: Cadena de versión real que se desea mostrar.
+# Devuelve: Cadena HTML para la pestaña Sobre; no abre enlaces ni envía correo.
 def about_html(version):
     return f"""
     <h1>NeumoFlow</h1>

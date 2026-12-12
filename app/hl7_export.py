@@ -34,6 +34,11 @@ METRICS = {
 }
 
 
+# Función: Escapa cada componente textual HL7 por separado para impedir que sus separadores creen
+#     campos o segmentos adicionales.
+# Parámetros:
+#   value: Dato que se codifica; el contrato de cada conversor determina el tipo permitido.
+# Devuelve: Texto con escapes HL7; None se convierte en cadena vacía y controles en espacios.
 def escape(value):
     """Escape each component independently, preventing injected fields/segments."""
     replacements = {'\\': '\\E\\', '|': '\\F\\', '^': '\\S\\',
@@ -42,6 +47,11 @@ def escape(value):
                    for c in str(value if value is not None else ''))
 
 
+# Función: Convierte una fecha ISO/datetime a DTM HL7, conserva zona si existe y limita la fracción
+#     de segundo a cuatro decimales.
+# Parámetros:
+#   value: datetime o cadena ISO; no inventa zona para fechas históricas sin ella.
+# Devuelve: Cadena DTM; propaga ValueError para una fecha ISO inválida.
 def timestamp(value):
     dt = datetime.fromisoformat(value) if isinstance(value, str) else value
     text = dt.strftime('%Y%m%d%H%M%S')
@@ -53,17 +63,34 @@ def timestamp(value):
     return text + (dt.strftime('%z') if dt.utcoffset() is not None else '')
 
 
+# Función: Codifica un número finito como decimal de punto fijo, evitando notación exponencial y
+#     booleanos.
+# Parámetros:
+#   value: Dato que se codifica; el contrato de cada conversor determina el tipo permitido.
+# Devuelve: Cadena numérica HL7 NM o None para datos no numéricos/no finitos.
 def numeric(value):
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
         return None
     return format(Decimal(str(value)), 'f')
 
 
+# Función: Ensambla un segmento HL7 de campos ya codificados sin omitir los huecos de numeración.
+# Parámetros:
+#   name: Nombre de segmento, por ejemplo PID u OBX; MSH se trata aparte.
+#   fields: Dict de índice de campo (desde 1) a texto ya escapado/codificado.
+# Devuelve: Texto del segmento, sin CR final.
 def segment(name, fields):
     end = max(fields, default=0)
     return name + '|' + '|'.join(fields.get(i, '') for i in range(1, end+1))
 
 
+# Función: Construye CE con LOINC como código principal y el identificador propio como alternativa;
+#     conserva solo el local si no hay equivalencia.
+# Parámetros:
+#   local_code: Clave local cuya correspondencia exacta se consulta en hl7_codes.
+#   label: Descripción legible de la observación, usada también como nombre local alternativo.
+#   phase: Fase del estudio: pre o post.
+# Devuelve: Cadena CE separada por ^.
 def coded_identifier(local_code, label, phase=None):
     """CE: primary LOINC plus the original local identifier as alternate."""
     local = escape(local_code)+'^'+escape(label)+'^99NEUMOFLOW'
@@ -71,6 +98,17 @@ def coded_identifier(local_code, label, phase=None):
     return code+'^'+escape(NAMES[code])+'^LN^'+local if code else local
 
 
+# Función: Construye un ORU_R01 preliminar usando los mismos mejores valores del sumario; añade
+#     referencias y texto sin acceder a la red.
+# Parámetros:
+#   patient: Registro del paciente (mapping/Row): identificación, sexo, nacimiento y etnia.
+#   session: Registro del estudio (mapping/Row): fecha, antropometría, notas y procedencia.
+#   maneuvers: Maniobras FVC del estudio; selecciona solo review_status=accepted.
+#   respiratory: Mediciones SVC/MVV con indicador included y dict result.
+#   now: datetime de exportación opcional; None utiliza hora local con zona.
+#   message_id: ID opcional del mensaje, de hasta 20 caracteres; None genera uno nuevo.
+# Devuelve: Mensaje HL7 UTF-8 representado como str, con segmentos CR; ValueError sin resultados
+#     incluidos.
 def build_message(patient, session, maneuvers, respiratory, *, now=None, message_id=None):
     patient, session = dict(patient), dict(session)
     study_time = timestamp(session['created_at'])
@@ -100,6 +138,18 @@ def build_message(patient, session, maneuvers, respiratory, *, now=None, message
         4:coded_identifier('RESPIRATORY','Estudio funcional respiratorio'), 7:study_time,
         22:timestamp(now), 25:'P'}))
 
+    # Función: Añade un OBX numerado al mensaje en construcción y omite mediciones numéricas
+    #     inválidas.
+    # Parámetros:
+    #   code: Identificador local de observación.
+    #   label: Descripción legible local.
+    #   value: Número para NM o texto para tipos ST/TX.
+    #   unit: Unidad UCUM o cadena vacía para texto.
+    #   sub_id: Identificador de grupo/fase o número de línea del informe.
+    #   value_type: Tipo HL7 del valor: NM, ST o TX.
+    #   flag: Indicador de anormalidad; L señala valor inferior al LIN.
+    #   phase: Fase del estudio: pre o post.
+    # Devuelve: None; modifica la lista de segmentos del cierre.
     def observation(code, label, value, unit='', sub_id='', value_type='NM', flag='', phase=None):
         if value_type == 'NM':
             value = numeric(value)
@@ -162,6 +212,13 @@ def build_message(patient, session, maneuvers, respiratory, *, now=None, message
     return '\r'.join(lines)+'\r'
 
 
+# Función: Lee un estudio local, genera su HL7 y lo escribe mediante archivo temporal y reemplazo
+#     atómico.
+# Parámetros:
+#   path: Ruta del archivo que se lee o escribe; se acepta str o Path según el llamador.
+#   session_id: Identificador entero del estudio en SQLite.
+# Devuelve: Path del archivo de destino; propaga errores de validación o escritura. No incluye
+#     muestras de curvas.
 def export_study(path, session_id):
     session = db.get_session(session_id)
     if session is None:

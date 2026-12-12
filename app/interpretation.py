@@ -19,18 +19,37 @@ from app.respiratory_interpretation import generate_sections,valid_value
 VERSION = 'spirometry-draft-v6'
 
 
+# Función: Exige un residuo estandarizado trazable a media/DE exportadas de Breeze para habilitar el
+#     respaldo orientativo sin LIN histórico.
+# Parámetros:
+#   reference: Dict de referencia de una métrica con predicho, LIN, z-score y procedencia
+#     disponibles.
+# Devuelve: Bool; rechaza métodos desconocidos o DE ausente/no positiva.
 def _breeze_residual_available(reference):
     return (reference.get('zscore_method')==BREEZE_RESIDUAL_METHOD and
             _finite(reference.get('zscore')) and
             _finite(reference.get('standard_deviation')) and reference['standard_deviation']>0)
 
 
+# Función: Comprueba que un parámetro tenga predicho positivo y LIN válido o respaldo residual
+#     Breeze trazable.
+# Parámetros:
+#   reference: Dict de referencia de una métrica con predicho, LIN, z-score y procedencia
+#     disponibles.
+# Devuelve: Bool.
 def _pattern_reference_available(reference):
     return (_finite(reference.get('predicted')) and reference['predicted']>0 and
             ((_finite(reference.get('lln')) and reference['lln']>0) or
              _breeze_residual_available(reference)))
 
 
+# Función: Compara con LIN si existe; en el respaldo Breeze usa residuo <−1,645 con tolerancia
+#     numérica, sin inventar LIN.
+# Parámetros:
+#   value: Medición del mismo parámetro y unidad que la referencia.
+#   reference: Dict de referencia de una métrica con predicho, LIN, z-score y procedencia
+#     disponibles.
+# Devuelve: Bool; el llamador debe haber validado la referencia.
 def _below_reference(value, reference):
     if _finite(reference.get('lln')) and reference['lln']>0:
         return value<reference['lln']
@@ -39,10 +58,20 @@ def _below_reference(value, reference):
     return reference['zscore'] < -1.645-1e-12
 
 
+# Función: Comprueba que un valor reconocido como número por Python sea finito para la evaluación.
+# Parámetros:
+#   value: Valor candidato a medición/referencia numérica.
+# Devuelve: Bool.
 def _finite(value):
     return isinstance(value,(int,float)) and math.isfinite(value)
 
 
+# Función: Deserializa un campo si es texto y devuelve el objeto existente o el respaldo cuando está
+#     ausente o es JSON inválido.
+# Parámetros:
+#   value: Cadena JSON, objeto ya deserializado o None.
+#   fallback: Valor de respaldo para ausencias/errores de interpretación.
+# Devuelve: Objeto Python resultante o fallback.
 def _read_json(value, fallback):
     try:
         return json.loads(value) if isinstance(value,str) else value if value is not None else fallback
@@ -50,6 +79,15 @@ def _read_json(value, fallback):
         return fallback
 
 
+# Función: Reúne mejores valores y referencias de una fase y recopila repetibilidad, calidad,
+#     ambiente y procedencia como limitaciones independientes.
+# Parámetros:
+#   records: Maniobras ya seleccionadas de una fase, con procesamiento y estado de revisión.
+#   patient: Registro del paciente (mapping/Row): identificación, sexo, nacimiento y etnia.
+#   session: Registro del estudio (mapping/Row): fecha, antropometría, notas y procedencia.
+#   references: Callable (patient, session, values) que obtiene las referencias sin alterar
+#     mediciones.
+# Devuelve: Tupla (valores, referencias, limitaciones únicas, primer ambiente disponible).
 def _phase(records, patient, session, references):
     issues=[]
     fvc=sorted((r['fvc'] for r in records if _finite(r.get('fvc')) and r['fvc']>0 and metric_eligible(r, 'fvc')),reverse=True)
@@ -110,6 +148,11 @@ def _phase(records, patient, session, references):
                 or any(not _finite(env.get(k)) or env[k]<=0 for k in ('factor_positive','factor_negative'))):
             issues.append('corrección ambiental de la adquisición no documentada')
         environments.append(env)
+    # Función: Serializa las condiciones/factores relevantes del ambiente, incluidos los
+    #     coeficientes MIR, para comparar su coherencia.
+    # Parámetros:
+    #   e: Dict ambiental conservado con una maniobra.
+    # Devuelve: Cadena JSON canónica del contexto comparable.
     def signature(e):
         value = {k:e.get(k) for k in ('model','conditions','calibration_date','calibration_factors')}
         conditions = e.get('measurement_conditions')
@@ -137,6 +180,12 @@ def _phase(records, patient, session, references):
     return values,refs,list(dict.fromkeys(issues)),environments[0] if environments else {}
 
 
+# Función: Clasifica el patrón con cociente, FVC y FEV1 frente a referencias válidas, sin confirmar
+#     restricción o mixto sin TLC.
+# Parámetros:
+#   values: Dict de mejores FVC/FEV1 en L y cociente FEV1/FVC como fracción.
+#   refs: Dict por parámetro con referencias originales o ecuaciones de la política del estudio.
+# Devuelve: Texto interpretativo del patrón; requiere validación previa con _pattern_blockers.
 def _pattern(values,refs):
     low_ratio=_below_reference(values['fev1_fvc'],refs['fev1_fvc'])
     low_fvc=_below_reference(values['fvc'],refs['fvc'])
@@ -153,6 +202,12 @@ def _pattern(values,refs):
     return 'FVC, FEV1 y cociente FEV1/FVC dentro de los límites de las referencias seleccionadas.'
 
 
+# Función: Bloquea solo datos numéricos ausentes/incoherentes o referencias insuficientes; la
+#     calidad se informa como limitación aparte.
+# Parámetros:
+#   values: Dict de mejores FVC/FEV1 en L y cociente FEV1/FVC como fracción.
+#   refs: Dict por parámetro con referencias originales o ecuaciones de la política del estudio.
+# Devuelve: Lista de motivos que impiden clasificar; [] permite interpretar.
 def _pattern_blockers(values, refs):
     """Quality limits certainty; only missing/incoherent numbers prevent classification."""
     if not all(_finite(values.get(k)) and values[k]>0 for k in ('fvc','fev1','fev1_fvc')):
@@ -164,6 +219,12 @@ def _pattern_blockers(values, refs):
     return []
 
 
+# Función: Redacta límites por cantidad de maniobras, repetibilidad y aceptabilidad sin reemplazar
+#     el bloque interpretativo.
+# Parámetros:
+#   records: Maniobras ya seleccionadas de una fase, con procesamiento y estado de revisión.
+#   issues: Lista de limitaciones/alertas recopiladas para la fase.
+# Devuelve: Lista de observaciones legibles.
 def _quality_limitations(records, issues):
     lines=[]
     counts=[sum(_finite(r.get(key)) and r[key]>0 for r in records) for key in ('fvc','fev1')]
@@ -196,6 +257,14 @@ def _quality_limitations(records, issues):
     return lines
 
 
+# Función: Compara mejores PRE/POST disponibles con aumento >10 % del predicho en FEV1 o FVC,
+#     conservando precisión completa para decidir.
+# Parámetros:
+#   pre: Dict de mejores valores PRE; FVC/FEV1 en L.
+#   post: Dict de mejores valores POST; FVC/FEV1 en L.
+#   refs: Dict por parámetro con referencias originales o ecuaciones de la política del estudio.
+# Devuelve: Tupla (líneas de conclusión y números, notas/limitaciones); no exige tres POST para
+#     calcular.
 def _bronchodilator_response(pre, post, refs):
     """Compare included values even with one POST; quality is reported separately."""
     for name,values in (('PRE',pre),('POST',post)):
@@ -224,6 +293,16 @@ def _bronchodilator_response(pre, post, refs):
     return [conclusion,numbers],notes
 
 
+# Función: Genera un borrador con interpretación primero y limitaciones debajo, integra FVC/SVC/MVV
+#     y excluye interpretación clínica de jeringas.
+# Parámetros:
+#   patient: Registro del paciente (mapping/Row): identificación, sexo, nacimiento y etnia.
+#   session: Registro del estudio (mapping/Row): fecha, antropometría, notas y procedencia.
+#   maneuvers: Lista de maniobras FVC; se filtra por review_status=accepted.
+#   references: Proveedor callable de referencias FVC por paciente/estudio/valores.
+#   respiratory_records: Mediciones SVC/MVV con inclusión y resultados deserializados.
+#   respiratory_reference_provider: Proveedor callable de referencias SVC/IC/ERV/MVV.
+# Devuelve: Cadena editable del informe; no la guarda ni modifica mediciones.
 def generate_report(patient, session, maneuvers, references=gli2012_for_maneuver,*,
                     respiratory_records=(),respiratory_reference_provider=respiratory_references):
     patient,session=dict(patient),dict(session)

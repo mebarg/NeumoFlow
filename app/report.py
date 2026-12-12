@@ -7,11 +7,23 @@ from PySide6.QtGui import QAbstractTextDocumentLayout, QColor, QFont, QFontMetri
 
 
 class SpirometryReportRenderer:
+    # Función: Conserva el payload del estudio e inicializa el estado del pie de página; no genera
+    #     archivos por sí mismo.
+    # Parámetros:
+    #   payload: Dict con paciente/estudio, apariencia, tablas, imágenes de gráficos, informe, pie y
+    #     firma opcional.
+    # Devuelve: None.
     def __init__(self, payload):
         self.payload = payload
         self._active_footer=None
         self._footer_height=0.
 
+    # Función: Compone FVC y las páginas SVC/MVV disponibles, reservando márgenes/pies y dejando
+    #     informe/firma al final de la última prueba.
+    # Parámetros:
+    #   painter: QPainter activo; las coordenadas pertenecen a su dispositivo de dibujo.
+    #   page_rect: QRectF de la página pintable que entrega el QPdfWriter/QPrinter.
+    # Devuelve: None; pinta sobre un dispositivo con soporte de páginas cuando es necesario.
     def render(self, painter, page_rect):
         self.painter = painter
         self.page_rect = page_rect
@@ -41,6 +53,12 @@ class SpirometryReportRenderer:
         painter.restore()
         self._draw_respiratory_pages(painter,has_fvc)
 
+    # Función: Agrega una página por prueba respiratoria incluida con encabezado, tabla, leyenda y
+    #     curva; coloca el informe solo tras la última.
+    # Parámetros:
+    #   painter: QPainter activo; las coordenadas pertenecen a su dispositivo de dibujo.
+    #   has_page: Bool; indica si ya se pintó una página FVC para decidir el primer salto.
+    # Devuelve: None; usa newPage del dispositivo y no duplica páginas PRE/POST.
     def _draw_respiratory_pages(self,painter,has_page):
         pages=self.payload.get('respiratory_pages',[])
         for page_index,entry in enumerate(pages):
@@ -90,6 +108,12 @@ class SpirometryReportRenderer:
             self._draw_page_footer(painter)
             painter.restore()
 
+    # Función: Mide las referencias ajustadas al ancho y reserva altura para el pie antes de dibujar
+    #     el contenido.
+    # Parámetros:
+    #   painter: QPainter activo; las coordenadas pertenecen a su dispositivo de dibujo.
+    #   footer: Dict references/equipment/software, o None para no reservar pie.
+    # Devuelve: None; actualiza el estado de pie de esta página.
     def _prepare_page_footer(self,painter,footer):
         self._active_footer=footer
         self._footer_height=0.
@@ -102,6 +126,11 @@ class SpirometryReportRenderer:
         self._footer_height=self._u(6)+(len(self._footer_lines)+1)*self._footer_line_height
         painter.restore()
 
+    # Función: Dibuja separador, referencias pequeñas, equipo y versión dentro de los márgenes de la
+    #     página activa.
+    # Parámetros:
+    #   painter: QPainter activo; las coordenadas pertenecen a su dispositivo de dibujo.
+    # Devuelve: None; restaura el estado del painter al terminar.
     def _draw_page_footer(self,painter):
         if not self._active_footer:return
         footer=self._active_footer
@@ -122,6 +151,10 @@ class SpirometryReportRenderer:
         painter.drawText(QRectF(x+width-software_width-right_inset,y,software_width,self._footer_line_height),Qt.AlignRight|Qt.AlignVCenter,footer['software'])
         painter.restore()
 
+    # Función: Calcula el rectángulo útil descontando márgenes y espacio de pie.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: Tupla (x,y,ancho,borde inferior) en unidades del dispositivo.
     def _page_content_rect(self):
         x = self.page_rect.x() + self.left_margin
         y = self.page_rect.y() + self.top_margin
@@ -130,6 +163,14 @@ class SpirometryReportRenderer:
         if self._footer_height:bottom-=self._footer_height+self._u(10)
         return x, y, width, bottom
 
+    # Función: Renderiza logo y encabezado HTML con colores de impresión independientes del tema, o
+    #     el título de respaldo si no hay HTML.
+    # Parámetros:
+    #   painter: QPainter activo; las coordenadas pertenecen a su dispositivo de dibujo.
+    #   x: Origen horizontal de dibujo en unidades del dispositivo.
+    #   y: Origen vertical actual en unidades del dispositivo.
+    #   width: Ancho disponible para el bloque, después de márgenes, en unidades del dispositivo.
+    # Devuelve: Coordenada Y inmediatamente posterior al encabezado.
     def _draw_header(self, painter, x, y, width):
         logo_path = self.payload.get("header_logo_path") or ""
         header_html = self.payload.get("header_html") or ""
@@ -177,15 +218,39 @@ class SpirometryReportRenderer:
             painter.drawText(QRectF(x + logo_w + gap, y, width - logo_w - gap, self._u(28)), Qt.AlignCenter, self.payload["title"])
         return y + header_h
 
+    # Función: Dibuja encabezado institucional e identificación con la separación adicional de 5 mm
+    #     compartida por FVC/SVC/MVV.
+    # Parámetros:
+    #   painter: QPainter activo; las coordenadas pertenecen a su dispositivo de dibujo.
+    #   x: Origen horizontal de dibujo en unidades del dispositivo.
+    #   y: Origen vertical actual en unidades del dispositivo.
+    #   width: Ancho disponible para el bloque, después de márgenes, en unidades del dispositivo.
+    # Devuelve: Coordenada Y al terminar el bloque del paciente.
     def _draw_study_heading(self,painter,x,y,width):
         y=self._draw_header(painter,x,y,width)
         return self._draw_patient_block(painter,x,y+self._u(6)+self._mm(5),width)
 
+    # Función: Dibuja el nombre de la prueba en negrita antes de sus datos.
+    # Parámetros:
+    #   painter: QPainter activo; las coordenadas pertenecen a su dispositivo de dibujo.
+    #   x: Origen horizontal de dibujo en unidades del dispositivo.
+    #   y: Origen vertical actual en unidades del dispositivo.
+    #   width: Ancho disponible para el bloque, después de márgenes, en unidades del dispositivo.
+    #   title: Texto del título del bloque.
+    # Devuelve: Nueva coordenada Y, incluida la separación posterior al título.
     def _draw_test_title(self,painter,x,y,width,title):
         painter.setFont(QFont(painter.font().family(),12,QFont.Bold))
         painter.drawText(QRectF(x,y,width,self._u(22)),Qt.AlignLeft,title)
         return y+self._u(30)
 
+    # Función: Dibuja paciente/DNI/edad en una columna, sexo/peso/talla en otra y fecha/hora mayor
+    #     en negrita a la derecha.
+    # Parámetros:
+    #   painter: QPainter activo; las coordenadas pertenecen a su dispositivo de dibujo.
+    #   x: Origen horizontal de dibujo en unidades del dispositivo.
+    #   y: Origen vertical actual en unidades del dispositivo.
+    #   width: Ancho disponible para el bloque, después de márgenes, en unidades del dispositivo.
+    # Devuelve: Coordenada Y al terminar las tres filas de identificación.
     def _draw_patient_block(self, painter, x, y, width):
         patient = self.payload["patient"]
         session = self.payload["session"]
@@ -223,6 +288,19 @@ class SpirometryReportRenderer:
                     painter.drawText(rect, Qt.AlignLeft | Qt.AlignVCenter, value)
         return y + max_rows * line_h
 
+    # Función: Pinta encabezados y valores ya formateados, respetando las celdas marcadas en rojo y
+    #     el ancho opcional de la primera columna.
+    # Parámetros:
+    #   painter: QPainter activo; las coordenadas pertenecen a su dispositivo de dibujo.
+    #   x: Origen horizontal de dibujo en unidades del dispositivo.
+    #   y: Origen vertical actual en unidades del dispositivo.
+    #   width: Ancho disponible para el bloque, después de márgenes, en unidades del dispositivo.
+    #   headers: Lista opcional de encabezados; None usa los del payload.
+    #   rows: Matriz opcional de textos; None usa el sumario del payload.
+    #   red_cells: Matriz opcional de bool para el resaltado; no recalcula normalidad.
+    #   first_column_ratio: Fracción opcional del ancho para la columna de parámetro; el resto se
+    #     reparte por igual.
+    # Devuelve: Coordenada Y al terminar la tabla.
     def _draw_summary_table(self, painter, x, y, width,headers=None,rows=None,red_cells=None,first_column_ratio=None):
         headers = self.payload['summary_headers'] if headers is None else headers
         rows = self.payload['summary_rows'] if rows is None else rows
@@ -257,6 +335,14 @@ class SpirometryReportRenderer:
                 painter.drawText(rect.adjusted(self._u(6), 0, -self._u(4), 0), align, value)
         return y + (len(rows) + 1) * row_h
 
+    # Función: Pinta el gráfico de z-scores del informe con umbral, área de referencia y leyenda
+    #     PRE/POST.
+    # Parámetros:
+    #   painter: QPainter activo; las coordenadas pertenecen a su dispositivo de dibujo.
+    #   x: Origen horizontal de dibujo en unidades del dispositivo.
+    #   y: Origen vertical actual en unidades del dispositivo.
+    #   width: Ancho disponible para el bloque, después de márgenes, en unidades del dispositivo.
+    # Devuelve: Nueva coordenada Y, o la misma si no hay filas.
     def _draw_zscore_chart(self, painter, x, y, width):
         rows = self.payload["zscore_rows"]
         if not rows:
@@ -268,6 +354,10 @@ class SpirometryReportRenderer:
         axis_min = -5.0
         axis_max = 2.0
 
+        # Función: Proyecta un z-score sobre la escala horizontal del gráfico impreso.
+        # Parámetros:
+        #   value: z-score numérico en la escala del cierre.
+        # Devuelve: Coordenada X del dispositivo.
         def map_x(value):
             return chart_x + ((value - axis_min) / (axis_max - axis_min)) * chart_w
 
@@ -317,6 +407,14 @@ class SpirometryReportRenderer:
         )
         return legend_y + self._u(12)
 
+    # Función: Coloca las imágenes FV/VT lado a lado escalándolas proporcionalmente dentro de sus
+    #     rectángulos, sin deformarlas.
+    # Parámetros:
+    #   painter: QPainter activo; las coordenadas pertenecen a su dispositivo de dibujo.
+    #   x: Origen horizontal de dibujo en unidades del dispositivo.
+    #   y: Origen vertical actual en unidades del dispositivo.
+    #   width: Ancho disponible para el bloque, después de márgenes, en unidades del dispositivo.
+    # Devuelve: Coordenada Y al terminar la fila de gráficos.
     def _draw_charts(self, painter, x, y, width):
         gap = self._u(16)
         chart_h = self._u(210)
@@ -329,6 +427,15 @@ class SpirometryReportRenderer:
             painter.drawImage(image_rect, image)
         return y + chart_h
 
+    # Función: Ajusta el informe al ancho y lo continúa en páginas sucesivas sin perder líneas,
+    #     reservando al final espacio para firma.
+    # Parámetros:
+    #   painter: QPainter activo; las coordenadas pertenecen a su dispositivo de dibujo.
+    #   x: Origen horizontal de dibujo en unidades del dispositivo.
+    #   y: Origen vertical actual en unidades del dispositivo.
+    #   width: Ancho disponible para el bloque, después de márgenes, en unidades del dispositivo.
+    #   bottom: Límite vertical inferior disponible, descontando margen y pie de página.
+    # Devuelve: None; puede añadir páginas y pies; conserva el texto recibido.
     def _draw_report_text(self, painter, x, y, width, bottom):
         family = painter.font().family()
         title_font = QFont(family, 9, QFont.Bold)
@@ -362,16 +469,34 @@ class SpirometryReportRenderer:
             )
         if index==len(lines):self._draw_signature(painter,x,self._last_report_y,width,bottom)
 
+    # Función: Calcula el tamaño de la firma conservando su aspecto y limitándola a 55×20 mm y al
+    #     ancho útil.
+    # Parámetros:
+    #   width: Ancho disponible para el bloque, después de márgenes, en unidades del dispositivo.
+    # Devuelve: Par (ancho,alto) del dispositivo o None si no hay imagen válida.
     def _signature_size(self,width):
         image=self.payload.get('signature_image')
         if not isinstance(image,QImage) or image.isNull():return None
         factor=min(self._mm(55)/image.width(),self._mm(20)/image.height(),width/image.width())
         return image.width()*factor,image.height()*factor
 
+    # Función: Reserva la altura proporcional de firma más 5 mm de separación.
+    # Parámetros:
+    #   width: Ancho disponible para el bloque, después de márgenes, en unidades del dispositivo.
+    # Devuelve: Altura reservada, o cero cuando no hay firma.
     def _signature_space(self,width):
         size=self._signature_size(width)
         return size[1]+self._mm(5) if size else 0.
 
+    # Función: Centra la imagen encima del pie y después del informe; añade una página si no queda
+    #     espacio.
+    # Parámetros:
+    #   painter: QPainter activo; las coordenadas pertenecen a su dispositivo de dibujo.
+    #   x: Origen horizontal de dibujo en unidades del dispositivo.
+    #   content_y: Final del texto/gráfico anterior; determina si la firma cabe en la página actual.
+    #   width: Ancho disponible para el bloque, después de márgenes, en unidades del dispositivo.
+    #   bottom: Límite vertical inferior disponible, descontando margen y pie de página.
+    # Devuelve: None; no realiza ninguna firma criptográfica.
     def _draw_signature(self,painter,x,content_y,width,bottom):
         size=self._signature_size(width)
         if size is None:return
@@ -386,6 +511,20 @@ class SpirometryReportRenderer:
         rect=QRectF(x+(width-size[0])/2,bottom-size[1],size[0],size[1])
         painter.drawImage(rect,self.payload['signature_image'])
 
+    # Función: Pinta tantas líneas del informe como caben bajo su título y guarda la altura
+    #     utilizada para continuar o firmar.
+    # Parámetros:
+    #   painter: QPainter activo; las coordenadas pertenecen a su dispositivo de dibujo.
+    #   x: Origen horizontal de dibujo en unidades del dispositivo.
+    #   y: Origen vertical actual en unidades del dispositivo.
+    #   width: Ancho disponible para el bloque, después de márgenes, en unidades del dispositivo.
+    #   bottom: Límite vertical inferior disponible, descontando margen y pie de página.
+    #   lines: Lista de líneas ya ajustadas al ancho.
+    #   start: Índice inicial de lectura en lines.
+    #   title_font: QFont del título.
+    #   body_font: QFont del texto del informe.
+    #   title: Texto del título del bloque.
+    # Devuelve: Índice de la siguiente línea aún no dibujada.
     def _draw_report_lines(self, painter, x, y, width, bottom, lines, start, title_font, body_font, title):
         painter.setPen(QColor("#000000"))
         painter.setFont(title_font)
@@ -403,6 +542,13 @@ class SpirometryReportRenderer:
         self._last_report_y=y
         return idx
 
+    # Función: Divide párrafos según el ancho real de las palabras con la fuente activa, conservando
+    #     párrafos vacíos.
+    # Parámetros:
+    #   paragraphs: Iterable de párrafos de texto.
+    #   fm: QFontMetrics de la fuente usada al dibujar.
+    #   width: Ancho disponible para el bloque, después de márgenes, en unidades del dispositivo.
+    # Devuelve: Lista de líneas, con al menos una cadena vacía para texto sin contenido.
     def _wrap_text_lines(self, paragraphs, fm, width):
         lines = []
         for paragraph in paragraphs:
@@ -422,12 +568,24 @@ class SpirometryReportRenderer:
                 lines.append(current)
         return lines or [""]
 
+    # Función: Formatea un dato antropométrico a un decimal o representa su ausencia.
+    # Parámetros:
+    #   value: Número que se formatea o convierte a unidades del dispositivo según el método.
+    # Devuelve: Cadena numérica o guion.
     @staticmethod
     def _fmt_value(value):
         return "-" if value is None else f"{value:.1f}"
 
+    # Función: Escala puntos del diseño base A4 a las unidades del dispositivo actual.
+    # Parámetros:
+    #   value: Número que se formatea o convierte a unidades del dispositivo según el método.
+    # Devuelve: Número multiplicado por self.scale.
     def _u(self, value):
         return value * self.scale
 
+    # Función: Convierte milímetros a puntos y después a la escala del dispositivo.
+    # Parámetros:
+    #   value: Longitud física en milímetros.
+    # Devuelve: Longitud en unidades de dibujo.
     def _mm(self, value):
         return self._u(value * 72.0 / 25.4)

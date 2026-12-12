@@ -21,6 +21,14 @@ from .mir_usb import MiniSpirUSB, MirBulkReadError
 class MiniSpirDriver(SpirometerDriver):
     descriptor = MIR
 
+    # Función: Inicializa el estado MIR, relojes y registro opcional sin abrir USB ni archivos.
+    # Parámetros:
+    #   transport: Transporte MiniSpirUSB o doble de prueba compatible; None crea el transporte al
+    #     abrir.
+    #   clock: Callable monotónico sin argumentos que devuelve segundos.
+    #   sleep: Callable que espera la cantidad de segundos solicitada; inyectable para pruebas.
+    #   record_path: Ruta JSONL opcional del registro de auditoría; debe ser un archivo nuevo.
+    # Devuelve: None; todas las banderas de captura/verificación quedan en reposo.
     def __init__(self, transport=None, clock=time.monotonic, sleep=time.sleep, record_path=None):
         self.transport = transport
         self.clock, self.sleep = clock, sleep
@@ -43,16 +51,31 @@ class MiniSpirDriver(SpirometerDriver):
         self._status = lambda _: None
         self.mvv_device_completed = False
 
+    # Función: Informa si el driver llegó al fin nativo o al límite de seguridad de la captura.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: Bool del estado completed.
     @property
     def capture_complete(self):
         return self.completed
 
+    # Función: Escribe un evento JSONL con reloj monotónico y fuerza su vaciado cuando hay registro
+    #     abierto.
+    # Parámetros:
+    #   event: Nombre textual del evento de auditoría.
+    #   data: Campos JSON del evento; allow_nan=False rechaza números no finitos.
+    # Devuelve: None; no realiza nada si log es None.
     def _record(self, event, **data):
         if self.log is not None:
             self.log.write(json.dumps(dict(event=event, host_monotonic_s=self.clock(), **data),
                                       allow_nan=False) + '\n')
             self.log.flush()
 
+    # Función: Crea un registro JSONL exclusivo y abre el transporte MIR, conservando auditoría de
+    #     toda la sesión.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; RuntimeError si ya está abierto y errores de archivo/USB se propagan.
     def open(self):
         if self.log is not None:
             raise RuntimeError('La sesión MIR ya está abierta')
@@ -70,6 +93,12 @@ class MiniSpirDriver(SpirometerDriver):
             self.transport.record = self._record
         self.transport.open()
 
+    # Función: Solicita identidad MIR, valida el perfil y deja la sesión preparada, conservando el
+    #     callback de estado original.
+    # Parámetros:
+    #   status: Callback que recibe mensajes de estado para la interfaz.
+    #   recorder: Grabador diagnóstico opcional; None desactiva el registro de auditoría.
+    # Devuelve: None; exige sesión abierta y propaga errores de protocolo/transporte.
     def prepare(self, status, recorder=None):
         if self.log is None:
             raise RuntimeError('Primero abrí la sesión MIR')
@@ -84,6 +113,12 @@ class MiniSpirDriver(SpirometerDriver):
         self._record('identity', **self.identity)
         status('MIR preparado')
 
+    # Función: Describe el modo paciente/jeringa MIR sin aplicar BTPS ni factores CPFS en el
+    #     anfitrión.
+    # Parámetros:
+    #   no_btps: Bool; indica una medición de jeringa/sin corrección BTPS, no un paciente clínico.
+    # Devuelve: Dict de política ambiental; el modo jeringa no garantiza desactivar las correcciones
+    #     internas del equipo.
     def environment_for_patient(self, no_btps=False):
         if not no_btps:
             return {'mode': 'patient', 'model': 'mir-device-patient-validation-v1',
@@ -97,6 +132,12 @@ class MiniSpirDriver(SpirometerDriver):
                 'syringe_setting_disables_device_btps': False,
                 'description': 'MIR · jeringa; correcciones internas conservadas, sin BTPS adicional'}
 
+    # Función: Valida modo/estado, relee condiciones e identidad y emite el inicio FVC/SVC/MVV;
+    #     limpia solo el estado de esta maniobra.
+    # Parámetros:
+    #   config: CaptureConfig validado: ambiente, modo FVC/SVC/MVV, dirección y duración objetivo.
+    # Devuelve: None; errores impiden iniciar o dejan el cierre de limpieza a close. MIR MVV no
+    #     admite 15 s.
     def start_capture(self, config):
         super().start_capture(config)
         if config.mode == 'mvv' and config.target_seconds != 12:
@@ -147,6 +188,11 @@ class MiniSpirDriver(SpirometerDriver):
             self.step = decode_step(self.transport.query(0x08, timeout_ms=500))
             self._record('capture_started', environment=dict(config.environment), step_l=self.step)
 
+    # Función: Regula las consultas de estado/flujo a unos 15 ms de reloj anfitrión, respetando el
+    #     plazo de lectura.
+    # Parámetros:
+    #   timeout_ms: Plazo de espera de lectura/consulta USB en milisegundos.
+    # Devuelve: Tupla (tag, palabra BE16) de la siguiente respuesta de control.
     def _poll(self, timeout_ms):
         now = self.clock()
         delay = self.next_poll - now
@@ -155,6 +201,12 @@ class MiniSpirDriver(SpirometerDriver):
         self.next_poll = self.clock() + .015
         return parse_record(self.transport.query(0x01, timeout_ms=max(timeout_ms, 1)))
 
+    # Función: Interpreta registros vivos según modo, distingue estados de muestras y conserva el
+    #     reloj de volumen SVC/MVV o de entrega FVC.
+    # Parámetros:
+    #   timeout_ms: Plazo de espera de lectura/consulta USB en milisegundos.
+    # Devuelve: Lista con cero o una DeviceSample; excepción para registros inesperados o perfil
+    #     incoherente.
     def read_samples(self, timeout_ms=100):
         if not self.active or self.completed:
             self.sleep(min(max(timeout_ms, 1) / 1000, .02))
@@ -220,11 +272,26 @@ class MiniSpirDriver(SpirometerDriver):
         self.index += 1
         return [sample]
 
+    # Función: Conserva el primer intervalo del reloj nativo SVC/MVV; para FVC usa tiempo relativo a
+    #     la primera muestra.
+    # Parámetros:
+    #   sample: DeviceSample con tiempo s y flujo L/s, más datos nativos del controlador.
+    #   first: Primera DeviceSample de la captura; fija el origen temporal.
+    #   config: CaptureConfig validado: ambiente, modo FVC/SVC/MVV, dirección y duración objetivo.
+    # Devuelve: DeviceSample original en SVC/MVV o copia con tiempo relativo en FVC.
     def capture_sample(self, sample, first, config):
         if config.mode in ('svc','mvv'):
             return sample  # Keep the device's first interval after the origin.
         return super().capture_sample(sample, first, config)
 
+    # Función: Ejecuta la validación común y declara el reloj/frecuencia nativos de los modos de
+    #     volumen.
+    # Parámetros:
+    #   samples: Secuencia de DeviceSample de la captura; conserva crudos y marcas temporales
+    #     nativas.
+    #   config: CaptureConfig validado: ambiente, modo FVC/SVC/MVV, dirección y duración objetivo.
+    #   marker_time: Inicio de esfuerzo marcado, en segundos relativos, o None si no existe marca.
+    # Devuelve: CaptureResult validado; no sustituye las métricas calculadas por el instrumento.
     def finalize_capture(self, samples, config, marker_time=None):
         result = super().finalize_capture(samples, config, marker_time)
         if config.mode in ('svc','mvv') and result.params is not None:
@@ -232,6 +299,14 @@ class MiniSpirDriver(SpirometerDriver):
                                           sample_rate_hz=1/self.volume_interval)
         return result
 
+    # Función: Construye la proyección provisional; en FVC estima dV/Q solo para dibujar y en
+    #     SVC/MVV conserva volúmenes nativos.
+    # Parámetros:
+    #   samples: Secuencia de DeviceSample de la captura; conserva crudos y marcas temporales
+    #     nativas.
+    #   config: CaptureConfig validado: ambiente, modo FVC/SVC/MVV, dirección y duración objetivo.
+    # Devuelve: Lista (tiempo s, volumen L, flujo L/s); [] sin muestras. No inventa duración para
+    #     flujo cero.
     def preview(self, samples, config):
         """Provisional pulse-time projection, independent of USB delivery pace.
 
@@ -254,6 +329,12 @@ class MiniSpirDriver(SpirometerDriver):
             previous_volume = volume
         return curve
 
+    # Función: Reconstruye la presentación FV/VT desde A2/A3 solo si perfil y métricas coinciden con
+    #     los originales; añade anclas visuales sin alterar datos.
+    # Parámetros:
+    #   params: Dict de resultados FVC guardados con bloques A2/A3 y procedencia MIR.
+    # Devuelve: DisplayCurves o None si no corresponde; errores de payload inválido pueden
+    #     propagarse.
     def render_saved_curves(self, params):
         mir = params.get('mir') or {}
         a2 = bytes.fromhex(mir['a2']['raw_hex'])
@@ -283,6 +364,12 @@ class MiniSpirDriver(SpirometerDriver):
             model += '+fv-origin-anchor-v1'
         return DisplayCurves(fv, vt, model)
 
+    # Función: Solicita parada y espera la confirmación 0x04 con plazo y número de consultas
+    #     limitados, conservando volúmenes finales en cola.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; RuntimeError/MirProtocolError si no se confirma o llega un registro
+    #     inesperado.
     def _stop_and_ack(self):
         if self.ended:
             return
@@ -305,6 +392,12 @@ class MiniSpirDriver(SpirometerDriver):
                 self.volume_stream.extend(bytes([tag])+word.to_bytes(2,'big'))
         raise RuntimeError('MIR no confirmó la parada (04); se conserva el registro, sin guardar resultados antiguos')
 
+    # Función: Lee la longitud BE32 de un bloque y lo descarga exactamente, reiniciando metadatos
+    #     para no heredar información de otra descarga.
+    # Parámetros:
+    #   command: Consulta A2/A3 que solicita el bloque.
+    #   expected: Longitud exacta opcional en bytes; None acepta tamaños válidos dentro del límite.
+    # Devuelve: bytes; errores de longitud o transporte conservan last_download.
     def _download(self, command, expected=None):
         # Reset before I/O: a failed A3 header must not inherit A2 provenance.
         self.last_download = {'command': command}
@@ -318,6 +411,15 @@ class MiniSpirDriver(SpirometerDriver):
             raise MirProtocolError(f'Longitud de descarga MIR no admitida: {length}')
         return self.transport.read_exact(length)
 
+    # Función: Detiene, descarga y decodifica resultados por modo; conserva A2 y bytes parciales
+    #     cuando falla A3 y exige reconexión si la transferencia quedó incompleta.
+    # Parámetros:
+    #   samples: Secuencia de DeviceSample de la captura; conserva crudos y marcas temporales
+    #     nativas.
+    #   config: CaptureConfig validado: ambiente, modo FVC/SVC/MVV, dirección y duración objetivo.
+    #   marker_time: Inicio de esfuerzo marcado, en segundos relativos, o None si no existe marca.
+    # Devuelve: CaptureResult con registros serializables y params, o params=None si no hubo
+    #     esfuerzo.
     def finish_capture(self, samples, config, marker_time=None):
         if not self.active:
             raise RuntimeError('No hay captura MIR activa')
@@ -428,27 +530,57 @@ class MiniSpirDriver(SpirometerDriver):
                      metrics={key: params[key] for key in ('fvc', 'fev1', 'pef', 'duracion')})
         return CaptureResult(records, params)
 
+    # Función: Reutiliza el JSONL del driver como fachada de registro de verificación.
+    # Parámetros:
+    #   environment: Dict del contexto ambiental; se conserva con la medición para trazabilidad.
+    # Devuelve: VerificationRecording; el archivo sigue siendo propiedad del driver.
     def create_calibration_recording(self, environment):
         from .mir_calibration import VerificationRecording
         return VerificationRecording(self, environment)
 
+    # Función: Crea la sesión de jeringa MIR y comienza verificación o ajuste según el ambiente
+    #     solicitado.
+    # Parámetros:
+    #   environment: Dict del contexto ambiental; se conserva con la medición para trazabilidad.
+    # Devuelve: Dict de identidad, coeficientes y estado inicial del procedimiento.
     def begin_calibration(self, environment):
         from .mir_calibration import MirSyringeVerification
         self.verification = MirSyringeVerification(self, environment)
         return self.verification.start()
 
+    # Función: Captura un golpe completo mediante la sesión de verificación activa.
+    # Parámetros:
+    #   should_stop: Callback sin argumentos; True solicita interrumpir la captura acotada.
+    #   on_sample: Callback de avance que recibe la curva/muestra parcial de calibración.
+    # Devuelve: Dict del golpe o None si se interrumpe antes de su marcador final.
     def capture_calibration_stroke(self, should_stop, on_sample):
         return self.verification.capture(should_stop, on_sample)
 
+    # Función: Detiene la verificación/ajuste y restaura coeficientes originales cuando el ajuste no
+    #     fue confirmado.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; los errores de restauración se propagan.
     def end_calibration(self):
         if self.verification is not None:
             self.verification.stop()
 
+    # Función: Exige una sesión de ajuste existente y aplica la propuesta validada con lectura de
+    #     comprobación.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: Dict de propuesta aplicada; RuntimeError si no existe sesión.
     def apply_device_calibration(self):
         if self.verification is None:
             raise RuntimeError('No hay una sesión de calibración MIR')
         return self.verification.apply()
 
+    # Función: Detiene verificación/captura, libera transporte y cierra siempre el JSONL, también
+    #     tras inicialización parcial.
+    # Parámetros:
+    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    # Devuelve: None; restablece estado preparado/activo y log; algunos errores de limpieza pueden
+    #     propagarse.
     def close(self):
         try:
             if self.transport is not None:
