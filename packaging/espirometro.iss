@@ -1,6 +1,6 @@
 #define MyAppName "NeumoFlow"
 #ifndef MyAppVersion
-#define MyAppVersion "1.0.17"
+#define MyAppVersion "1.0.18"
 #endif
 #define MyAppPublisher "NeumoFlow"
 #define MyAppExeName "NeumoFlow.exe"

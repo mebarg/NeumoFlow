@@ -54,9 +54,11 @@ class CalibrationSessionUiTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, patch.object(db,'DB_PATH',Path(tmp)/'test.sqlite3'):
             window=MainWindow()
             try:
-                with patch('app.main_window.QMessageBox.critical') as dialog:
+                with patch.object(window, 'show_usb_diagnostic') as diagnostic, \
+                        patch('app.main_window.QMessageBox.critical') as dialog:
                     window.measurement_failed(trace)
                     window.calibration_failed(trace)
+                diagnostic.assert_not_called()
                 self.assertEqual(dialog.call_count,2)
                 for call in dialog.call_args_list:
                     message=call.args[2]

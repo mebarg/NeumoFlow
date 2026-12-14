@@ -43,8 +43,10 @@ ConvertTo-Json -InputObject $rows -Depth 3 -Compress
 
 # Función: Identifica fallos de apertura USB que justifican consultar el controlador de Windows.
 # Parámetros: trace: traceback del worker, sin modificarlo ni ejecutar su contenido.
-# Devuelve: bool; no confunde una función Python no implementada ajena a USB con este problema.
+# Devuelve: bool. Los errores de dispositivo ocupado conservan el aviso de uso exclusivo.
 def needs_diagnosis(trace):
+    if 'resource busy' in trace.lower() or ('USBError' in trace and '[Errno 16]' in trace):
+        return False
     return ('usb' in trace.lower() and any(value in trace for value in (
         'NotImplementedError', 'USBError', 'NoBackendError', 'Dispositivo no encontrado')))
 
