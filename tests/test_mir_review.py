@@ -138,7 +138,9 @@ class MirReviewUiTests(unittest.TestCase):
                 self.assertEqual(window._summary_best_values([saved])['fvc'],original['fvc'])
                 self.assertEqual(window.maneuver_table.item(window._row_for_maneuver(key),2).checkState(),Qt.Checked)
                 window.load_study(sid)
-                self.assertIn('Volumen extrapolado',window.maneuver_table.item(window._row_for_maneuver(key),17).text())
+                quality = window.maneuver_table.item(window._row_for_maneuver(key), 17).text()
+                self.assertIn('Avisos MIR', quality)
+                self.assertNotIn('Volumen extrapolado', quality)
                 with self.assertRaisesRegex(ValueError,'cambió'):
                     db.review_mir_maneuver_quality(key,params,dict(fvc='acceptable',fev1='acceptable'))
                 from app.interpretation import generate_report
