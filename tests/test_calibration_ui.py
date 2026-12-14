@@ -289,7 +289,8 @@ class CalibrationSessionUiTests(unittest.TestCase):
                 window.current_patient_id = patient
                 with patch.object(QThread, 'start'), patch.object(spirometry, 'calcular_curva_parcial', side_effect=AssertionError('raw reprocessed')):
                     window.load_study(session)
-                self.assertEqual(window.maneuver_curves[key], [list(x) for x in params['acq_curve']])
+                self.assertEqual([list(x) for x in window.maneuver_curves[key]],
+                                 [list(x) for x in params['acq_curve']])
                 self.assertEqual(len(window.maneuver_selected), 2)
             finally:
                 window.close()
@@ -314,6 +315,7 @@ class CalibrationSessionUiTests(unittest.TestCase):
                 self.assertAlmostEqual(env['factor_positive'],1.054795494464003,places=14)
                 window.current_session_id=db.create_session(patient)
                 with patch.object(QThread,'start'):
+                    window.stack.setCurrentWidget(window.measurement_page)
                     window._device_requested=True
                     window.ensure_study_device()
                 window.study_device_ready()
@@ -330,13 +332,23 @@ class CalibrationSessionUiTests(unittest.TestCase):
                 self.assertIn('recomendable',old_env['calibration_notice'])
                 with patch.object(QThread,'start'), patch('app.main_window.QMessageBox.warning') as warning:
                     window.start_maneuver()
-                    warning.assert_called_once()
+                    warning.assert_not_called()
+                    self.assertFalse(window.calibration_notice_label.isHidden())
+                    self.assertIn('Calibración desactualizada',window.calibration_notice_label.text())
+                    self.assertIn('2000-01-01',window.calibration_notice_label.text())
                     self.assertEqual(window.worker.environment,old_env)
                     window.capture_closed()
-                    # Subsequent maneuvers in this study continue without repeated dialogs.
+                    # Further captures keep the persistent notice without a modal dialog.
                     window.start_maneuver()
-                    warning.assert_called_once()
+                    warning.assert_not_called()
                     window.capture_closed()
+                    for page in (window.svc_page,window.mvv_page,window.summary_page,window.measurement_page):
+                        window.stack.setCurrentWidget(page)
+                        self.assertFalse(window.calibration_notice_label.isHidden())
+                    daily['fecha']=spirometry.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+                    window.show_calibration_notice()
+                    self.assertTrue(window.calibration_notice_label.isHidden())
+                    self.assertEqual(window.calibration_notice_label.text(),'')
                 window.current_patient_id=syringe
                 self.assertEqual(window.measurement_environment()['factor_positive'],1.)
                 db.update_patient(syringe,'Jeringa','Prueba','2','','','',no_btps=False)

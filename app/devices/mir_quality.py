@@ -112,7 +112,7 @@ def annotate_for_study(params, patient, session):
     return annotate(params, age)
 
 
-# Función: Formatea BEV y avisos nativos del perfil observado, diferenciando ausencia de avisos de
+# Función: Formatea avisos nativos del perfil observado, diferenciando ausencia de avisos de
 #     ausencia de información.
 # Parámetros:
 #   params: Dict de resultados MIR que puede contener avisos/revisión previos.
@@ -121,9 +121,7 @@ def text(params):
     quality = params.get('mir_quality') or {}
     if quality.get('profile') != PROFILE:
         return ''
-    bev = params.get('bev')
-    prefix = f'Volumen extrapolado (BEV): {bev*1000:.0f} mL · ' if type(bev) in (int,float) and math.isfinite(bev) and bev >= 0 else ''
     if quality.get('status') == 'unknown':
-        return prefix + 'Avisos MIR no disponibles: '+quality.get('reason', 'datos insuficientes')
+        return 'Avisos MIR no disponibles: '+quality.get('reason', 'datos insuficientes')
     warnings = quality.get('warnings') or []
-    return prefix + 'Avisos MIR · '+('; '.join(warnings) if warnings else 'Sin avisos del perfil observado')
+    return 'Avisos MIR · '+('; '.join(warnings) if warnings else 'Sin avisos del perfil observado')

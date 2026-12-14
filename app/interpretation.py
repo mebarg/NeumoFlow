@@ -10,7 +10,7 @@ import math
 from app.number_format import format_percent
 from app.breeze_references import METHOD as BREEZE_RESIDUAL_METHOD
 
-from app.fvc_quality import metric_eligible, processing as quality_processing, assessment
+from app.fvc_quality import metric_eligible, processing as quality_processing, assessment, visible_notices
 from app.reference_values import age_years, gli2012_for_maneuver
 from app.reference_policy import reference_description, study_policy
 from app.reference_values import respiratory_references
@@ -119,6 +119,7 @@ def _phase(records, patient, session, references):
     environments=[]
     for record in records:
         flags=_read_json(record.get('quality_errors_json'),None)
+        if isinstance(flags,list):flags=visible_notices(flags)
         processing=_read_json(record.get('processing_json'),{})
         if not isinstance(processing,dict):
             processing={}
@@ -247,6 +248,7 @@ def _quality_limitations(records, issues):
             unverified|=any(state!='clear' for state in states)
         else:
             flags=_read_json(record.get('quality_errors_json'),None)
+            if isinstance(flags,list):flags=visible_notices(flags)
             checks=[params.get(k) for k in ('inicio_aceptable','fev1_tiempo_cubierto','meseta_eofe')]
             failed|=any(check is False for check in checks)
             unverified|=not isinstance(flags,list) or bool(flags) or any(check is not True for check in checks)

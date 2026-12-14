@@ -9,6 +9,25 @@ from app.breeze_cow import CowFormatError
 from app.breeze_source import decode_source_blob
 
 
+def flow_volume_curve(processing):
+    """Alinea el volumen de la curva CPFS al inicio de la espiración FVC.
+
+    processing contiene las curvas, el índice de inicio y el origen del estudio.
+    Devuelve los puntos (tiempo, volumen, flujo) para dibujar. En registros CPFS
+    compatibles desplaza el volumen de cada punto y conserva su tiempo y flujo.
+    Las curvas importadas y de otros equipos mantienen sus coordenadas.
+    """
+    curve = processing.get('acq_curve') or processing.get('vol_curve') or []
+    start = processing.get('inicio_idx')
+    driver_id = (processing.get('device') or {}).get('driver_id')
+    if (not processing.get('origin') and driver_id in (None, 'cpfs-d')
+            and processing.get('acq_curve') and processing.get('vol_curve')
+            and type(start) is int and 0 <= start < len(curve)):
+        origin = curve[start][1]
+        return [(t, v-origin, f) for t, v, f in curve]
+    return curve
+
+
 # Función: Obtiene proyecciones FV/VT del origen importado o driver, comprueba sus coordenadas y
 #     conserva curvas guardadas como respaldo.
 # Parámetros:
@@ -30,8 +49,7 @@ def display_curves(processing):
             return [],[]
         if any(b[0]<a[0] for a,b in zip(vt,vt[1:])):return [],[]
         return [[0.,v,f] for v,f in fv],[[t,v,0.] for t,v in vt]
-    fallback = (processing.get('acq_curve') or processing.get('vol_curve') or [],
-                volume_time_curve(processing))
+    fallback = (flow_volume_curve(processing), volume_time_curve(processing))
     driver_id = (processing.get('device') or {}).get('driver_id')
     if driver_id == 'mir-minispir-ii' and ((processing.get('device') or {}).get('validation') == 'patient-validation' or
                                         (processing.get('mir') or {}).get('curve_status') == 'unavailable'):

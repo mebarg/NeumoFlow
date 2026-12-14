@@ -116,4 +116,113 @@ class StudySessionTests(unittest.TestCase):
         self.assertEqual(len(captured),10)
 
 
+class StudySessionNavigationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from PySide6.QtWidgets import QApplication
+        cls.qt=QApplication.instance() or QApplication([])
+
+    def test_elapsed_time_freezes_at_capture_end_and_new_study_resets_it(self):
+        from tempfile import TemporaryDirectory
+        from app import db
+        from test_report_sections import report_window
+        with TemporaryDirectory() as folder,report_window(folder,False,False,False) as (w,sid):
+            w.capture_active=True
+            with patch('app.main_window.time.monotonic',return_value=100.):
+                w.maneuver_detected()
+            with patch('app.main_window.time.monotonic',return_value=110.):
+                w.capture_closed()
+            self.assertEqual(w.elapsed_label.text(),'10 s')
+            self.assertIsNone(w.maneuver_started_at)
+            self.assertFalse(w.elapsed_timer.isActive())
+            with patch('app.main_window.time.monotonic',return_value=790.):
+                w.capture_closed()
+                w.update_elapsed_time()
+                self.assertEqual(w.elapsed_label.text(),'10 s')
+                # A new study also clears any remaining start timestamp before
+                # the previous USB worker finishes shutting down.
+                w.maneuver_started_at=100.
+                next_study=db.create_session(db.get_session(sid)['patient_id'])
+                w.load_study(next_study)
+                w.measurement_thread_finished()
+                self.assertEqual(w.elapsed_label.text(),'0 s')
+                self.assertIsNone(w.maneuver_started_at)
+                w.capture_active=True
+                w.maneuver_detected()
+                self.assertEqual(w.elapsed_label.text(),'0 s')
+                self.assertTrue(w.elapsed_timer.isActive())
+                w.capture_closed()
+
+    def test_tabs_summary_and_pre_post_keep_session_until_manual_zero(self):
+        from tempfile import TemporaryDirectory
+        from test_report_sections import report_window
+        with TemporaryDirectory() as folder,report_window(folder,False,False,False) as (w,sid):
+            worker=w.worker
+            w.study_device_ready()
+            with patch.object(worker,'shutdown') as close,patch.object(worker,'zero') as zero:
+                for page in (w.svc_page,w.mvv_page,w.summary_page,w.measurement_page,
+                             w.summary_page,w.svc_page,w.measurement_page):
+                    w.stack.setCurrentWidget(page)
+                    self.assertIs(w.worker,worker)
+                    self.assertTrue(w.device_ready)
+                    self.assertTrue(w._device_requested)
+                w.set_study_phase('post')
+                w.set_study_phase('pre')
+                close.assert_not_called()
+                zero.assert_not_called()
+                w.repeat_zero()
+                zero.assert_called_once()
+                self.assertFalse(w.device_ready)
+                w.study_device_ready()
+                self.assertTrue(w.device_ready)
+
+    def test_new_study_replaces_session_and_calibration_releases_it(self):
+        from tempfile import TemporaryDirectory
+        from app import db
+        from test_report_sections import report_window
+        with TemporaryDirectory() as folder,report_window(folder,False,False,False) as (w,sid):
+            worker=w.worker
+            w.study_device_ready()
+            w.stack.setCurrentWidget(w.summary_page)
+            patient=db.get_session(sid)['patient_id']
+            next_study=db.create_session(patient)
+            with patch.object(worker,'shutdown') as close:
+                w.load_study(next_study)
+                self.assertTrue(close.called)
+                self.assertFalse(w.device_ready)
+            w.measurement_thread_finished()
+            self.assertIsNot(w.worker,worker)
+            self.assertEqual(w._device_study_id,next_study)
+            w.study_device_ready()
+            with patch.object(w.worker,'shutdown') as close:
+                w.stack.setCurrentWidget(w.calibration_page)
+                close.assert_called_once()
+                self.assertFalse(w._device_requested)
+                self.assertFalse(w.device_ready)
+            w.measurement_thread_finished()
+            self.assertIsNone(w.worker)
+            w.stack.setCurrentWidget(w.measurement_page)
+            self.assertIsNotNone(w.worker)
+            self.assertFalse(w.device_ready)
+
+    def test_reconnection_from_summary_starts_a_fresh_session(self):
+        from tempfile import TemporaryDirectory
+        from test_report_sections import report_window
+        with TemporaryDirectory() as folder,report_window(folder,False,False,False) as (w,sid):
+            worker=w.worker
+            w.study_device_ready()
+            w.stack.setCurrentWidget(w.summary_page)
+            w.usb_devices_detected(())
+            self.assertFalse(w.device_ready)
+            w.measurement_thread_finished()
+            self.assertIsNone(w.worker)
+            w.usb_devices_detected(('cpfs-d',))
+            self.assertIsNotNone(w.worker)
+            self.assertIsNot(w.worker,worker)
+            self.assertEqual(w._device_study_id,sid)
+            self.assertFalse(w.device_ready)
+            w.study_device_ready()
+            self.assertTrue(w.device_ready)
+
+
 if __name__=='__main__':unittest.main()

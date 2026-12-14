@@ -469,7 +469,7 @@ class SpirometryReportRenderer:
             )
         if index==len(lines):self._draw_signature(painter,x,self._last_report_y,width,bottom)
 
-    # Función: Calcula el tamaño de la firma conservando su aspecto y limitándola a 55×20 mm y al
+    # Función: Calcula el tamaño de la firma conservando su aspecto y limitándola a 66×24 mm y al
     #     ancho útil.
     # Parámetros:
     #   width: Ancho disponible para el bloque, después de márgenes, en unidades del dispositivo.
@@ -477,7 +477,7 @@ class SpirometryReportRenderer:
     def _signature_size(self,width):
         image=self.payload.get('signature_image')
         if not isinstance(image,QImage) or image.isNull():return None
-        factor=min(self._mm(55)/image.width(),self._mm(20)/image.height(),width/image.width())
+        factor=min(self._mm(66)/image.width(),self._mm(24)/image.height(),width/image.width())
         return image.width()*factor,image.height()*factor
 
     # Función: Reserva la altura proporcional de firma más 5 mm de separación.

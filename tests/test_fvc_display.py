@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
-from app.fvc_display import volume_time_curve
+from app.fvc_display import volume_time_curve, display_curves
 from test_breeze_source import blob
 
 
@@ -21,6 +21,24 @@ def source(start):
 
 
 class FvcDisplayTests(unittest.TestCase):
+    def test_cpfs_inspiration_does_not_shift_final_expiration_left_of_zero(self):
+        from app import spirometry
+        from test_spirometry_metrics import samples
+        for device in ({}, {'driver_id':'cpfs-d'}):
+            data=samples([0.]*50+[-3.]*100+[4.]*75+[0.]*250)
+            params=spirometry.calcular_parametros(data)
+            if device:params['device']=device
+            before=copy.deepcopy(params)
+            fv,vt=display_curves(params)
+            start=params['inicio_idx']
+            self.assertAlmostEqual(params['acq_curve'][start][1],-3.)
+            self.assertAlmostEqual(fv[start][1],0.)
+            self.assertAlmostEqual(max(v for t,v,f in fv[start:]),params['fvc'])
+            self.assertEqual(len(fv),len(params['acq_curve']))
+            self.assertEqual([f for t,v,f in fv],[f for t,v,f in params['acq_curve']])
+            self.assertEqual(vt,[list(p) for p in params['vol_curve']])
+            self.assertEqual(params,before)
+
     def test_imported_offsets_restore_same_verified_origin_and_only_expiratory_branch(self):
         for start in (0.,3.65,19.65):
             processing=source(start);before=copy.deepcopy(processing)

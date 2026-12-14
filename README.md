@@ -18,12 +18,29 @@ referencias configurables por parámetro, informes PDF e importación de estudio
 BreezeSuite `.cow` y bases Winspiro `.wdb`/`.wsp` de formato Jet compatible.
 Los estudios propios se intercambian mediante `.espiro`.
 
+La puesta a cero se realiza al preparar el equipo para el estudio y se conserva
+al alternar FVC, SVC, MVV, sumario y PRE/POST. Si aparece deriva o flujo con el
+sensor en reposo, se puede repetir con **Flujo cero**, fuera de una captura.
+Cambiar de estudio, reconectar el equipo o salir a calibración requiere preparar
+una nueva sesión; el cero no se reutiliza después de cerrar la conexión.
+Si la calibración no es del día, el estudio muestra una línea roja abajo a la
+derecha con la fecha de la última calibración, sin abrir un aviso emergente.
+El aviso se oculta cuando la calibración está actualizada.
+
 La interfaz se adapta a pantallas de 1366×768, con desplazamiento en el sumario,
 la configuración y las tendencias cuando falta altura. En los gráficos de
 z-score, PRE usa círculos rellenos y POST círculos de contorno, también al imprimir.
+En FVC, la fecha y hora del estudio se muestran debajo de los botones de captura.
+La franja junto a PRE/POST reserva un recuadro ancho para el estado de captura.
 
 Las capturas FVC incluyen una [revisión orientativa de calidad por parámetro](docs/tabla-etapas-fvc.md#revisión-de-calidad-por-parámetro),
-con tramos sospechosos marcados y decisiones de confirmar/descartar guardadas por el operador.
+con tramos sospechosos marcados. El tilde **Incluir** controla qué maniobras
+aportan los resultados al sumario y al informe.
+
+La imagen de firma se configura en **Configuración → Informe → Firma del informe**.
+Al guardar el PDF se puede elegir si incluirla. Se ajusta a un máximo de
+66 × 24 mm (20 % más que antes), conserva su proporción y queda centrada sobre
+el pie de la última página.
 
 ## Ejecutar desde las fuentes
 
@@ -60,6 +77,14 @@ La calibración incluida es neutra, con fecha «pendiente». Cada equipo necesit
 su calibración con jeringa y los datos ambientales antes de efectuar estudios.
 Este repositorio no contiene bases de pacientes, exportaciones clínicas,
 capturas USB ni calibraciones del equipo de desarrollo.
+
+Las capturas FVC CPFS que no producen parámetros conservan un registro técnico
+JSON en `capture-diagnostics`, dentro de esa carpeta de datos. Incluye señal
+cruda, flujo procesado, cero, umbral y ambiente, sin nombre ni identificadores
+del paciente o estudio. Sirve para investigar el rechazo; no añade una maniobra
+a la tabla ni al informe. El umbral se verifica en el tramo espiratorio hasta
+el pico de flujo, evitando exigir coincidencia entre el ADC crudo y el pico
+filtrado, que puede estar retrasado.
 
 ## Pruebas
 

@@ -198,7 +198,10 @@ class StatusLabel(QLabel):
     def setText(self, text):
         super().setText(text)
         lower = text.lower()
-        state = ('error' if any(s in lower for s in ('error', 'repetir puesta', 'no se detect')) else
+        state = ('error' if any(s in lower for s in ('error', 'repetir puesta', 'no se detect',
+                                                   'sin parámetros fvc', 'sin muestras del equipo')) else
+                 'eofe' if 'meseta detectada' in lower or '15 s de espiración' in lower else
+                 'working' if '6 s de espiración' in lower else
                  'recording' if any(s in lower for s in ('capturando', 'iniciando captura', 'finalizando')) else
                  'working' if any(s in lower for s in ('puesta a cero', 'liberando', 'preparando')) else 'ready')
         if self.property('state') != state:
@@ -398,10 +401,13 @@ QLabel[patientLink="true"]:hover { color: #087f83; text-decoration: underline; }
 QLabel[role="sectionTitle"] { font-size: 14px; font-weight: 600; }
 QLabel[role="eyebrow"] { color: #627480; font-size: 12px; }
 QLabel[role="timer"] { font-size: 23px; font-weight: 500; min-width: 64px; }
-QLabel[role="status"] { color: #087f83; background: #eaf5f4; border-radius: 6px; font-size: 12px; padding: 6px 10px; }
+QLabel[role="studyDate"] { color: #334b5a; font-size: 16px; font-weight: 600; }
+QLabel[role="calibrationNotice"] { color: #b91c1c; font-size: 12px; }
+QLabel[role="status"] { color: #075e56; background: #d0ebe5; border-radius: 6px; font-size: 14px; font-weight: 600; padding: 6px 12px; }
 QLabel[role="status"][state="working"] { color: #8c6326; background: #fff4db; }
 QLabel[role="status"][state="recording"] { color: #b02f3c; background: #fdebed; }
 QLabel[role="status"][state="error"] { color: #b02f3c; background: #fdebed; }
+QLabel[role="status"][state="eofe"] { color: #166534; background: #dcfce7; }
 QLabel[role="sessionQuality"] { color: #627480; background: #e7edef;
     border-radius: 6px; padding: 6px 10px; font-size: 12px; }
 QLabel[role="sessionQuality"][state="progress"] { color: #805b20; background: #fff4db; }

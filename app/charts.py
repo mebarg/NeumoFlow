@@ -53,6 +53,7 @@ class CurveWidget(QWidget):
         self.print_mode = False
         self.calibration_mode = False
         self.auto_vertical = False
+        self.acquisition_active = False
         self.predicted_curve = []
         self.predicted_curve_label = ''
         self._study_limits = None
@@ -210,6 +211,11 @@ class CurveWidget(QWidget):
     def fitted_vertical_limits(self):
         """One shared vertical scale for all visible curves, including inspiration."""
         if not self.auto_vertical or self.calibration_mode:return None
+        # During VT acquisition retain the configured positive/negative reserve.
+        # Fitting a flat initial signal would put zero at the bottom and make
+        # the entire viewport jump as soon as inspiration arrives.
+        if self.mode == 'volume_time' and self.acquisition_active and self._study_limits is not None:
+            return None
         coordinate=2 if self.mode=='flow_volume' else 1
         values=[point[coordinate] for curve in self._axis_curves() for point in curve
                 if math.isfinite(point[coordinate])]

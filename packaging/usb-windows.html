@@ -3,16 +3,26 @@
 <style>body{font:18px/1.6 sans-serif;max-width:760px;margin:40px auto;padding:0 20px;color:#172033;background:white}h1,h2{line-height:1.2}</style>
 <h1>Instalar y empezar a usar el espirómetro</h1>
 <ol>
-<li>Abrí <strong>NeumoFlowSetup-1.0.2.exe</strong> y pulsá <strong>Instalar</strong>.</li>
+<li>Abrí el instalador <strong>NeumoFlowSetup</strong> y pulsá <strong>Instalar</strong>.</li>
 <li>Si Windows pide permiso para instalar, elegí <strong>Sí</strong>.</li>
 <li>Conectá el espirómetro a la computadora.</li>
 <li>Abrí <strong>NeumoFlow</strong> desde el escritorio y realizá la calibración antes del primer estudio.</li>
 </ol>
 <p>La instalación incluye el programa y prepara su conexión con el equipo.
-No necesitás instalar Python, descargar herramientas ni elegir controladores.</p>
+No necesitás instalar Python ni descargar herramientas adicionales.</p>
+<h2>Computadoras con Breeze instalado</h2>
+<p>Si Windows conserva otro controlador para el CPFS/D, el instalador pregunta antes
+de cambiarlo a WinUSB. Breeze podría dejar de reconocer el espirómetro hasta que
+restaures su controlador desde el Administrador de dispositivos o su instalador.
+No se elimina Breeze ni sus estudios. Podés conservar el controlador actual y
+usar NeumoFlow para consultar estudios sin medir.</p>
 <h2>Si aparece un problema</h2>
-<p>Conectá el espirómetro directamente a la computadora, cerrá la aplicación y
-volvé a ejecutar el mismo instalador. Si el mensaje continúa, pedí ayuda a quien
-te proporcionó el programa e indicá el mensaje que aparece.</p>
+<p>Para CPFS/D abrí <strong>Configuración → Espirómetro → Revisar conexión USB</strong>.
+La consulta no cambia el controlador. Si detecta uno incompatible, ofrece configurarlo
+para NeumoFlow con tu confirmación y permiso de administrador. Cerrá Breeze antes
+del cambio. Si Windows solicita reiniciar, hacelo antes de medir.</p>
+<p>El botón <strong>Copiar diagnóstico</strong> permite enviar a soporte el estado USB
+y el error original, sin datos de pacientes. El registro de instalación queda en
+<code>C:\ProgramData\Espirometro\USB\setup-usb.log</code>.</p>
 <p>La desinstalación no borra los pacientes y estudios guardados.</p>
 </html>

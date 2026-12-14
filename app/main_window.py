@@ -1,5 +1,6 @@
 import json
 import math
+import sys
 import time
 from pathlib import Path
 from app.breeze_references import REFERENCE_NOTE
@@ -16,7 +17,7 @@ from app import __version__
 from app.number_format import format_percent
 from app.patient_model import PatientModel
 from app.devices.discovery import USBDiscoveryThread
-from app.fvc_quality import (processing as quality_processing, quality_text, metric_eligible, plot_regions)
+from app.fvc_quality import (processing as quality_processing, quality_text, metric_eligible, plot_regions, visible_notices)
 from datetime import datetime
 
 from PySide6.QtCore import QByteArray, QMarginsF, QRectF, QThread, Qt, QTimer, QSignalBlocker, QEvent
@@ -100,7 +101,6 @@ class MainWindow(QMainWindow):
         self.updating_maneuver_table = False
         self.predicted_values = None
         self.current_phase = "pre"
-        self._calibration_notice_key = None
         self.thread = None
         self.worker = None
         self.device_ready = False
@@ -115,6 +115,7 @@ class MainWindow(QMainWindow):
         self._device_study_id = None
         self._pending_calibration_start = False
         self.maneuver_started_at = None
+        self._fvc_end_cued = False
         self.calibration_thread = None
         self.calibration_worker = None
         self.calibration_strokes = []
@@ -142,7 +143,7 @@ class MainWindow(QMainWindow):
     #   Sin parámetros explícitos; utiliza el estado del objeto.
     # Devuelve: None; no bloquea la interfaz ni envía comandos al equipo.
     def poll_usb_devices(self):
-        if self._usb_closing or not self.isVisible() or self._usb_scanner is not None or self.capture_active or self.calibration_worker is not None:return
+        if self._usb_closing or getattr(self, '_usb_diagnostic_active', False) or not self.isVisible() or self._usb_scanner is not None or self.capture_active or self.calibration_worker is not None:return
         scanner=USBDiscoveryThread(self);self._usb_scanner=scanner
         scanner.detected.connect(self.usb_devices_detected)
         scanner.finished.connect(self.usb_discovery_finished)
@@ -164,7 +165,7 @@ class MainWindow(QMainWindow):
     #   force: Bool; permite reintentar preparación aunque la instantánea no haya cambiado.
     # Devuelve: None; puede cerrar una sesión previa ante desconexión o cambio de driver.
     def usb_devices_detected(self,devices,force=False):
-        if self._usb_closing:return
+        if self._usb_closing or getattr(self, '_usb_diagnostic_active', False):return
         devices=tuple(devices);self._usb_snapshot=devices
         if self.capture_active or self.calibration_worker is not None:return
         target=self.driver_id if devices.count(self.driver_id)==1 else devices[0] if len(devices)==1 else None
@@ -184,7 +185,7 @@ class MainWindow(QMainWindow):
         changed=target!=self.driver_id
         if changed:self.driver_combo.setCurrentIndex(self.driver_combo.findData(target))
         self._usb_pending_driver=None
-        on_study=self.current_session_id is not None and self.stack.currentWidget() in (self.measurement_page,self.svc_page,self.mvv_page)
+        on_study=self.current_session_id is not None and self.stack.currentWidget() in (self.measurement_page,self.svc_page,self.mvv_page,self.summary_page)
         if on_study and (force or changed or self._usb_last_attempt!=devices):
             self._usb_last_attempt=devices;self._device_requested=True
             self.ensure_study_device()
@@ -363,6 +364,16 @@ class MainWindow(QMainWindow):
             page.layout().setSpacing(8)
             self.stack.addWidget(page)
         content.addWidget(self.stack, 1)
+        self.calibration_notice_label = role(QLabel(), 'calibrationNotice')
+        self.calibration_notice_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        self.calibration_notice_label.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
+        self.calibration_notice_label.hide()
+        chart_footer = QHBoxLayout()
+        chart_footer.setContentsMargins(0, 0, 0, 0)
+        chart_footer.addWidget(self.curve_legend_label)
+        chart_footer.addStretch(1)
+        chart_footer.addWidget(self.calibration_notice_label)
+        content.addLayout(chart_footer)
         layout.addWidget(workspace, 1)
         self.setCentralWidget(root)
         self.new_patient_button.clicked.connect(self.show_new_patient)
@@ -775,8 +786,8 @@ class MainWindow(QMainWindow):
         layout.addStretch()
         return root
 
-    # Función: Crea captura FVC, tabla, gráficos, selector de fase, temporizador y atajo; restaura
-    #     el divisor tabla/gráficos guardado.
+    # Función: Construye la pantalla FVC con la fecha debajo de los controles, el estado
+    #     de captura junto a la fase, la tabla y los gráficos. Restaura el divisor guardado.
     # Parámetros:
     #   Sin parámetros explícitos; utiliza el estado del objeto.
     # Devuelve: QWidget raíz de adquisición/revisión FVC.
@@ -789,7 +800,7 @@ class MainWindow(QMainWindow):
         self.measurement_patient_data_label = role(QLabel(), 'muted')
         header.addLayout(self._patient_heading(self.measurement_patient_label,
                                               self.measurement_patient_data_label), 1)
-        self.measurement_date_label = role(QLabel("Estudio FVC"), 'muted')
+        self.measurement_date_label = role(QLabel(), 'studyDate')
         self.measurement_date_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         layout.addLayout(header)
 
@@ -810,6 +821,7 @@ class MainWindow(QMainWindow):
         self.measurement_tab.clicked.connect(lambda: self.stack.setCurrentWidget(self.measurement_page))
         self.measurement_summary_tab.clicked.connect(self.show_summary)
         tabs.addStretch()
+        tabs.addWidget(self.measurement_date_label)
         layout.addWidget(self.study_tabs)
 
         toolbar = QHBoxLayout()
@@ -822,13 +834,11 @@ class MainWindow(QMainWindow):
         self.session_quality_label = role(QLabel('Realizá una maniobra'), 'sessionQuality')
         self.session_quality_label.setWordWrap(True)
         self.session_quality_label.setProperty('state', 'empty')
-        toolbar.addWidget(self.session_quality_label, 1)
-        toolbar.addStretch()
-        toolbar.addWidget(self.measurement_date_label)
+        toolbar.addWidget(self.session_quality_label, 2)
         self.status_label = StatusLabel("Listo")
-        self.status_label.setMinimumWidth(240)
-        self.status_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        toolbar.addWidget(self.status_label)
+        self.status_label.setMinimumWidth(300)
+        self.status_label.setAlignment(Qt.AlignCenter)
+        toolbar.addWidget(self.status_label, 1)
         layout.addLayout(toolbar)
 
         self.measurement_splitter = QSplitter(Qt.Vertical)
@@ -848,9 +858,9 @@ class MainWindow(QMainWindow):
         chart_column.addLayout(charts, 1)
         self.curve_legend_label = role(QLabel(""), "muted")
         self.curve_legend_label.setTextFormat(Qt.RichText)
-        self.curve_legend_label.setWordWrap(True)
+        self.curve_legend_label.setWordWrap(False)
+        self.curve_legend_label.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         self.curve_legend_label.hide()
-        chart_column.addWidget(self.curve_legend_label)
 
         result_panel = self._surface()
         result_layout = QVBoxLayout(result_panel)
@@ -1227,6 +1237,9 @@ class MainWindow(QMainWindow):
         self.driver_description = QLabel()
         self.driver_description.setWordWrap(True)
         device_layout.addWidget(self.driver_description)
+        self.usb_diagnostic_button = QPushButton('Revisar conexión USB…')
+        self.usb_diagnostic_button.clicked.connect(lambda: self.show_usb_diagnostic())
+        device_layout.addWidget(self.usb_diagnostic_button, 0, Qt.AlignLeft)
         device_layout.addStretch()
 
         fvc_tab = QWidget()
@@ -1487,6 +1500,7 @@ class MainWindow(QMainWindow):
     # Devuelve: None; no abre USB por sí misma.
     def sync_driver_ui(self):
         descriptor = self.selected_driver()
+        self.usb_diagnostic_button.setVisible(sys.platform == 'win32' and self.driver_id == 'cpfs-d')
         name = descriptor.name if descriptor else 'Controlador no disponible'
         image_name = {'cpfs-d':'cpfs-d.jpg', 'mir-minispir-ii':'mir-minispir-ii.png'}.get(self.driver_id)
         image_path = Path(__file__).resolve().parent / 'data' / 'devices' / image_name if image_name else None
@@ -1540,6 +1554,7 @@ class MainWindow(QMainWindow):
         else:
             self.driver_description.setText('El controlador guardado no está instalado. Seleccioná un espirómetro disponible.')
         self.zero_button.setEnabled(bool(descriptor and descriptor.can_zero) and not self.capture_active)
+        self.show_calibration_notice()
         for page in (self.svc_page, self.mvv_page):
             page.sync()
 
@@ -1966,6 +1981,9 @@ class MainWindow(QMainWindow):
                                 self._device_error_message(trace, zero_action="Iniciar calibracion"))
             return
         self.calibration_status_label.setText("Error")
+        from app.windows_usb import needs_diagnosis
+        if needs_diagnosis(trace) and self.show_usb_diagnostic(trace):
+            return
         QMessageBox.critical(self, "Calibracion", self._device_error_message(trace))
 
     # Función: Libera referencias del worker/hilo terminado, restaura controles y, si se solicitó,
@@ -2510,8 +2528,11 @@ class MainWindow(QMainWindow):
         session = db.get_session(session_id)
         if session is None:
             return
+        self.elapsed_timer.stop()
+        self.maneuver_started_at = None
+        self.volume_time_chart.acquisition_active = False
         self.current_patient_id = session["patient_id"]
-        self.measurement_date_label.setText(str(session["created_at"])[:16].replace("T", " · "))
+        self.measurement_date_label.setText(self._fmt_study_datetime(session["created_at"]))
         patient = db.get_patient(self.current_patient_id)
         self.measurement_patient_label.setText(f"{patient['first_name']} {patient['last_name']}")
         self.zero_button.setToolTip(
@@ -2560,6 +2581,7 @@ class MainWindow(QMainWindow):
         self.svc_page.load()
         self.mvv_page.load()
         self.stack.setCurrentWidget(self.measurement_page)
+        self.show_calibration_notice()
         self._device_requested = True
         self.ensure_study_device()
 
@@ -3194,6 +3216,8 @@ class MainWindow(QMainWindow):
             item.setTextAlignment(Qt.AlignCenter)
             if col == 17 and self._row_is_maneuver(row):
                 item.setToolTip(value + '\nEvaluación orientativa: requiere revisión visual del operador.')
+                if 'BEV elevado' in value:
+                    item.setForeground(QColor('#b91c1c'))
             self.maneuver_table.setItem(row, col, item)
         self.updating_maneuver_table = False
         # Drivers may project their original payloads for presentation. Raw
@@ -3299,26 +3323,40 @@ class MainWindow(QMainWindow):
             raise ValueError("Seleccioná una ficha de paciente")
         return create_driver(self.driver_id).environment_for_patient(bool(patient['no_btps']))
 
-    # Función: Muestra una recomendación de calibración como máximo una vez por combinación de
-    #     estudio y fecha de calibración.
+    # Función: Actualiza la advertencia roja del pie del estudio sin abrir diálogos.
     # Parámetros:
-    #   environment: Dict del contexto ambiental; se conserva con la medición para trazabilidad.
-    # Devuelve: None; no impide por sí sola continuar con la última calibración disponible.
-    def show_calibration_notice(self, environment):
+    #   environment: Contexto ambiental opcional; None consulta el equipo/paciente actual.
+    # Devuelve: None; oculta el aviso si la calibración está vigente o se sale del estudio.
+    def show_calibration_notice(self, environment=None):
+        on_study = self.current_session_id is not None and self.stack.currentWidget() in (
+            self.measurement_page, self.svc_page, self.mvv_page, self.summary_page)
+        if environment is None:
+            try:
+                environment = self.measurement_environment() if on_study else {}
+            except ValueError:
+                environment = {}
         notice = environment.get('calibration_notice')
-        key = (self.current_session_id, environment.get('calibration_date'))
-        if notice and key != self._calibration_notice_key:
-            QMessageBox.warning(self, "Calibración diaria recomendada", notice, QMessageBox.Ok)
-            self._calibration_notice_key = key
+        date = str(environment.get('calibration_date') or '')[:10]
+        text = ('Calibración desactualizada' + (f' · última: {date}' if date else '')
+                + ' · se recomienda calibrar hoy') if notice else ''
+        self.calibration_notice_label.setText(text)
+        self.calibration_notice_label.setToolTip(notice or '')
+        self.calibration_notice_label.setVisible(bool(on_study and notice))
 
-    # Función: Habilita atajos/contexto y solicita preparar el equipo en páginas de adquisición o
-    #     cerrar la sesión al abandonarlas.
+    # Función: Mantiene la sesión USB y su cero entre FVC, SVC, MVV y sumario;
+    #     cierra al salir del estudio para liberar el equipo, incluida la calibración.
     # Parámetros:
     #   _args: Argumentos de señal Qt recibidos e ignorados por el callback.
-    # Devuelve: None; permite revisar el sumario sin conexión.
+    # Devuelve: None; el sumario también se puede revisar si no hay equipo conectado.
     def study_screen_changed(self, *_args):
+        self.show_calibration_notice()
+        self.curve_legend_label.setVisible(
+            self.stack.currentWidget() == self.measurement_page and bool(self.curve_legend_label.text()))
         self.maneuver_space_shortcut.setEnabled(self.stack.currentWidget() == self.measurement_page)
-        self._device_requested = (self.stack.currentWidget() in (self.measurement_page,self.svc_page,self.mvv_page)
+        # Reviewing an offline report must not initiate a connection attempt.
+        # Keep an existing session in the summary; USB reinsertion can reopen it.
+        self._device_requested = ((self.stack.currentWidget() in (self.measurement_page,self.svc_page,self.mvv_page)
+                                   or (self.stack.currentWidget() == self.summary_page and self.worker is not None))
                                   and self.current_session_id is not None)
         if self._device_requested:
             self.ensure_study_device()
@@ -3333,6 +3371,8 @@ class MainWindow(QMainWindow):
     #   Sin parámetros explícitos; utiliza el estado del objeto.
     # Devuelve: None; la apertura/preparación USB sucede en el worker.
     def ensure_study_device(self):
+        if getattr(self, '_usb_diagnostic_active', False):
+            return
         if not self._device_requested:
             return
         mode = ('svc' if self.stack.currentWidget() == self.svc_page else
@@ -3477,12 +3517,15 @@ class MainWindow(QMainWindow):
     # Devuelve: None; habilita otra maniobra solo si el equipo sigue listo.
     def capture_closed(self):
         self.capture_active = False
+        self.volume_time_chart.acquisition_active = False
+        self.volume_time_chart.update()
         self.update_device_indicator()
         self._capture_page = None
         self.lock_capture_navigation(False)
         for page in (self.svc_page,self.mvv_page):page.sync()
         self.elapsed_timer.stop()
         self.update_elapsed_time()
+        self.maneuver_started_at = None
         self.maneuver_button.setText("Iniciar maniobra")
         self.maneuver_button.setProperty("recording", False)
         repolish(self.maneuver_button)
@@ -3513,6 +3556,8 @@ class MainWindow(QMainWindow):
         self.show_calibration_notice(environment)
         self.current_samples = None
         self.current_params = None
+        self.volume_time_chart.acquisition_active = True
+        self._fvc_end_cued = False
         self.flow_volume_chart.set_curves(self.study_curves)
         self.volume_time_chart.set_curves(self.study_volume_time_curves)
         self.maneuver_started_at = None
@@ -3568,6 +3613,13 @@ class MainWindow(QMainWindow):
         if self.current_params is None:
             if self.driver_id == 'mir-minispir-ii':
                 self.status_label.setText('Capturando · VT estimada en vivo; se confirma al finalizar')
+            elif self.capture_active:
+                from app.fvc_live import capture_cue
+                cue = capture_cue(vol_curve)
+                self.status_label.setText(cue)
+                if self.status_label.property('state') == 'eofe' and not self._fvc_end_cued:
+                    QApplication.beep()
+                    self._fvc_end_cued = True
             curves = [*self.study_curves, vol_curve]
             live_color=CURVE_COLORS[len(self.maneuver_phase) % len(CURVE_COLORS)]
             self.flow_volume_chart.set_curve_styles([*self.study_curve_colors,live_color],len(curves)-1)
@@ -3583,7 +3635,8 @@ class MainWindow(QMainWindow):
     #   samples: Secuencia de muestras de adquisición que se serializa o procesa sin cambiar el
     #     original.
     #   params: Dict FVC calculado/recuperado o None si no hubo resultado.
-    # Devuelve: None; informa ausencia de esfuerzo sin crear una maniobra válida ficticia.
+    # Devuelve: None; distingue una captura sin parámetros de la ausencia de muestras,
+    #     sin guardar una maniobra ficticia ni borrar la curva provisional.
     def measurement_finished(self, samples, params):
         if params and (params.get('device') or {}).get('driver_id') == 'mir-minispir-ii':
             from app.devices.mir_quality import annotate_for_study
@@ -3592,7 +3645,10 @@ class MainWindow(QMainWindow):
         self.current_samples = samples
         self.current_params = params
         if not params:
-            self.status_label.setText("No se detecto maniobra")
+            self.status_label.setText(
+                "Sin parámetros FVC · curva sin guardar. Repetí la maniobra."
+                if samples else "Sin muestras del equipo · repetí la captura."
+            )
             return
 
         maneuver_id = db.save_maneuver(
@@ -3644,6 +3700,8 @@ class MainWindow(QMainWindow):
             item.setTextAlignment(Qt.AlignCenter)
             if col == 17 and self._row_is_maneuver(row):
                 item.setToolTip(value + '\nEvaluación orientativa: requiere revisión visual del operador.')
+                if 'BEV elevado' in value:
+                    item.setForeground(QColor('#b91c1c'))
             self.maneuver_table.setItem(row, col, item)
         self.updating_maneuver_table = False
         self.maneuver_table.selectRow(row)
@@ -3828,7 +3886,7 @@ class MainWindow(QMainWindow):
         self.curve_legend_label.setText(" &nbsp; &nbsp; ".join(entries[:6]) +
             (f" &nbsp; +{len(entries)-6} curvas" if len(entries) > 6 else ""))
         self.curve_legend_label.setToolTip(" · ".join(names[key] for key in ids))
-        self.curve_legend_label.setVisible(bool(entries))
+        self.curve_legend_label.setVisible(bool(entries) and self.stack.currentWidget() == self.measurement_page)
         self.flow_volume_chart.set_curve_styles(self.study_curve_colors,highlight)
         self.flow_volume_chart.set_curves(self.study_curves)
         volume_ids=[key for key in ids if self.maneuver_volume_time_curves.get(key)]
@@ -3882,6 +3940,8 @@ class MainWindow(QMainWindow):
             item.setTextAlignment(Qt.AlignCenter)
             if col == 17 and self._row_is_maneuver(row):
                 item.setToolTip(value + '\nEvaluación orientativa: requiere revisión visual del operador.')
+                if 'BEV elevado' in value:
+                    item.setForeground(QColor('#b91c1c'))
             self.maneuver_table.setItem(row, col, item)
         self.updating_maneuver_table = False
 
@@ -3900,6 +3960,8 @@ class MainWindow(QMainWindow):
             item.setTextAlignment(Qt.AlignCenter)
             if col == 17 and self._row_is_maneuver(row):
                 item.setToolTip(value + '\nEvaluación orientativa: requiere revisión visual del operador.')
+                if 'BEV elevado' in value:
+                    item.setForeground(QColor('#b91c1c'))
             self.maneuver_table.setItem(row, col, item)
         self.updating_maneuver_table = False
 
@@ -3922,6 +3984,8 @@ class MainWindow(QMainWindow):
             item.setTextAlignment(Qt.AlignCenter)
             if col == 17 and self._row_is_maneuver(row):
                 item.setToolTip(value + '\nEvaluación orientativa: requiere revisión visual del operador.')
+                if 'BEV elevado' in value:
+                    item.setForeground(QColor('#b91c1c'))
             self.maneuver_table.setItem(row, col, item)
         self.updating_maneuver_table = False
 
@@ -4501,6 +4565,7 @@ class MainWindow(QMainWindow):
     @staticmethod
     def _fmt_quality(errors):
         labels = {'Tos':'Posible tos', 'Cierre glotico':'Posible cierre glótico'}
+        errors = visible_notices(errors)
         return "OK" if not errors else "; ".join(labels.get(error, error) for error in errors)
 
     # Función: Recupera alertas JSON guardadas o construye el respaldo histórico con BEV, duración y
@@ -4511,7 +4576,7 @@ class MainWindow(QMainWindow):
     @staticmethod
     def _quality_errors_from_row(maneuver):
         if maneuver["quality_errors_json"]:
-            return json.loads(maneuver["quality_errors_json"])
+            return visible_notices(json.loads(maneuver["quality_errors_json"]))
         errors = []
         bev_limit = max(0.100, (maneuver["fvc"] or 0) * 0.05)
         if maneuver["bev"] is not None and maneuver["bev"] > bev_limit:
@@ -4547,7 +4612,54 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "Puesta a cero incompleta", self._device_error_message(trace))
             return
         self.status_label.setText("Error")
+        from app.windows_usb import needs_diagnosis
+        if needs_diagnosis(trace) and self.show_usb_diagnostic(trace):
+            return
         QMessageBox.critical(self, "Medicion", self._device_error_message(trace))
+
+    # Función: Abre diagnóstico CPFS/D en Windows y libera la sesión antes de permitir reparar.
+    # Parámetros: trace: fallo USB opcional; vacío cuando se abre desde Configuración.
+    # Devuelve: bool que indica si el asistente se mostró; pausa detección/reconexión durante él.
+    def show_usb_diagnostic(self, trace=''):
+        if sys.platform != 'win32' or self.driver_id != 'cpfs-d':
+            return False
+        if getattr(self, '_usb_diagnostic_active', False):
+            return True
+        if self.capture_active or (self.calibration_worker is not None and not trace):
+            QMessageBox.information(self, 'Conexión USB', 'Finalizá la captura o calibración antes de revisar el controlador.')
+            return False
+        from app.windows_usb_dialog import WindowsUSBDialog
+        self._usb_diagnostic_active = True
+        was_polling = self.usb_detection_timer.isActive()
+        self.usb_detection_timer.stop()
+        self._device_requested = False
+        self._pending_calibration_start = False
+        self._usb_pending_driver = None
+        self.device_ready = False
+        if self.worker is not None:
+            self.worker.shutdown()
+        self.maneuver_button.setEnabled(False)
+        for page in (self.svc_page, self.mvv_page):
+            page.sync()
+        try:
+            dialog = WindowsUSBDialog(self, trace)
+            dialog.exec()
+            if dialog.diagnosis_result is not None:
+                from app.windows_usb import diagnosis_text
+                self._connection_detail = diagnosis_text(dialog.diagnosis_result)
+                self._connection_issue = ('Reiniciar Windows para completar conexión' if dialog.restart_required else
+                                          'Controlador USB incompatible' if dialog.diagnosis_result['status'] == 'incompatible' else
+                                          'Conexión USB pendiente de preparar')
+            dialog.deleteLater()
+        finally:
+            self._usb_diagnostic_active = False
+            # Do not automatically reopen the same failing session just because
+            # the diagnostic closed. The operator can retry after reconnecting.
+            self._usb_last_attempt = self._usb_snapshot
+            if was_polling:
+                self.usb_detection_timer.start()
+            self.update_device_indicator()
+        return True
 
     # Función: Traduce fallos USB y de puesta a cero conocidos a instrucciones legibles para
     #     recuperar la conexión.
@@ -4559,6 +4671,12 @@ class MainWindow(QMainWindow):
     @staticmethod
     def _device_error_message(trace, zero_action="Flujo cero"):
         reason=trace.strip().splitlines()[-1] if trace.strip() else ''
+        if 'NotImplementedError' in reason and 'usb' in trace.lower():
+            return ('La biblioteca USB no pudo abrir el espirómetro; todavía no comenzó la calibración ni la medición.\n\n'
+                    'En Windows puede deberse a un controlador USB incompatible, como el utilizado por Breeze. '
+                    'Revisá la conexión desde Configuración → Espirómetro → Revisar conexión USB. '
+                    'El diagnóstico comprueba el controlador antes de ofrecer cambiarlo. '
+                    'Cambiarlo a WinUSB puede impedir que Breeze reconozca el equipo hasta restaurar su controlador.')
         if 'No se encontró MIR MiniSpir II' in reason:
             return ('No se detecta el MiniSpir conectado a este sistema.\n\n'
                     'Podés consultar los estudios guardados e imprimir informes sin el equipo. '

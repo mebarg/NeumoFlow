@@ -174,10 +174,12 @@ class DriverContractTests(unittest.TestCase):
     def test_partial_usb_open_is_disposed_before_adapter_can_own_it(self):
         from types import SimpleNamespace
         from app.devices.cpfs import CPFSDriver
-        for failing_stage in ('configure', 'claim'):
+        for failing_stage in ('inspect', 'configure', 'claim'):
             with self.subTest(stage=failing_stage):
                 device = unittest.mock.Mock()
                 device.get_active_configuration.return_value = SimpleNamespace(bNumInterfaces=0)
+                if failing_stage == 'inspect':
+                    device.get_active_configuration.side_effect = NotImplementedError('fallo USB')
                 device.set_configuration.side_effect = RuntimeError('fallo USB') if failing_stage == 'configure' else None
                 with patch.object(spirometry, 'find_device', return_value=device), \
                      patch.object(spirometry.usb.util, 'claim_interface',

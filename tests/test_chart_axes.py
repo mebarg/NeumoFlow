@@ -33,6 +33,33 @@ class StableAxesTests(unittest.TestCase):
             finally:
                 chart.close()
 
+    def test_live_vt_reserves_inspiration_from_first_frame_then_fits_final_curve(self):
+        with TemporaryDirectory() as tmp,patch.object(db,'DB_PATH',Path(tmp)/'test.sqlite3'),patch.object(QThread,'start'):
+            w=MainWindow()
+            try:
+                patient=db.create_patient('Prueba','Inspiración',no_btps=True)
+                study=db.create_session(patient)
+                w.load_study(study)
+                w.study_device_ready()
+                w.start_maneuver()
+                chart=w.volume_time_chart
+                initial=chart.study_axis_limits()
+                self.assertTrue(chart.acquisition_active)
+                for curve in ([(0.,0.,0.),(1.,0.,0.)],
+                              [(0.,0.,0.),(1.,-2.,-2.)],
+                              [(0.,0.,0.),(1.,-3.,-3.),(3.,2.,4.)]):
+                    w.update_live_curve(curve)
+                    self.assertIsNone(chart.fitted_vertical_limits())
+                    self.assertEqual(chart.study_axis_limits(),initial)
+                    self.assertLess(initial[2],0.)
+                    self.assertGreater(initial[3],0.)
+                w.capture_closed()
+                self.assertFalse(chart.acquisition_active)
+                self.assertIsNotNone(chart.fitted_vertical_limits())
+                self.assertTrue(chart.auto_vertical)
+            finally:
+                w.close()
+
     def test_overflow_expands_in_steps_without_shrinking_or_clipping_data(self):
         chart=CurveWidget('volume_time')
         flow=CurveWidget('flow_volume')

@@ -63,6 +63,32 @@ Si hay un fallo no se abre la app. Log: `%ProgramData%\Espirometro\USB\setup-usb
 Si Windows pide reinicio se informa mediante el instalador.
 La app se abre como usuario normal después de la instalación elevada.
 
+En una computadora con Breeze, Windows puede preferir su controlador anterior:
+`pnputil /add-driver /install` no fuerza la sustitución de un controlador mejor
+clasificado. El helper devuelve 23 cuando detecta ese caso y el instalador pide
+confirmación antes de ejecutar `-ConfigureConnected`. Rechazar el cambio permite
+terminar la instalación para consultar estudios. No se eliminan otros paquetes.
+Tras aceptar, se usa `UpdateDriverForPlugAndPlayDevicesW` con `INSTALLFLAG_FORCE`
+exclusivamente para el ID CPFS/D, verificando antes hashes, certificado y catálogo
+y después el servicio WinUSB y el código de estado. Solo admite un CPFS/D conectado.
+El INF/proveedor/versión anterior queda registrado en `driver-before-*.json`,
+junto al log USB; no es una copia de seguridad del controlador ni cambia sus archivos.
+
+NeumoFlow ofrece el mismo asistente desde **Configuración → Espirómetro → Revisar
+conexión USB**, y lo abre ante fallos de apertura USB del CPFS/D en Windows.
+La consulta CIM no requiere administrador ni abre interfaces USB y tiene un plazo
+de 15 segundos. Distingue ausencia, varios equipos, servicio incompatible,
+WinUSB con error PnP y WinUSB sin errores. Un fallo de consulta se conserva como
+desconocido. Configurar exige confirmar el impacto en Breeze y aceptar UAC;
+no se afirma éxito hasta verificar WinUSB y se informa el código de reinicio 3010.
+El diagnóstico se puede copiar sin incluir pacientes o estudios.
+
+No se garantiza compatibilidad simultánea de Breeze con WinUSB. Para volver a su
+controlador se puede usar **Administrador de dispositivos → CPFS/D → Propiedades →
+Controlador → Revertir al controlador anterior**, si Windows lo ofrece; en caso
+contrario, reinstalar el controlador original de Breeze. Este cambio debe
+validarse en Windows con el equipo real antes de distribuirlo como verificado.
+
 ## Datos
 
 La base, calibración y ajustes se guardan por usuario en

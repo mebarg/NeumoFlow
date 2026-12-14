@@ -42,6 +42,39 @@ def record(params):
 
 
 class FvcQualityTests(unittest.TestCase):
+    def test_interruption_does_not_raise_alerts_or_regions_in_saved_studies(self):
+        params=curve_params()
+        params['quality_events']=[dict(id='interruption-1',kind='interruption',start=1.,end=1.3,
+                                      start_t0=1.,end_t0=1.3,decision='pending')]
+        params['quality_base_errors']=['Espiracion interrumpida']
+        before=deepcopy(params)
+        self.assertEqual(quality_text(params),'Sin alertas registradas')
+        self.assertTrue(all(s['state']=='clear' for s in assessment(params).values()))
+        self.assertEqual(plot_regions(params),[])
+        self.assertEqual(plot_regions(params,acquisition=True),[])
+        self.assertEqual(params,before)
+        legacy=dict(calidad_errores=['Posible interrupción','Espiracion interrumpida'])
+        self.assertEqual(quality_text(legacy),'Sin alertas registradas')
+
+    def test_bev_only_shows_elevated_warning_without_numbers(self):
+        params=curve_params();params['bev']=.056
+        self.assertNotIn('BEV',quality_text(params))
+        params['quality_base_errors']=['BEV alto'];params['bev']=.108
+        self.assertEqual(quality_text(params),'BEV elevado')
+
+    def test_fifteen_seconds_satisfies_end_criterion_without_hiding_other_quality_issues(self):
+        params=curve_params()
+        params.update(duracion=15.,meseta_eofe=False,quality_base_errors=['Sin meseta'])
+        self.assertEqual(quality_text(params),'Sin alertas registradas')
+        self.assertEqual(assessment(params)['fvc']['state'],'clear')
+        self.assertFalse(params['meseta_eofe'])
+        params['inicio_aceptable']=False
+        params['quality_base_errors'].append('BEV alto')
+        self.assertEqual(quality_text(params),'BEV elevado')
+        self.assertEqual(assessment(params)['fvc']['state'],'review')
+        params['duracion']=14.99
+        self.assertIn('Sin meseta',quality_text(params))
+
     def test_smooth_curve_has_no_events_and_timing_is_from_saved_t0(self):
         self.assertEqual(curve_params()['quality_events'], [])
         params = curve_params('cough', .4, .04)
@@ -122,6 +155,11 @@ class FvcQualityTests(unittest.TestCase):
         fv = plot_regions(params, acquisition=True)
         self.assertEqual(len(vt), len(fv))
         self.assertAlmostEqual(fv[0]['points'][0][0]-vt[0]['points'][0][0], 2.)
+        from app.fvc_display import display_curves
+        displayed,_ = display_curves(params)
+        for region in fv:
+            for point in region['points']:
+                self.assertIn(point,displayed)
         self.assertEqual(params['vol_curve'], original)
 
     def test_signal_pipeline_saves_quality_without_altering_constant_flow_metrics(self):
@@ -169,6 +207,29 @@ class QualityReviewUiTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.qt = QApplication.instance() or QApplication([])
+
+    def test_bev_warning_is_red_on_capture_and_reopen_without_numeric_values(self):
+        from app.main_window import MainWindow
+        from PySide6.QtGui import QColor
+        with TemporaryDirectory() as tmp,patch.object(db,'DB_PATH',Path(tmp)/'test.db'),patch.object(QThread,'start'):
+            w=MainWindow()
+            try:
+                patient=db.create_patient('Prueba','BEV',no_btps=True)
+                study=db.create_session(patient)
+                w.load_study(study)
+                params=curve_params();params['bev']=.108
+                params['quality_base_errors']=['BEV alto']
+                w.measurement_finished([],params)
+                saved=db.list_maneuvers_for_session(study)[0]
+                for reopen in (False,True):
+                    if reopen:w.load_study(study)
+                    item=w.maneuver_table.item(w._row_for_maneuver(saved['id']),17)
+                    self.assertEqual(item.text(),'BEV elevado')
+                    self.assertEqual(item.foreground().color(),QColor('#b91c1c'))
+                    self.assertNotIn('mL',item.toolTip())
+                self.assertEqual(json.loads(saved['processing_json'])['bev'],.108)
+            finally:
+                w.close()
 
     def test_operator_review_persists_reopens_and_export_preserves_original_measurements(self):
         from app.main_window import MainWindow

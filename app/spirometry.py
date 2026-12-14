@@ -105,17 +105,16 @@ def open_device():
         raise RuntimeError("Dispositivo no encontrado")
 
     try:
-        config = dev.get_active_configuration()
-        for iface in range(config.bNumInterfaces):
-            try:
-                if dev.is_kernel_driver_active(iface):
-                    dev.detach_kernel_driver(iface)
-            except (NotImplementedError, usb.core.USBError):
-                pass
-    except usb.core.USBError:
-        pass
-
-    try:
+        try:
+            config = dev.get_active_configuration()
+            for iface in range(config.bNumInterfaces):
+                try:
+                    if dev.is_kernel_driver_active(iface):
+                        dev.detach_kernel_driver(iface)
+                except (NotImplementedError, usb.core.USBError):
+                    pass
+        except usb.core.USBError:
+            pass
         dev.set_configuration()
         usb.util.claim_interface(dev, 0)
     except Exception:
@@ -1008,7 +1007,7 @@ def calcular_parametros(muestras, umbral_inicio=5000, environment=None):
     DELTA_VOL_FIN = 0.025               # <=25 mL en 2 s = meseta
 
     pef_idx_global = max(range(len(flows_pef)), key=lambda i: flows_pef[i])
-    if ch1_lo[pef_idx_global] <= umbral_inicio or flows_pef[pef_idx_global] <= 0:
+    if flows_pef[pef_idx_global] <= 0:
         return None
 
     # Para FVC tomamos el tramo espiratorio positivo que contiene el PEF global.
@@ -1017,6 +1016,13 @@ def calcular_parametros(muestras, umbral_inicio=5000, environment=None):
     inicio_idx = pef_idx_global
     while inicio_idx > 0 and flows_calc[inicio_idx - 1] > 0:
         inicio_idx -= 1
+
+    # The IIR/flow reconstruction delays the processed peak relative to ADC.
+    # Require raw evidence in this expiration up to its peak, rather than at
+    # exactly the filtered peak sample. Earlier breaths cannot satisfy the gate.
+    raw_peak = max(ch1_lo[inicio_idx:pef_idx_global + 1])
+    if raw_peak <= umbral_inicio:
+        return None
 
     t0       = times[inicio_idx]
     vol_acum = 0.0
@@ -1124,6 +1130,7 @@ def calcular_parametros(muestras, umbral_inicio=5000, environment=None):
         "fef2575":     fef2575,
         "duracion":    dur,
         "umbral_usado": umbral_inicio,
+        "detection_version": "cpfs-expiratory-raw-window-v1",
         "inicio_idx":  inicio_idx,
         "fin_idx":     fin_idx,
         "t_zero":      t_zero,

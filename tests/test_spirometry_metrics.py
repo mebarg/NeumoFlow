@@ -18,6 +18,27 @@ def samples(flows, offset=0.):
 
 
 class MetricsTests(unittest.TestCase):
+    def test_filtered_peak_does_not_require_raw_peak_at_the_same_sample(self):
+        data=samples([0.]*50+[-2.]*100+[2.]*20+[5.]*10+[1.]*200+[0.]*150)
+        # ADC has already fallen below threshold when the filtered peak arrives.
+        for i in range(170,180):
+            old=data[i]
+            data[i]=FlowSample(old[0],old[1],1000,old[3],old.base_flow)
+        before=[tuple(s) for s in data]
+        result=s.calcular_parametros(data,umbral_inicio=2000)
+        self.assertIsNotNone(result)
+        self.assertAlmostEqual(result['pef'],5.)
+        self.assertAlmostEqual(result['fvc'],2.9)
+        self.assertEqual([tuple(s) for s in data],before)
+
+    def test_raw_threshold_still_rejects_noise_and_cannot_use_an_earlier_breath(self):
+        data=samples([0.]*50+[2.]*30+[-2.]*100+[5.]*30+[1.]*100+[0.]*200)
+        for i in range(180,len(data)):
+            old=data[i]
+            data[i]=FlowSample(old[0],old[1],1000,old[3],old.base_flow)
+        self.assertIsNone(s.calcular_parametros(data,umbral_inicio=2000))
+        self.assertIsNone(s.calcular_parametros(samples([0.]*300)))
+
     def test_acquisition_curve_starts_with_flat_zero_and_keeps_inspiration(self):
         data=samples([0.]*100+[-2.]*100+[0.]*100+[4.]*100+[0.]*200)
         curve=s.calcular_curva_parcial(data)

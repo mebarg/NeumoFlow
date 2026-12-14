@@ -87,6 +87,34 @@ class SessionQualityUiTests(unittest.TestCase):
     def setUpClass(cls):
         cls.qt=QApplication.instance() or QApplication([])
 
+    def test_capture_without_parameters_keeps_preview_and_explains_it_is_unsaved(self):
+        from app.main_window import MainWindow
+        with TemporaryDirectory() as tmp,patch.object(db,'DB_PATH',Path(tmp)/'test.db'),patch.object(QThread,'start'):
+            w=MainWindow()
+            try:
+                pid=db.create_patient('Prueba','Captura',birth_date='1980-01-01',no_btps=True)
+                sid=db.create_session(pid)
+                w.current_patient_id=pid;w.load_study(sid)
+                preview=[(0.,0.,0.),(.5,1.,4.),(1.,2.,0.)]
+                w.update_live_curve(preview)
+                samples=[(0.,0,0,0),(.01,1,10000,1000)]
+                with patch.object(db,'save_maneuver') as save:
+                    w.measurement_finished(samples,None)
+                    w.capture_closed()
+                    save.assert_not_called()
+                self.assertIn('Sin parámetros FVC',w.status_label.text())
+                self.assertIn('curva sin guardar',w.status_label.text())
+                self.assertEqual(w.status_label.property('state'),'error')
+                self.assertEqual(w.flow_volume_chart.curves,[preview])
+                self.assertEqual(w.volume_time_chart.curves,[preview])
+                self.assertEqual(db.list_maneuvers_for_session(sid),[])
+                self.assertIs(w.current_samples,samples)
+                w.measurement_finished([],None)
+                self.assertIn('Sin muestras del equipo',w.status_label.text())
+                self.assertEqual(w.status_label.property('state'),'error')
+            finally:
+                w.close()
+
     def test_banner_updates_after_capture_exclusion_and_phase_with_one_sound(self):
         from app.main_window import MainWindow
         with TemporaryDirectory() as tmp,patch.object(db,'DB_PATH',Path(tmp)/'test.db'),patch.object(QThread,'start'):

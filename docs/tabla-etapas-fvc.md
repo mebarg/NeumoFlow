@@ -55,6 +55,29 @@ de FEV1 y FVC. No hay ventanas de revisión manual ni botones de confirmar o
 descartar eventos. La selección del resultado final se controla con el tilde
 **Incluir**, tanto para CPFS/D como para MIR. Se conservan el detector, las
 marcas de la curva y las decisiones de estudios guardados anteriormente.
+El volumen extrapolado no se muestra numéricamente: cuando supera su límite,
+la columna muestra **BEV elevado** en rojo. Los valores originales se conservan.
+La sospecha de interrupción no genera avisos, marcas ni revisión de calidad,
+también al abrir estudios anteriores, porque puede confundirse con la meseta.
+
+Durante la captura FVC con CPFS/D, el estado se vuelve verde con **Meseta
+detectada · revisá la curva** cuando la variación de volumen del último segundo
+no supera 25 mL después de detectar esfuerzo espiratorio. Los **6 s de
+espiración** se indican en ámbar si todavía no hay meseta. Al alcanzar **15 s de
+espiración**, el estado se vuelve verde con **criterio de fin alcanzado**, incluso
+sin meseta. El tiempo se calcula desde el T0 extrapolado con la misma convención
+que los parámetros finales, excluyendo preparación e inspiración previa. Se
+emite un único pitido por captura al alcanzar meseta o 15 s. Estos indicadores
+no detienen la captura ni certifican aceptabilidad completa. El verde de meseta
+se retira si vuelve a aumentar el volumen antes de 15 s; una inspiración posterior
+retira el aviso de fin. MIR conserva su aviso de curva estimada.
+
+En CPFS/D, el gráfico volumen–tiempo conserva el margen para ver la inspiración
+desde el inicio de la captura. En la curva flujo–volumen final, el inicio
+espiratorio queda en cero de volumen y se conserva el resto de la adquisición.
+El desplazamiento es visual y se aplica también a las marcas de calidad.
+
+Referencia: [ATS/ERS 2019, fin de espiración forzada](https://academic.oup.com/ajrccm/article/200/8/e70/8497012).
 
 La curva seleccionada muestra el intervalo sospechoso en ambos gráficos: ámbar
 si está pendiente y rojo si una revisión guardada confirmó el evento. Las
@@ -64,9 +87,12 @@ permanecen intactos, y las decisiones existentes se conservan al exportar `.espi
 La evaluación de FEV1 y FVC es independiente. Una sospecha de tos durante el
 primer segundo desde el T0 guardado pone FEV1 en revisión; confirmarla conserva
 esa advertencia, sin excluir automáticamente FEV1 ni FVC. Un cierre
-glótico o interrupción confirmados afectan FVC y, si intersectan el primer
-segundo, también FEV1. La falta de meseta requiere revisar FVC, sin descartar por
-ese motivo FEV1. El detector no reconoce todas las alternativas de fin espiratorio.
+glótico confirmado afecta FVC y, si intersecta el primer
+segundo, también FEV1. La falta de meseta requiere revisar FVC cuando la duración
+espiratoria es menor de 15 s, sin descartar por ese motivo FEV1. Alcanzar 15 s
+satisface ese criterio de fin, pero no suprime avisos de mal inicio, tos o cierre
+glótico. La aceptación por repetibilidad de FVC cuando no se alcanza meseta ni
+15 s sigue requiriendo revisión del operador.
 Las advertencias sobre los índices de flujo PEF/FEF también se conservan cuando
 hay eventos sin descartar o problemas en los parámetros de base.
 
@@ -77,8 +103,9 @@ Solo destildar la maniobra la excluye. Las alertas no cambian los valores, no
 borran muestras y no convierten valores ausentes en mediciones disponibles.
 El borrador de interpretación exige al menos tres valores disponibles por cada
 parámetro principal y comprueba la repetibilidad de esos valores por separado.
-Se conservan las referencias y la calidad originales de Breeze. Las capturas
-nativas anteriores no se reevalúan hasta abrir y guardar expresamente su revisión.
+Se conservan las referencias y la calidad originales de Breeze. Al reabrir
+capturas nativas anteriores, la pantalla aplica los filtros de avisos actuales
+a la información guardada.
 
 **Límites:** son reglas orientativas de ingeniería, no un detector clínicamente
 validado ni una graduación ATS/ERS. «Sin alertas automáticas» requiere igualmente

@@ -1,6 +1,6 @@
 #define MyAppName "NeumoFlow"
 #ifndef MyAppVersion
-#define MyAppVersion "1.0.16"
+#define MyAppVersion "1.0.17"
 #endif
 #define MyAppPublisher "NeumoFlow"
 #define MyAppExeName "NeumoFlow.exe"
@@ -100,6 +100,24 @@ begin
       ExpandConstant('{app}\usb-setup'), SW_HIDE, ewWaitUntilTerminated, ResultCode) then
       RaiseException('No se pudo preparar la conexión. Reinicie Windows y vuelva a ejecutar el instalador.');
     Log(Format('CPFS/D USB setup returned %d', [ResultCode]));
+    if ResultCode = 23 then
+    begin
+      { Registering a package does not replace a better-ranked Breeze driver.
+        Never force the switch without explaining the impact to the operator. }
+      if MsgBox('El CPFS/D tiene otro controlador USB, posiblemente el de Breeze.' + #13#10#13#10 +
+        'Para medir con NeumoFlow hay que configurar WinUSB. Breeze podría dejar de reconocer el equipo hasta restaurar su controlador desde el Administrador de dispositivos o su instalador.' + #13#10#13#10 +
+        'No se elimina Breeze ni sus estudios. Cerrá Breeze antes de continuar.' + #13#10#13#10 +
+        '¿Querés configurar el CPFS/D para NeumoFlow ahora? Podés hacerlo después desde Configuración > Espirómetro > Revisar conexión USB.',
+        mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+      begin
+        Parameters := Parameters + ' -ConfigureConnected';
+        if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), Parameters,
+          ExpandConstant('{app}\usb-setup'), SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+          RaiseException('No se pudo configurar el controlador del CPFS/D. Podés reintentarlo desde NeumoFlow.');
+      end
+      else
+        ResultCode := 0; { App remains usable for reviewing/importing studies. }
+    end;
     if ResultCode = 3010 then
       DriverRestartRequired := True
     else if ResultCode <> 0 then

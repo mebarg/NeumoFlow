@@ -35,6 +35,13 @@ Windows y la comprobación de los dispositivos presentes no encuentra errores.
 No se borra el certificado al desinstalar porque podría estar en uso por el paquete
 registrado en el almacén de controladores de Windows.
 
+Si ya existe otro servicio USB para el CPFS/D (por ejemplo, el de Breeze), el
+helper devuelve 23 **antes** de instalar para que el operador decida. Solo tras
+confirmación se ejecuta `-ConfigureConnected`: registra el paquete y, si Windows
+todavía prefiere el anterior, asocia el INF validado al ID CPFS/D mediante la API
+de instalación de Windows. No elimina el paquete anterior. Breeze podría requerir
+restaurar su controlador para volver a medir. No se promete uso simultáneo.
+
 ## Estado de validación
 
 La app Python y el EXE fueron probados por el mantenedor en esta VM: lectura,
@@ -51,6 +58,11 @@ Antes de entregar al operador, probar en una VM limpia/snapshot independiente:
 4. Reinstalación/actualización conserva datos y vuelve a funcionar.
 5. Cancelación/error no abre automáticamente la app ni anuncia éxito.
 6. Otros dispositivos conservan su controlador.
+7. Con el controlador original de Breeze: rechazar conserva su servicio; aceptar
+   configura únicamente CPFS/D a WinUSB y permite abrir/cerrar/cero/calibración.
+8. Cancelar UAC no anuncia reparación; error, desconexión o reinicio requerido
+   tampoco se presentan como conexión lista. Probar restauración del controlador
+   original y funcionamiento posterior de Breeze en una instantánea recuperable.
 
 No borrar el controlador de la única VM funcional para simular limpieza. Usar
 otra VM o una instantánea recuperable. La calibración con jeringa se hará cuando
@@ -61,5 +73,7 @@ esté disponible, antes de estudios de pacientes.
 - `check_usb_bundle.py`: hashes, archivos e identificador único del INF.
 - `setup-usb-windows.ps1 -ValidateOnly`: firma/certificado en Windows, sin instalar.
 - `setup-usb-windows.ps1`: preparación USB invocada por el instalador elevado.
+- `setup-usb-windows.ps1 -ConfigureConnected`: cambio explícito del equipo conectado;
+  solo desde el asistente/instalador después de confirmar el impacto en Breeze.
 - Log de instalación: `C:\ProgramData\Espirometro\USB\setup-usb.log`.
 - `exported/`: evidencia local de preparación; no se copia al instalador.

@@ -154,13 +154,28 @@ def annotate(params):
     return result
 
 
-# Función: Combina las alertas base y los eventos no descartados con su decisión actual.
+# Función: Combina los avisos base con los eventos visibles y omite «Sin meseta» a partir de 15 s.
 # Parámetros:
 #   params: Dict de procesamiento FVC con curva, T0, límites y anotaciones de calidad.
 # Devuelve: Lista de mensajes de calidad; no cambia los valores clínicos.
 def errors(params):
-    return list(params.get('quality_base_errors', [])) + [event_label(e)
-        for e in params.get('quality_events', []) if e.get('decision') != 'dismissed']
+    notices = visible_notices(list(params.get('quality_base_errors', [])) + [event_label(e)
+        for e in params.get('quality_events', [])
+        if e.get('decision') != 'dismissed' and e.get('kind') != 'interruption'])
+    return [n for n in notices if n != 'Sin meseta' or not fifteen_seconds(params)]
+
+
+def fifteen_seconds(params):
+    """Devuelve si la duración válida en params alcanza 15 s desde el T0 extrapolado."""
+    duration = params.get('duracion')
+    return type(duration) in (int, float) and math.isfinite(duration) and duration >= 15.-1e-9
+
+
+def visible_notices(notices):
+    """Devuelve los avisos sin duplicados ni menciones de interrupción y normaliza el texto del BEV."""
+    return list(dict.fromkeys('BEV elevado' if text in ('BEV alto', 'BEV elevado') else text
+                             for text in notices
+                             if not any(word in text.lower() for word in ('interrup', 'interrump'))))
 
 
 # Función: Evalúa por separado FVC/FEV1 y delega MIR a su revisión específica; un evento confirmado
@@ -194,13 +209,13 @@ def assessment(params):
         issue(('fev1', 'fvc'), 'Inicio pendiente de revisión (BEV)')
     if not params.get('fev1_tiempo_cubierto', False):
         issue(('fev1',), 'Registro sin cobertura de un segundo desde T0', 'unusable')
-    if not params.get('meseta_eofe', False):
+    if not params.get('meseta_eofe', False) and not fifteen_seconds(params):
         issue(('fvc',), 'Final sin meseta: revisar otros criterios de fin espiratorio')
     if params.get('duracion', 0.) < .5:
         issue(('fev1', 'fvc'), 'Esfuerzo menor de 0,5 s')
     for event in params.get('quality_events', []):
         decision = event.get('decision', 'pending')
-        if decision == 'dismissed':
+        if decision == 'dismissed' or event.get('kind') == 'interruption':
             continue
         early = event['start_t0'] < 1. and event['end_t0'] > 0.
         keys = (['fev1'] if early else []) if event['kind'] == 'cough' else (['fvc', 'fev1'] if early else ['fvc'])
@@ -226,7 +241,7 @@ def metric_eligible(record, key):
 
 
 # Función: Construye el resumen de calidad por controlador, conservando avisos originales y
-#     mostrando BEV cuando existe.
+#     mostrando BEV únicamente cuando está elevado, sin su valor numérico.
 # Parámetros:
 #   params: Dict de procesamiento FVC con curva, T0, límites y anotaciones de calidad.
 # Devuelve: Texto para la tabla y sus ayudas; ausencia de avisos no certifica calidad ATS/ERS.
@@ -241,11 +256,11 @@ def quality_text(params):
         return params['validation_notice']
     if not compatible_native_quality(params):
         return 'Calidad del controlador · sin evaluación automática de NeumoFlow'
-    bev = params.get('bev')
-    parts = [f'Volumen extrapolado (BEV): {bev*1000:.0f} mL'] if type(bev) in (int,float) and math.isfinite(bev) and bev >= 0 else []
     notices = errors(params) if params.get('quality_version') == VERSION else params.get('calidad_errores', [])
-    parts.extend(dict.fromkeys(notices))
-    return ' · '.join(parts) if notices else ' · '.join([*parts, 'Sin alertas registradas'])
+    notices = visible_notices(notices)
+    if fifteen_seconds(params):
+        notices = [n for n in notices if n != 'Sin meseta']
+    return ' · '.join(notices) if notices else 'Sin alertas registradas'
 
 
 # Función: Copia la evaluación y aplica una decisión por cada evento, preservando historial y
@@ -280,10 +295,13 @@ def plot_regions(params, acquisition=False):
     if params.get('quality_version') != VERSION or not compatible_native_quality(params):
         return []
     curve = (params.get('acq_curve') if acquisition else params.get('vol_curve')) or params.get('vol_curve') or []
+    if acquisition:
+        from app.fvc_display import flow_volume_curve
+        curve = flow_volume_curve(params)
     offset = params.get('inicio_idx', 0)*.01 if acquisition and params.get('acq_curve') else 0.
     regions = []
     for event in params.get('quality_events', []):
-        if event.get('decision') == 'dismissed':
+        if event.get('decision') == 'dismissed' or event.get('kind') == 'interruption':
             continue
         points = [p for p in curve if event['start']+offset <= p[0] <= event['end']+offset]
         if points:

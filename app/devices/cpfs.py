@@ -125,7 +125,7 @@ class CPFSDriver(SpirometerDriver):
         return spirometry.calcular_curva_parcial([s.native for s in samples])
 
     # Función: Deriva resultados FVC o SVC/MVV desde la señal CPFS y añade identidad, calidad y
-    #     contexto ambiental.
+    #     contexto ambiental. Registra un diagnóstico local si la FVC no devuelve parámetros.
     # Parámetros:
     #   samples: Secuencia de DeviceSample que conserva en native las muestras originales CPFS.
     #   config: CaptureConfig validado: ambiente, modo FVC/SVC/MVV, dirección y duración objetivo.
@@ -137,6 +137,9 @@ class CPFSDriver(SpirometerDriver):
         if config.mode == 'fvc':
             params = spirometry.calcular_parametros(native, umbral_inicio=self.threshold,
                                                    environment=config.environment)
+            if params is None:
+                from app.capture_diagnostics import record_failed_fvc
+                record_failed_fvc(native, self.threshold, config.environment)
         else:
             from app.respiratory_measurements import analyze_samples
             params = analyze_samples(native, config.mode, marker_time, config.direction,
