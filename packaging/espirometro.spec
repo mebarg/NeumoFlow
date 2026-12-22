@@ -14,6 +14,7 @@ version_file=runpy.run_path(str(root/'packaging/release_metadata.py'))['write_ru
     root/'build/_build_version.json',os.environ.get('NEUMOFLOW_BUILD_VERSION',__version__))
 
 datas = [
+    (str(root / 'LICENSE'), '.'),
     (str(version_file),'app'),
     (str(root / "packaging/defaults/calibracion.json"), "app"),
     (str(root / "app/data/lup1.cfg"), "app/data"),

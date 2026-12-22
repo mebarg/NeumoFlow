@@ -125,7 +125,32 @@ validación clínica o regulatoria del equipo.
 - [Instalador Windows](packaging/README.md).
 - [Publicación automática de instaladores en GitHub](docs/publicar-versiones.md).
 
+## Licencia
+
+Copyright © 2026 Mario Berazategui.
+
+El código propio de NeumoFlow se distribuye bajo la [GNU Affero General
+Public License, versión 3 exclusivamente](LICENSE) (`AGPL-3.0-only`).
+Podés usarlo, modificarlo y redistribuirlo, incluso comercialmente, bajo
+sus condiciones. Se ofrece sin garantía en la medida permitida por la ley.
+
+Al distribuir una versión modificada cubierta por la licencia, mantené los
+avisos y la misma licencia. Al distribuir binarios, facilitá el código fuente
+correspondiente conforme a la sección 6. Si tu versión modificada admite
+interacción remota por red, ofrecé de manera visible a esos usuarios acceso
+gratuito al código fuente correspondiente conforme a la sección 13.
+
+El [repositorio de NeumoFlow](https://github.com/mebarg/NeumoFlow) incluye
+el código y los scripts de compilación. Para las versiones publicadas con
+esta licencia, consultá la etiqueta correspondiente a cada instalador.
+
+La licencia del código propio no cambia las condiciones de las dependencias,
+los datos, las imágenes ni otros materiales de terceros.
+
 ## Recursos de terceros
+
+Las [fotografías de los equipos](app/data/devices/SOURCES.md) pertenecen a
+sus respectivos titulares.
 
 Las tablas GLI conservan su [aviso de atribución y licencia](app/data/GLI-NOTICE.txt).
 El paquete USB conserva su [documentación y procedencia](packaging/windows-usb/README.md).

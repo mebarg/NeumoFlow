@@ -96,6 +96,7 @@ class WindowsPackagingTests(unittest.TestCase):
                 self.assertIn('packaging/crear-instalador.cmd',manifest)
                 self.assertIn('app/data/gli_global_2022.json',manifest)
                 self.assertIn('app/data/GLI-NOTICE.txt',manifest)
+                self.assertEqual(archive.read(prefix+'LICENSE'), (ROOT/'LICENSE').read_bytes())
                 for extension in ('png','ico'):
                     self.assertIn('app/data/brand/neumoflow.'+extension,manifest)
                 self.assertIn('app/data/brand/neumoflow-source.png',manifest)

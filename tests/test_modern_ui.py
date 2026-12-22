@@ -211,6 +211,8 @@ class ModernUiTests(TestCase):
                 self.assertTrue(browser.isReadOnly())
                 self.assertIn(__version__, browser.toPlainText())
                 self.assertIn('mebarg@gmail.com', browser.toPlainText())
+                self.assertIn('AGPL-3.0-only', browser.toPlainText())
+                self.assertIn('Código fuente de NeumoFlow', browser.toPlainText())
                 self.assertGreater(browser.verticalScrollBar().maximum(), 0)
                 self.assertEqual(browser.horizontalScrollBar().maximum(), 0)
             else:

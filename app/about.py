@@ -1,5 +1,7 @@
 """In-app description of the implemented desktop application."""
 from html import escape
+from pathlib import Path
+import sys
 
 
 # Función: Genera la ayuda integrada de funciones, equipos, referencias, almacenamiento y licencias,
@@ -8,6 +10,10 @@ from html import escape
 #   version: Cadena de versión real que se desea mostrar.
 # Devuelve: Cadena HTML para la pestaña Sobre; no abre enlaces ni envía correo.
 def about_html(version):
+    license_url = (Path(__file__).resolve().parents[1] / 'LICENSE').as_uri()
+    source = 'https://github.com/mebarg/NeumoFlow'
+    if getattr(sys, 'frozen', False):
+        source += '/tree/v' + escape(version)
     return f"""
     <h1>NeumoFlow</h1>
     <p><b>Versión {escape(version)}</b><br>
@@ -143,6 +149,16 @@ def about_html(version):
     <p>Los datos se guardan en una base SQLite local, separada de los archivos del
     programa. Instalar una actualización conserva esa base. La adquisición,
     los cálculos y la revisión funcionan sin conexión a Internet.</p>
+
+    <h2>Licencia y código fuente</h2>
+    <p>Copyright © 2026 Mario Berazategui. El código propio de NeumoFlow se
+    distribuye bajo la GNU Affero General Public License, versión 3 exclusivamente
+    (AGPL-3.0-only). Podés modificarlo y redistribuirlo bajo sus condiciones.
+    Se ofrece sin garantía en la medida permitida por la ley. Los materiales
+    de terceros conservan sus propias condiciones.</p>
+    <p><a href="{escape(license_url)}">Licencia incluida</a> ·
+    <a href="https://www.gnu.org/licenses/agpl-3.0.html">Licencia en línea</a> ·
+    <a href="{source}">Código fuente de NeumoFlow</a></p>
 
     <h2>Tecnología y fuentes</h2>
     <p>This material contains content from LOINC (http://loinc.org). LOINC is

@@ -17,7 +17,7 @@ def build_archive(root=ROOT, destination=None):
     files.update({p.relative_to(root).as_posix():p for p in (root/'app/data/icons').glob('*.svg')})
     files.update({p.relative_to(root).as_posix():p for p in (root/'app/data/brand').glob('*') if p.suffix in ('.svg','.png','.ico')})
     files.update({p.relative_to(root).as_posix():p for p in (root/'app/data/devices').glob('*') if p.suffix in ('.jpg','.png','.md')})
-    for name in ('README.md','requirements.txt','requirements-build.txt','app/data/lup1.cfg',
+    for name in ('LICENSE','README.md','requirements.txt','requirements-build.txt','app/data/lup1.cfg',
                  'tests/fixtures/wfa_low_flow.json.gz','tests/fixtures/gli_2022_oracle.csv','tests/fixtures/gli_volumes_2021_oracle.csv',
                  'tests/fixtures/mir_minispir_ii_19.json',
                  'tests/fixtures/mir_neumoflow_20261128.json',

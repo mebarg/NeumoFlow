@@ -11,6 +11,7 @@ from app import __version__
 version_file=runpy.run_path(str(root/'packaging/release_metadata.py'))['write_runtime_version'](
     root/'build/_build_version.json',os.environ.get('NEUMOFLOW_BUILD_VERSION',__version__))
 resources = [
+    (root / 'LICENSE', '.'),
     (version_file,'app'),
     (root / 'packaging/defaults/calibracion.json', 'app'),
     (root / 'app/data/lup1.cfg', 'app/data'),
