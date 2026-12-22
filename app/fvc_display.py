@@ -4,6 +4,7 @@ import math
 import json
 import logging
 from app.number_format import format_percent
+from app.devices.mir_messages import display_notice
 from copy import deepcopy
 from app.breeze_cow import CowFormatError
 from app.breeze_source import decode_source_blob
@@ -51,7 +52,7 @@ def display_curves(processing):
         return [[0.,v,f] for v,f in fv],[[t,v,0.] for t,v in vt]
     fallback = (flow_volume_curve(processing), volume_time_curve(processing))
     driver_id = (processing.get('device') or {}).get('driver_id')
-    if driver_id == 'mir-minispir-ii' and ((processing.get('device') or {}).get('validation') == 'patient-validation' or
+    if driver_id in ('mir-minispir-ii', 'mir-spirobank-ii') and ((processing.get('device') or {}).get('validation') == 'patient-validation' or
                                         (processing.get('mir') or {}).get('curve_status') == 'unavailable'):
         # Keep raw acquisition in storage, but do not present it as a final
         # patient curve if its validated-profile projection is unavailable.
@@ -93,16 +94,18 @@ def validation_notices(records, patient=None, session=None):
         if record['review_status'] != 'accepted':
             continue
         params = json.loads(record['processing_json'] or '{}')
-        notice = params.get('validation_notice')
+        notice = display_notice(params.get('validation_notice'))
         if notice and notice not in notices:
             notices.append(notice)
-        if (params.get('device') or {}).get('driver_id') == 'mir-minispir-ii':
+        driver = (params.get('device') or {}).get('driver_id')
+        if driver == 'mir-minispir-ii':
             from app.devices.mir_quality import text, annotate_for_study
             if patient is not None and session is not None:
                 params = annotate_for_study(params, patient, session)
             feedback = text(params)
             if feedback and feedback not in notices:
                 notices.append(feedback)
+        if driver in ('mir-minispir-ii', 'mir-spirobank-ii'):
             conditions = (params.get('mir') or {}).get('measurement_conditions')
             if isinstance(conditions, dict) and isinstance(conditions.get('identity'), dict) and all(
                     key in conditions for key in ('read_at_utc', 'expiration_pct', 'inspiration_pct')):
@@ -127,7 +130,7 @@ def validation_notices(records, patient=None, session=None):
 #   records: Filas de maniobras/mediciones que incluyen estado de selección y procedencia.
 # Devuelve: Lista de textos únicos.
 def respiratory_validation_notices(records):
-    return list(dict.fromkeys(record['result']['validation_notice'] for record in records
+    return list(dict.fromkeys(display_notice(record['result']['validation_notice']) for record in records
                              if record['included'] and record['result'].get('validation_notice')))
 
 

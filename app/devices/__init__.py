@@ -1,7 +1,7 @@
 """Driver registry. New implementations register here or via installed entry points."""
 from importlib import metadata
 from .base import CaptureConfig, CaptureResult, DeviceSample, DisplayCurves, DriverDescriptor, SpirometerDriver
-from .catalog import CPFS, MIR
+from .catalog import CPFS, MIR, SPIROBANK
 
 DEFAULT_DRIVER = 'cpfs-d'
 SETTING = 'spirometer_driver'
@@ -97,3 +97,11 @@ def create_driver(driver_id=DEFAULT_DRIVER):
 # Keep registry discovery free of CPFS imports and device initialization.
 register_driver(CPFS, _cpfs_factory)
 register_driver(MIR, _mir_factory)
+
+
+def _spirobank_factory():
+    from .mir import SpirobankDriver
+    return SpirobankDriver()
+
+
+register_driver(SPIROBANK, _spirobank_factory)

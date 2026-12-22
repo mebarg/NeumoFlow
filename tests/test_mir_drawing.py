@@ -184,6 +184,8 @@ class MirDrawingUiTests(unittest.TestCase):
             study = db.create_session(patient, height_cm=175., weight_kg=75.)
             params = result(REAL['trials'][1])
             del params['mir']['drawing']
+            self.assertNotIn('experimental', params['validation_notice'].lower())
+            params['validation_notice'] = 'MIR: prueba de jeringa experimental; curvas y correcciones pendientes de validación. No es un estudio clínico.'
             maneuver = db.save_maneuver(study, params, [{'saved': 'raw'}])
             db.set_print_selected(study, 'pre', maneuver)
             before = [dict(row) for row in db.list_maneuvers_for_session(study)]
@@ -195,8 +197,18 @@ class MirDrawingUiTests(unittest.TestCase):
                 self.assertEqual(window.volume_time_chart.curves, [vt])
                 self.assertEqual(window.summary_volume_time_chart.curves, [vt])
                 self.assertEqual(window.summary_flow_volume_chart.curves, [fv])
-                self.assertIn('experimental', window._report_payload()['reference_note'])
+                for field in ('reference_note', 'fvc_reference_note'):
+                    note = window._report_payload()[field]
+                    self.assertNotIn('experimental', note.lower())
+                    self.assertIn('No es un estudio clínico.', note)
                 self.assertEqual([dict(row) for row in db.list_maneuvers_for_session(study)], before)
+                from test_support import loaded_pdf
+                path = Path(tmp) / 'legacy.pdf'
+                window.export_report_pdf(path)
+                with loaded_pdf(path) as pdf:
+                    text = ' '.join(pdf.getAllText(i).text() for i in range(pdf.pageCount()))
+                    self.assertIn('FVC', text)
+                    self.assertNotIn('experimental', text.lower())
                 package = Path(tmp) / 'legacy.espiro'
                 export_studies(package, [study])
                 exported = json.loads(read_package(package)[0].maneuvers[0]['processing_json'])

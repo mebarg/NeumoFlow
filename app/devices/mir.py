@@ -1,7 +1,7 @@
 """MiniSpir II 1.9 FVC/SVC/MVV driver, backed by recorded USB sequences.
 
 Device A2 metrics are authoritative; the host clock and reconstructed curves
-remain experimental. Patient acquisition is a validation build, not a clinical release.
+remain provisional. Patient acquisition is a validation build, not a clinical release.
 """
 import json
 from pathlib import Path
@@ -12,14 +12,21 @@ from usb.core import USBError
 
 from app.paths import ensure_user_data_dir
 from .base import CaptureResult, DeviceSample, DisplayCurves, SpirometerDriver
-from .catalog import MIR
+from .catalog import MIR, SPIROBANK
 from .mir_protocol import (MirProtocolError, decode_flow, decode_results, decode_step,
-                           parse_identity, parse_record, decode_metrics_only)
+                           parse_identity, parse_record, decode_metrics_only,
+                           PROFILE, SPIROBANK_PROFILE, RESULT_LAYOUTS)
 from .mir_usb import MiniSpirUSB, MirBulkReadError
 
 
 class MiniSpirDriver(SpirometerDriver):
     descriptor = MIR
+    protocol_profile = PROFILE
+    usb_pid = 0x0003
+    recording_prefix = 'minispir'
+    native_fvc_end = False
+    native_svc_end = False
+    native_verification_end = False
 
     # Función: Inicializa el estado MIR, relojes y registro opcional sin abrir USB ni archivos.
     # Parámetros:
@@ -83,12 +90,12 @@ class MiniSpirDriver(SpirometerDriver):
             directory = ensure_user_data_dir() / 'mir-captures'
             directory.mkdir(parents=True, exist_ok=True)
             stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
-            self.record_path = directory / f'minispir-{stamp}-{uuid4().hex[:8]}.jsonl'
+            self.record_path = directory / f'{self.recording_prefix}-{stamp}-{uuid4().hex[:8]}.jsonl'
         self.log = self.record_path.open('x', encoding='utf-8')
         self._record('session', schema_version=1, driver_id=self.descriptor.id,
                      status='validation-build')
         if self.transport is None:
-            self.transport = MiniSpirUSB(record=self._record)
+            self.transport = MiniSpirUSB(record=self._record, pid=self.usb_pid, model=self.descriptor.name)
         else:
             self.transport.record = self._record
         self.transport.open()
@@ -106,9 +113,11 @@ class MiniSpirDriver(SpirometerDriver):
         # worker callback separately for the device's tidal-profile event.
         if not self.prepared:
             self._status = status
-        status('Identificando MIR MiniSpir II')
+        status(f'Identificando {self.descriptor.name}')
         self.transport.command(0x00)
-        self.identity = parse_identity(self.transport.read_exact(32))
+        self.identity = parse_identity(self.transport.read_exact(32), self.protocol_profile)
+        if getattr(self.transport, 'streaming', False):
+            self.identity['transport'] = 'bluetooth'
         self.prepared = True
         self._record('identity', **self.identity)
         status('MIR preparado')
@@ -196,7 +205,7 @@ class MiniSpirDriver(SpirometerDriver):
     def _poll(self, timeout_ms):
         now = self.clock()
         delay = self.next_poll - now
-        if delay > 0:
+        if delay > 0 and not getattr(self.transport, 'streaming', False):
             self.sleep(min(delay, max(timeout_ms, 1) / 1000))
         self.next_poll = self.clock() + .015
         return parse_record(self.transport.query(0x01, timeout_ms=max(timeout_ms, 1)))
@@ -221,6 +230,14 @@ class MiniSpirDriver(SpirometerDriver):
         if tag == 0xff or tag == 0x06:
             return []  # Neither is a zero-flow sample or a validated sensor time.
         if tag == 0x04:
+            if self.capture_mode == 'fvc' and self.native_fvc_end and word == 0:
+                self.ended = self.completed = True
+                self._record('fvc_device_end')
+                return []
+            if self.capture_mode == 'svc' and self.native_svc_end and word == 0:
+                self.ended = self.completed = True
+                self._record('svc_device_end')
+                return []
             if self.capture_mode == 'mvv' and word == 0:
                 self.ended = self.completed = self.mvv_device_completed = True
                 self._record('mvv_device_end',n_volumes=self.index,host_elapsed_s=observed_at-self.start_time)
@@ -339,9 +356,9 @@ class MiniSpirDriver(SpirometerDriver):
         mir = params.get('mir') or {}
         a2 = bytes.fromhex(mir['a2']['raw_hex'])
         a3 = bytes.fromhex(mir['a3']['raw_hex'])
-        if mir.get('profile') != 'minispir-ii-1.9-observed':
+        if mir.get('profile') != self.protocol_profile:
             return None
-        decoded = decode_results(a2, a3)
+        decoded = decode_results(a2, a3, profile=self.protocol_profile)
         # Do not redraw from a mismatched payload after result edits/imports.
         for key in ('fvc', 'fev1', 'pef', 'duracion', 'bev'):
             if params.get(key) != decoded[key]:
@@ -357,9 +374,9 @@ class MiniSpirDriver(SpirometerDriver):
             vt = [[0., 0.], *vt]
         fv = drawing['flow_volume']
         model = drawing['model'] + '+vt-origin-anchor-v1'
-        if drawing.get('flow_volume_inspiration'):
-            # Winspiro's observed FV calls explicitly begin at the origin.
-            # Anchor the displayed loop without forcing its measured endpoint.
+        if self.protocol_profile == SPIROBANK_PROFILE or drawing.get('flow_volume_inspiration'):
+            # Spirobank A3 starts one volume step after zero, including
+            # expiration-only trials. Anchor only the display, once.
             fv = [[0., 0.], *fv]
             model += '+fv-origin-anchor-v1'
         return DisplayCurves(fv, vt, model)
@@ -401,6 +418,12 @@ class MiniSpirDriver(SpirometerDriver):
     def _download(self, command, expected=None):
         # Reset before I/O: a failed A3 header must not inherit A2 provenance.
         self.last_download = {'command': command}
+        if getattr(self.transport, 'streaming', False):
+            block = self.transport.download(command)
+            self.last_download.update(transport='bluetooth', announced_bytes=len(block))
+            if not block or (expected is not None and len(block) != expected):
+                raise MirProtocolError('Longitud de bloque Bluetooth MIR inválida')
+            return block
         header = self.transport.query(command, timeout_ms=500)
         self.last_download['header_hex'] = header.hex()
         if len(header) != 4:
@@ -439,21 +462,26 @@ class MiniSpirDriver(SpirometerDriver):
                 # Completion is signalled by the device, not by a fixed sample
                 # count: the physical NeumoFlow trial has 541 vs Winspiro's 500.
                 full = self.mvv_device_completed
-                if full:a2 = self._download(0xa2,expected=120)
-                params = decode_result(bytes(self.volume_stream),a2 if full else None,
-                                       None if full else 'missing-native-end')
+                if full:a2 = self._download(0xa2,expected=RESULT_LAYOUTS[self.protocol_profile][0])
+                reason = None if full else 'missing-native-end'
+                if (full and self.identity.get('transport') == 'bluetooth'
+                        and a2[6:8] == a2[134:136] == bytes(2)):
+                    reason = 'no-native-result'
+                params = decode_result(bytes(self.volume_stream), a2 if reason is None else None,
+                                       reason, device_profile=self.protocol_profile)
                 params['mir']['device_ended_automatically'] = self.mvv_device_completed
             else:
                 from .mir_svc import decode_result
-                a2 = self._download(0xa2, expected=120)
-                params = decode_result(a2, bytes(self.volume_stream), None if config.direction=='auto' else config.direction)
+                a2 = self._download(0xa2, expected=RESULT_LAYOUTS[self.protocol_profile][0])
+                params = decode_result(a2, bytes(self.volume_stream), None if config.direction=='auto' else config.direction,
+                                       device_profile=self.protocol_profile)
                 params['mir']['live_profile_ready_event'] = {
                     'seen':self.svc_profile_ready, 'after_volume_records':self.svc_profile_ready_at,
                     'raw_hex':'010000' if self.svc_profile_ready else None}
             params['environment'] = deepcopy(config.environment)
             params['environment_description'] = self.describe_environment(config.environment)
             params['device'] = dict(self.identity, driver_id=self.descriptor.id,
-                results_source='mir-'+config.mode+'-a2-device-results' if a2 else 'mir-mvv-incomplete-volume-stream',
+                results_source='mir-'+config.mode+'-a2-device-results' if params[config.mode] is not None else 'mir-mvv-incomplete-volume-stream',
                 recording_file=self.record_path.name,
                 validation='patient-validation' if self.measurement_conditions is not None else 'bench-only',
                 clinical_release=False)
@@ -463,7 +491,7 @@ class MiniSpirDriver(SpirometerDriver):
             self._record('capture_finished',mode=config.mode,a2_hex=a2.hex(),
                          volume_stream_hex=self.volume_stream.hex(),metrics={config.mode:params[config.mode]})
             return CaptureResult(records, params)
-        a2 = self._download(0xa2, expected=120)
+        a2 = self._download(0xa2, expected=RESULT_LAYOUTS[self.protocol_profile][0])
         a3 = b''
         try:
             # An odd A3 announcement is not proof that its data are unusable.
@@ -472,14 +500,14 @@ class MiniSpirDriver(SpirometerDriver):
         except (MirProtocolError, MirBulkReadError, USBError) as exc:
             a3 = exc.data if isinstance(exc, MirBulkReadError) else b''
             self.requires_reconnect = True
-            params = decode_metrics_only(a2, a3, str(exc), self.last_download)
+            params = decode_metrics_only(a2, a3, str(exc), self.last_download, profile=self.protocol_profile)
         else:
             try:
-                params = decode_results(a2, a3)
+                params = decode_results(a2, a3, profile=self.protocol_profile)
             except MirProtocolError as exc:
                 # A2 is a separate, completed result block. Keep its metrics;
                 # never trim, pad or shift A3 to make an unknown format fit.
-                params = decode_metrics_only(a2, a3, str(exc), self.last_download)
+                params = decode_metrics_only(a2, a3, str(exc), self.last_download, profile=self.protocol_profile)
         if params['mir'].get('curve_status') == 'unavailable':
             params['mir']['requires_reconnect'] = self.requires_reconnect
             self._record('curve_download_unavailable', download=dict(self.last_download),
@@ -514,7 +542,7 @@ class MiniSpirDriver(SpirometerDriver):
         if params['mir'].get('curve_status') == 'unavailable':
             params['validation_notice'] += ' Valores A2 conservados; curvas finales no disponibles. Repetí la maniobra.'
         params['mir']['supported_scope'] = {
-            'mode': 'fvc', 'profile': 'minispir-ii-1.9-observed',
+            'mode': 'fvc', 'profile': self.protocol_profile,
             'metrics_source': 'device-a2', 'final_curves': 'unavailable' if params['mir'].get('curve_status') == 'unavailable' else 'expiratory-fv-vt',
             'inspiratory_curve': params['mir']['a3']['inspiration_status'],
             't0': 'not-recomputed-by-host', 'bev': 'device-a2-word22',
@@ -544,6 +572,8 @@ class MiniSpirDriver(SpirometerDriver):
     #   environment: Dict del contexto ambiental; se conserva con la medición para trazabilidad.
     # Devuelve: Dict de identidad, coeficientes y estado inicial del procedimiento.
     def begin_calibration(self, environment):
+        if self.descriptor.calibration_profile != 'mir-verification':
+            raise NotImplementedError('Calibración pendiente de validación para este equipo')
         from .mir_calibration import MirSyringeVerification
         self.verification = MirSyringeVerification(self, environment)
         return self.verification.start()
@@ -601,3 +631,15 @@ class MiniSpirDriver(SpirometerDriver):
                 finally:
                     self.log.close()
                     self.log = None
+
+
+class SpirobankDriver(MiniSpirDriver):
+    """Spirobank II New 3.2 FVC profile observed on USB 152b:0001."""
+
+    descriptor = SPIROBANK
+    protocol_profile = SPIROBANK_PROFILE
+    usb_pid = 0x0001
+    recording_prefix = 'spirobank'
+    native_fvc_end = True
+    native_svc_end = True
+    native_verification_end = True

@@ -71,7 +71,7 @@ def snapshot(selection,ethnicity):
 def validate_policy(policy):
  if (not isinstance(policy,dict) or set(policy)!={'version','parameters','ethnicity'} or
      type(policy['version']) is not int or policy['version'] not in (1,2) or
-     policy['ethnicity'] not in ('','caucasian','african_american','northeast_asian','southeast_asian','mexican_american')):
+     policy['ethnicity'] not in ('','caucasian','african_american','northeast_asian','southeast_asian','mexican_american','hispanic','breeze_black')):
   raise ValueError('Configuración de referencias del estudio no compatible.')
  selection=validate_selection(policy['parameters'],legacy=policy['version']==1)
  return {**policy,'parameters':selection}

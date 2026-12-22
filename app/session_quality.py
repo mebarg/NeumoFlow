@@ -22,11 +22,17 @@ def session_feedback(maneuvers, phase, age):
     values = {'fev1': [], 'fvc': []}
     unknown = 0
     mir_count = 0
+    spirobank = False
     alerts = set()
     for row in selected:
         params = processing(row)
         states = assessment(params)
-        if (params.get('device') or {}).get('driver_id') == 'mir-minispir-ii':
+        driver = (params.get('device') or {}).get('driver_id')
+        if driver == 'mir-spirobank-ii':
+            spirobank = True
+            mir_count += 1
+            alerts.add('Spirobank II New en validación. Revisar inicio, final y artefactos.')
+        elif driver == 'mir-minispir-ii':
             from app.devices.mir_quality import annotate, text as mir_text
             params = annotate(params, age)
             mir_count += 1
@@ -59,6 +65,10 @@ def session_feedback(maneuvers, phase, age):
     elif mir_count:
         repeated = all(m['count'] >= 2 and m['repeatable'] for m in metrics.values())
         text = ('MIR · valores repetibles' if repeated else 'MIR · revisar repetibilidad')+' · '+counts
+        differences = [f"{key.upper()} {data['difference']*1000:.0f} mL"
+                       for key, data in metrics.items() if data['difference'] is not None]
+        if spirobank and differences:
+            text += ' · Δ ' + ' / '.join(differences)
         ready = False
         state = 'unknown'
     elif unknown:

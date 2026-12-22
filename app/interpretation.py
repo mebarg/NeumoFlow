@@ -133,7 +133,7 @@ def _phase(records, patient, session, references):
         env=processing.get('environment') or {}
         if not isinstance(env,dict):
             env={}
-        mir = (processing.get('device') or {}).get('driver_id') == 'mir-minispir-ii'
+        mir = (processing.get('device') or {}).get('driver_id') in ('mir-minispir-ii', 'mir-spirobank-ii')
         if mir:
             issues.append('MIR: revisar curvas y condiciones de adquisición')
             conditions = (processing.get('mir') or {}).get('measurement_conditions') or {}

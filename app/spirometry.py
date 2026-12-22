@@ -720,7 +720,7 @@ aplicar_calibracion(cargar_calibracion())
 DUAL_RANGE     = "--legacy-linear" not in sys.argv
 LO_SAT_THRESH  = 28_000
 
-# Conversión experimental ajustada contra las capturas simultáneas de WFATester:
+# Conversión ajustada con las capturas simultáneas de WFATester:
 #   captura_fvc2.txt
 #   jeringa/jeringa_push_*.txt
 #   pushpull/push_*.txt

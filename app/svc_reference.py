@@ -21,7 +21,7 @@ def finite(value):
 #   result: Dict de medición SVC con curva nativa, resultados y ajuste/historial opcionales.
 # Devuelve: Bool.
 def native_values(result):
-    return (result.get('device') or {}).get('driver_id') in ('mir-minispir-ii','winspiro-volume')
+    return (result.get('device') or {}).get('driver_id') in ('mir-minispir-ii','mir-spirobank-ii','winspiro-volume')
 
 
 # Función: Valida la curva SVC y determina el intervalo admisible del ajuste; en nativos usa

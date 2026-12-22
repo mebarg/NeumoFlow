@@ -61,7 +61,10 @@ Hankinson JL, Odencrantz JR, Fedan KB. AJRCCM 1999;159:179–187,
 El modelo utiliza sexo, edad en la fecha del estudio, talla en cm y uno de los
 grupos originales: caucásico, afroamericano o mexicano-americano. No se supone
 que un paciente de Latinoamérica pertenezca al grupo mexicano-americano.
-La ficha admite «Sin declarar» y no selecciona una etnia por defecto.
+La opción inicial es «Sin declarar». En **Configuración → FVC** se puede elegir
+una etnia predeterminada para nuevos pacientes. Revisá el valor en cada alta.
+Cambiarlo en la ficha no modifica la preferencia. Las fichas existentes conservan
+su propia selección, incluso «Sin declarar».
 Sin etnia declarada en la ficha y en la política del estudio, o para otros
 grupos, no se calcula PEF predicho ni porcentaje/LIN/z. Las referencias históricas
 importadas de Breeze y Winspiro conservan su comportamiento y procedencia.

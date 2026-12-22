@@ -1,4 +1,6 @@
 """Guided SVC and MVV collection using the study's existing USB stream."""
+import math
+
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (QWidget,QVBoxLayout,QHBoxLayout,QLabel,QComboBox,
@@ -9,7 +11,11 @@ from app.charts import CurveWidget, CURVE_COLORS
 from app.ui_theme import role,PhaseSelector
 from app.respiratory_measurements import tidal_baseline, estimate_svc_start
 from app.respiratory_display import volume_time_curve, volume_sign,volume_guidance_curve
-from app.devices.mir_messages import measurement_warnings
+from app.devices.mir_messages import display_notice, measurement_notice, measurement_warnings
+
+
+def _spirobank(result):
+    return (result.get('device') or {}).get('driver_id') == 'mir-spirobank-ii'
 
 
 class RespiratoryPage(QWidget):
@@ -59,10 +65,10 @@ class RespiratoryPage(QWidget):
         self.option.currentIndexChanged.connect(self.update_guide)
         self.update_guide()
         self.chart=CurveWidget('volume_time');self.chart.configure_study_axes(6.,30. if kind=='svc' else 20.)
-        self.table=QTableWidget(0,20 if kind=='svc' else 11)
+        self.table=QTableWidget(0,21 if kind=='svc' else 11)
         window._set_light_result_palette(self.table)
         self.table.setHorizontalHeaderLabels(['Hora','Fase','Incluir','SVC (L)','IC (L)','ERV (L)','VT (L)','Duración (s)','Predicho','% teo','z',
-                                            'VE (L/min)','FR (min⁻¹)','TI (s)','TE (s)','VT/TI (L/s)','TI/Ttot','EVC (L)','IVC (L)','Revisión'] if kind=='svc' else
+                                            'VE (L/min)','FR (min⁻¹)','TI (s)','TE (s)','VT/TI (L/s)','TI/Ttot','EVC (L)','IVC (L)','IRV (L)','Revisión'] if kind=='svc' else
                                             ['Hora','Fase','Incluir','MVV (L/min)','VT (L)','FR (min⁻¹)','Intervalo (s)','Predicho','% teo','z','Revisión'])
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
         self.table.horizontalHeader().setSectionResizeMode(self.table.columnCount()-1,QHeaderView.Stretch)
@@ -71,7 +77,8 @@ class RespiratoryPage(QWidget):
         self.table.itemChanged.connect(self.include_changed)
         self.table.itemSelectionChanged.connect(self.show_curves)
         layout.addWidget(self.table,1)
-        layout.addWidget(window._chart_panel('Volumen / tiempo',self.chart,'Volumen en L · tiempo en s'),1)
+        self.chart_panel=window._chart_panel('Volumen / tiempo',self.chart,'Volumen en L · tiempo en s · espiración ↑ · inspiración ↓')
+        layout.addWidget(self.chart_panel,1)
         self.repeatability=role(QLabel(),'muted');self.repeatability.setWordWrap(True);layout.addWidget(self.repeatability)
         buttons=QHBoxLayout()
         self.start=role(QPushButton('Iniciar maniobra'),'primary');self.start.clicked.connect(self.toggle)
@@ -99,18 +106,26 @@ class RespiratoryPage(QWidget):
     # Devuelve: None; modifica la guía de la pantalla.
     def update_guide(self,*_):
         if self.kind=='mvv':
-            if self.window.driver_id=='mir-minispir-ii':
-                self.guide.setText('MIR · MVV. Iniciá la captura y respirá profunda y continuamente. El MiniSpir finaliza automáticamente. Espacio interrumpe y guarda la curva incompleta, sin resultado MVV. Requiere supervisión.')
+            if self.window.driver_id in ('mir-minispir-ii','mir-spirobank-ii'):
+                self.guide.setText('MIR · MVV. Iniciá la captura y respirá profunda y continuamente. El equipo finaliza automáticamente. Espacio interrumpe y guarda la curva incompleta, sin resultado MVV. Requiere supervisión.')
             else:
                 self.guide.setText('Respiración preparatoria → comenzar intervalo → respirar profunda y rápidamente hasta la parada automática. Finalizá antes con Espacio si es necesario. MVV puede causar mareo o fatiga; requiere supervisión.')
             return
         if self.kind!='svc':return
-        self.guide.setText(('MIR · SVC. ' if self.window.driver_id=='mir-minispir-ii' else '')+
+        if self.window.driver_id == 'mir-spirobank-ii':
+            self.guide.setText(
+                'Esperá cuatro respiraciones consecutivas estables y «perfil listo». '
+                'Hacé una maniobra lenta y completa. '
+                '<b>EVC</b> inspirá al máximo y luego espirá a fondo. '
+                '<b>IVC</b> espirá a fondo y luego inspirá al máximo. '
+                'Final automático o con Espacio.')
+            return
+        self.guide.setText(('MIR · SVC. ' if self.window.driver_id in ('mir-minispir-ii','mir-spirobank-ii') else '')+
                            'Esperá cuatro respiraciones consecutivas estables'+
-                           (' y «perfil listo» del equipo' if self.window.driver_id=='mir-minispir-ii' else '')+
-                           ' → inspiración máxima y espiración lenta completa '
-                           '→ volver a respirar normalmente → finalizar con Espacio. '
-                           'Una sola SVC. '+('Los resultados son los calculados por el equipo.' if self.window.driver_id=='mir-minispir-ii' else
+                           (' y «perfil listo» del equipo' if self.window.driver_id in ('mir-minispir-ii','mir-spirobank-ii') else '')+
+                           ' → inspiración máxima y espiración lenta completa '+
+                           '→ volver a respirar normalmente → finalizar con Espacio. '+
+                           'Una sola SVC. '+('Los resultados son los calculados por el equipo.' if self.window.driver_id in ('mir-minispir-ii','mir-spirobank-ii') else
                            'El recorrido se detecta automáticamente. IC y ERV requieren la base estable.'))
 
     # Función: Solicita el protocolo SVC único con estimación automática de dirección.
@@ -127,12 +142,15 @@ class RespiratoryPage(QWidget):
     # Devuelve: None; ajustar una SVC guardada no depende de estar conectado.
     def sync(self):
         w=self.window
-        mir_mvv=self.kind=='mvv' and w.driver_id=='mir-minispir-ii'
-        if self.kind=='svc':self.option.hide()
+        mir_mvv=self.kind=='mvv' and w.driver_id in ('mir-minispir-ii','mir-spirobank-ii')
+        if self.kind=='svc':
+            self.option.hide()
+            compact = w.driver_id == 'mir-spirobank-ii' or any(_spirobank(r['result']) for r in self.records)
+            self.layout().setStretchFactor(self.chart_panel, 3 if compact else 1)
         self.mark.setVisible(self.kind=='mvv' and not mir_mvv)
         if self.kind=='mvv':
             native_records=bool(self.records) and all(
-                (r['result'].get('device') or {}).get('driver_id') in ('mir-minispir-ii','winspiro-volume')
+                (r['result'].get('device') or {}).get('driver_id') in ('mir-minispir-ii','mir-spirobank-ii','winspiro-volume')
                 for r in self.records)
             for column in (4,5):
                 self.table.setColumnHidden(column,mir_mvv or native_records)
@@ -192,10 +210,10 @@ class RespiratoryPage(QWidget):
     def progress(self,curve):
         self.live_curve=curve
         self.chart.set_curve(volume_time_curve(curve,self.window.driver_id))
-        if self.kind=='mvv' and self.window.driver_id=='mir-minispir-ii':
+        if self.kind=='mvv' and self.window.driver_id in ('mir-minispir-ii','mir-spirobank-ii'):
             self.status.setText(f'MIR MVV · curva {curve[-1][0]:.1f} s · finalización automática' if curve else 'MIR MVV')
             return
-        if self.kind == 'svc' and self.window.driver_id == 'mir-minispir-ii':
+        if self.kind == 'svc' and self.window.driver_id in ('mir-minispir-ii','mir-spirobank-ii'):
             guidance=volume_guidance_curve(curve,self.window.driver_id)
             onset=estimate_svc_start(guidance,'auto')
             if onset:
@@ -247,18 +265,21 @@ class RespiratoryPage(QWidget):
         if w.current_session_id is None:return
         patient=db.get_patient(w.current_patient_id)
         self.patient_label.setText(f'{patient["first_name"]} {patient["last_name"]}')
-        self.patient_data.setText(w._patient_header_details(patient))
+        session=db.get_session(w.current_session_id)
+        self.patient_data.setText(w._patient_header_details(patient, session))
         self.records=db.list_respiratory_measurements(w.current_session_id,self.kind)
         from app.reference_policy import EQUATIONS
         from app.reference_values import respiratory_references
-        session=db.get_session(w.current_session_id)
         self.loading=True
         self.table.setRowCount(len(self.records))
         if self.kind == 'svc':
-            for column,key in enumerate(('ve','respiratory_rate','ti','te','vt_ti','ti_ttot','evc','ivc'),11):
+            sources = {_spirobank(record['result']) for record in self.records}
+            title = 'Curva (s)' if sources == {True} else 'Curva/esfuerzo (s)' if True in sources else 'Duración (s)'
+            self.table.horizontalHeaderItem(7).setText(title)
+            for column,key in enumerate(('ve','respiratory_rate','ti','te','vt_ti','ti_ttot','evc','ivc','irv'),11):
                 self.table.setColumnHidden(column,not any(r['result'].get(key) is not None for r in self.records))
         else:
-            native=any((r['result'].get('device') or {}).get('driver_id') in ('mir-minispir-ii','winspiro-volume') for r in self.records)
+            native=any((r['result'].get('device') or {}).get('driver_id') in ('mir-minispir-ii','mir-spirobank-ii','winspiro-volume') for r in self.records)
             self.table.horizontalHeaderItem(6).setText('Curva/intervalo (s)' if native else 'Intervalo (s)')
         # Función: Representa una magnitud respiratoria en la tabla sin cambiar el número
         #     almacenado.
@@ -269,19 +290,34 @@ class RespiratoryPage(QWidget):
         for row,record in enumerate(self.records):
             r=record['result']
             values=[record['created_at'][11:19],record['phase'].upper(),'']
-            if self.kind=='svc':values += [fmt(r.get(k)) for k in ('svc','ic','erv','vt','effort_duration')]
+            spirobank_svc = self.kind == 'svc' and _spirobank(r)
+            if self.kind=='svc':
+                values += [fmt(r.get(k)) for k in ('svc','ic','erv','vt')]
+                values.append(fmt(r.get('duration' if spirobank_svc else 'effort_duration')))
             else:values += [fmt(r.get(k)) for k in ('mvv','vt','frequency')]+[fmt(r.get('interval_seconds') if r.get('interval_seconds') is not None else r.get('curve_duration_s'))]
             refs=respiratory_references(patient,session,r)
             ref=refs.get(self.kind) or {}
             values += [format_percent(ref.get(k)) if k=='percent' else fmt(ref.get(k)) for k in ('predicted','percent','zscore')]
             if self.kind=='svc':
-                values += [fmt(r.get(k)) for k in ('ve','respiratory_rate','ti','te','vt_ti','ti_ttot','evc','ivc')]
-            values += [(r.get('direction','').upper()+' · ' if self.kind=='svc' and r.get('protocol')!='svc-single-v1' else '') + ('; '.join(measurement_warnings(r)) or ('Incluida' if record['included'] else 'No incluida'))]
+                values += [fmt(r.get(k)) for k in ('ve','respiratory_rate','ti','te','vt_ti','ti_ttot','evc','ivc','irv')]
+            direction = r.get('direction','').upper() if self.kind=='svc' and r.get('protocol')!='svc-single-v1' else ''
+            warnings = measurement_warnings(r)
+            if spirobank_svc:
+                # Keep specific alerts visible and put the full validation text in the tooltip.
+                alerts = list(dict.fromkeys(msg for warning in warnings if (msg := measurement_notice(warning))))
+                review = ' · '.join(filter(None, [direction, 'En validación', *alerts]))
+            else:
+                review = (direction+' · ' if direction else '') + ('; '.join(warnings) or ('Incluida' if record['included'] else 'No incluida'))
+            values.append(review)
             for col,value in enumerate(values):
                 item=QTableWidgetItem(value);item.setData(Qt.UserRole,record['id'])
                 if col==2:
                     item.setFlags(item.flags()|Qt.ItemIsUserCheckable)
                     item.setCheckState(Qt.Checked if record['included'] else Qt.Unchecked)
+                if spirobank_svc and col == 7:
+                    item.setToolTip('Duración de la curva completa, incluidas las respiraciones iniciales.')
+                if spirobank_svc and col == self.table.columnCount()-1:
+                    item.setToolTip('\n'.join(dict.fromkeys([*warnings, display_notice(r.get('validation_notice')) or review])))
                 if self.kind=='mvv' and col==3 and r.get('mvv_estimate') is not None and r.get('mvv') is None:
                     item.setToolTip(f"Estimación provisional: {r['mvv_estimate']:.2f} L/min; intervalo incompleto, no se informa como MVV.")
                 if col in (3,4,5):
@@ -357,6 +393,15 @@ class RespiratoryPage(QWidget):
         records=self.records if row<0 or row>=len(self.records) else [self.records[row]]
         self.chart.set_curves([volume_time_curve(r['result'].get('acq_curve',[]),
                               (r['result'].get('device') or {}).get('driver_id')) for r in records])
+        if self.kind == 'svc':
+            # Fit only saved Spirobank curves. Keep a stable range during live acquisition.
+            fit = bool(self.chart.curves) and all(_spirobank(r['result']) for r in records)
+            self.chart.auto_vertical = fit
+            seconds = 30.
+            if fit:
+                end = max(curve[-1][0] for curve in self.chart.curves)
+                seconds = max(5., 5. * math.ceil((end + .5) / 5.))
+            self.chart.configure_study_axes(6., seconds)
         self.chart.set_time_markers([(r['result']['marker_time'],
                                      'Inicio estimado' if r['result'].get('marker_source') == 'automatic' else 'Inicio marcado')
                                     for r in records if r['result'].get('marker_time') is not None])
@@ -388,7 +433,7 @@ class RespiratoryPage(QWidget):
                             group=groups.setdefault('svc',[])
                             if record['included']:group.append(result['svc'])
                         continue
-                    native=(result.get('device') or {}).get('driver_id') in ('mir-minispir-ii','winspiro-volume')
+                    native=(result.get('device') or {}).get('driver_id') in ('mir-minispir-ii','mir-spirobank-ii','winspiro-volume')
                     for direction in ('evc','ivc'):
                         value=result.get(direction) if native else result.get('svc') if result.get('direction','evc')==direction else None
                         if value is not None:

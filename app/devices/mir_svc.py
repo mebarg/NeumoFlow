@@ -5,10 +5,12 @@ Recorded EVC/IVC and tidal measurements are mapped without CPFS analysis.
 Missing directional results remain absent, rather than becoming zero litres.
 """
 import hashlib
-from .mir_protocol import MirProtocolError, _bytes, _words, parse_record, PROFILE
+from .mir_protocol import MirProtocolError, _bytes, _words, parse_record, PROFILE, SPIROBANK_PROFILE, RESULT_LAYOUTS
 
 PROFILE_FIELDS = {'ic':44, 'erv':46, 'vt':47, 've':48,
                   'respiratory_rate':49, 'ti':50, 'te':51, 'vt_ti':52, 'ti_ttot':53}
+SPIROBANK_PROFILE_FIELDS = {'ic':56, 'irv':58, 'erv':59, 'vt':60, 've':61,
+                            'respiratory_rate':62, 'ti':63, 'te':64, 'vt_ti':65, 'ti_ttot':66}
 
 
 # Función: Verifica la cabecera de volumen 0x40 y convierte su período de milisegundos a segundos.
@@ -40,8 +42,14 @@ def decode_volume(word):
 #     direcciones medidas.
 # Devuelve: Dict de medición svc con curva y procedencia; datos no medidos quedan None y
 #     discrepancias de dirección generan avisos.
-def decode_result(a2, stream, requested_direction=None):
-    a2 = _bytes(a2, 120, 'Bloque A2 SVC')
+def decode_result(a2, stream, requested_direction=None, *, device_profile=PROFILE):
+    if device_profile == SPIROBANK_PROFILE:
+        evc_idx, ivc_idx, vc_idx = 54, 55, 57
+        profile_fields = SPIROBANK_PROFILE_FIELDS
+    else:
+        evc_idx, ivc_idx, vc_idx = 42, 43, 45
+        profile_fields = PROFILE_FIELDS
+    a2 = _bytes(a2, RESULT_LAYOUTS[device_profile][0], 'Bloque A2 SVC')
     stream = _bytes(stream, label='Registros SVC')
     if len(stream) < 9 or len(stream) % 3:
         raise MirProtocolError('Registros SVC MIR incompletos')
@@ -49,9 +57,9 @@ def decode_result(a2, stream, requested_direction=None):
     words = _words(a2)
     if requested_direction not in (None,'evc','ivc'):
         raise ValueError('Dirección SVC MIR inválida')
-    if words[3] not in (2,3) or words[45] != max(words[42],words[43]) or not words[45]:
+    if words[3] not in (2,3) or words[vc_idx] != max(words[evc_idx],words[ivc_idx]) or not words[vc_idx]:
         raise MirProtocolError('A2 fuera del perfil SVC EVC/IVC MIR observado')
-    direction = ('evc' if not words[43] else 'ivc' if not words[42]
+    direction = ('evc' if not words[ivc_idx] else 'ivc' if not words[evc_idx]
                  else requested_direction or 'both')
     curve = [(0., 0., 0.)]
     for i in range(3, len(stream), 3):
@@ -61,7 +69,7 @@ def decode_result(a2, stream, requested_direction=None):
         curve.append((len(curve)*interval, decode_volume(word), 0.))
     profile = words[3] == 3
     values = {key:words[index]/100 if profile and words[index] else None
-              for key,index in PROFILE_FIELDS.items()}
+              for key,index in profile_fields.items()}
     name = {'evc':'espiratoria','ivc':'inspiratoria','both':'EVC/IVC'}[direction]
     notice = f'MIR · SVC {name} en validación; no constituye liberación clínica.'
     if not profile:
@@ -71,17 +79,17 @@ def decode_result(a2, stream, requested_direction=None):
     return {
         'measurement_type': 'svc', 'algorithm': 'mir-svc-device-v3',
         'direction': direction, 'requested_direction':requested_direction,
-        'svc': words[45]/100, 'evc': words[42]/100 if words[42] else None,
-        'ivc': words[43]/100 if words[43] else None,
+        'svc': words[vc_idx]/100, 'evc': words[evc_idx]/100 if words[evc_idx] else None,
+        'ivc': words[ivc_idx]/100 if words[ivc_idx] else None,
         **values, 'mvv': None, 'frequency': None,
         'duration': curve[-1][0], 'effort_duration': None,
         'marker_time': None, 'baseline_volume': None,
         'acq_curve': curve, 'warnings': ([mismatch] if mismatch else []) + [notice],
         'validation_notice': notice + (' '+mismatch if mismatch else ''),
-        'mir': {'profile': PROFILE, 'mode': 'svc', 'results_source': 'device-a2',
-                'measured_directions': [key for key,index in (('evc',42),('ivc',43)) if words[index]],
+        'mir': {'profile': device_profile, 'mode': 'svc', 'results_source': 'device-a2',
+                'measured_directions': [key for key,index in (('evc',evc_idx),('ivc',ivc_idx)) if words[index]],
                 'tidal_profile_measured': profile,
-                'profile_parameter_words': dict(PROFILE_FIELDS),
+                'profile_parameter_words': dict(profile_fields),
                 'a2': {'raw_hex': a2.hex(), 'words_be16': words,
                        'sha256': hashlib.sha256(a2).hexdigest()},
                 'svc_stream': {'raw_hex': stream.hex(), 'interval_s': interval,
@@ -90,7 +98,7 @@ def decode_result(a2, stream, requested_direction=None):
                                'time_source': 'device-40-interval-ms',
                                'n_volumes': len(curve)-1},
                 'supported_scope': {'mode': 'svc', 'direction': direction,
-                                    'a2_mapping': 'evc-word42-ivc-word43-vc-word45',
+                                    'a2_mapping': f'evc-word{evc_idx}-ivc-word{ivc_idx}-vc-word{vc_idx}',
                                     'vc_rule': 'device-vc-equals-max-evc-ivc',
                                     'ic_erv_vt': 'device-a2-profile' if profile else 'not-measured',
                                     'clinical_release': False}},

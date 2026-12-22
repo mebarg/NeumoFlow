@@ -21,7 +21,7 @@ VID, PID, EP_IN = 0x152b, 0x0003, 0x81
 # Parámetros:
 #   Sin parámetros.
 # Devuelve: Lista de dispositivos PyUSB coincidentes.
-def find_devices():
+def find_devices(pid=PID):
     backend = None
     try:
         import libusb_package
@@ -29,7 +29,7 @@ def find_devices():
     except ImportError:
         pass
     options = {'backend': backend} if backend is not None else {}
-    return list(usb.core.find(find_all=True, idVendor=VID, idProduct=PID, **options))
+    return list(usb.core.find(find_all=True, idVendor=VID, idProduct=pid, **options))
 
 
 class MirBulkReadError(RuntimeError):
@@ -55,8 +55,10 @@ class MiniSpirUSB:
     #   clock: Callable monotónico que devuelve segundos; permite comprobar plazos con un reloj
     #     inyectado.
     # Devuelve: None; queda sin interfaz reclamada.
-    def __init__(self, finder=find_devices, record=None, clock=time.monotonic):
-        self.finder, self.record = finder, record or (lambda *args, **kwargs: None)
+    def __init__(self, finder=None, record=None, clock=time.monotonic, *, pid=PID, model='MIR MiniSpir II'):
+        self.finder = finder if finder is not None else lambda: find_devices(pid)
+        self.record = record or (lambda *args, **kwargs: None)
+        self.pid, self.model = pid, model
         self.device = None
         self.claimed = self.detached = False
         self.clock = clock
@@ -72,9 +74,9 @@ class MiniSpirUSB:
             raise RuntimeError('La conexión MIR ya está abierta')
         devices = self.finder()
         if not devices:
-            raise DeviceDisconnectedError('No se encontró MIR MiniSpir II. Conectalo por USB y volvé a abrir la pestaña de medición.')
+            raise DeviceDisconnectedError(f'No se encontró {self.model}. Conectalo por USB y volvé a abrir la pestaña de medición.')
         if len(devices) != 1:
-            raise RuntimeError('Conectá un único MIR MiniSpir II (USB 152b:0003)')
+            raise RuntimeError(f'Conectá un único {self.model} (USB 152b:{self.pid:04x})')
         self.device = devices[0]
         try:
             if sys.platform != 'win32':
@@ -94,7 +96,7 @@ class MiniSpirUSB:
             interface = configuration[(0, 0)]
             endpoints = {e.bEndpointAddress: e.bmAttributes & 3 for e in interface}
             if endpoints.get(0x81) != 2 or endpoints.get(0x02) != 2:
-                raise RuntimeError('La interfaz USB MIR no coincide con el perfil MiniSpir II observado')
+                raise RuntimeError(f'La interfaz USB MIR no coincide con el perfil {self.model} observado')
             usb.util.claim_interface(self.device, 0)
             self.claimed = True
         except Exception:

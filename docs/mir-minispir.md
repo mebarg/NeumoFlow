@@ -69,7 +69,7 @@ automática muestra los valores, pero no emite un patrón clínico para esta ver
 
 El alcance de presentación es FV/VT **espiratoria** para el formato observado.
 EVol/BEV y FET vienen de A2; no se vuelve a calcular T0 a partir del reloj USB.
-El segmento inspiratorio A3 se conserva raw y se proyecta experimentalmente
+El segmento inspiratorio A3 se conserva sin procesar y se proyecta
 en FV mediante la rama estática descrita al final; aún no es una curva inspiratoria
 validada punto a punto contra llamadas gráficas reales. Si falla la proyección final, el modo paciente deja las gráficas
 finales vacías y conserva métricas y datos; no usa como sustituto el reloj USB.
@@ -154,13 +154,13 @@ comprobar el retorno a Winspiro es una validación aparte.
 
 - Los doce parámetros identificados en A2 se conservan como resultados del
   equipo. FEV1/FVC y FEV3/FVC se expresan como fracción; BEV, en litros.
-  No se recalculan FEV1, FET o PEF desde la curva experimental.
+  No se recalculan FEV1, FET o PEF desde la curva reconstruida.
 - Registros `10`: flujo con aritmética VB6 literal. `30`: incremento de
   volumen, no periodo de muestreo. `FF` y `06` no crean muestras de flujo cero.
 - La vista en vivo cuenta pulsos de volumen con signo y usa el instante de
   recepción del host. No se supone 100 Hz ni un reloj fisiológico validado.
-- Las curvas finales de presentación usan el modelo experimental
-  `winspiro-fvc-drawing-v3-runtime-vt-experimental`, separado de la reconstrucción base
+- Las curvas finales de presentación usan el modelo de dibujo de Winspiro
+  para FVC, separado de la reconstrucción base
   y de los datos de adquisición. FV usa el paso corregido; VT recorta puntos
   iniciales, integra `dt=dV/Q` y agrega el punto final **(FET, FVC) medido**,
   tal como hace la rutina de dibujo desensamblada. No se estira el tiempo de
@@ -180,7 +180,7 @@ comprobar el retorno a Winspiro es una validación aparte.
 - SVC espiratoria/inspiratoria se admite con el perfil y límites de [MIR SVC](mir-svc.md).
   MVV se admite con el perfil y límites de [MIR MVV](mir-mvv.md).
   No se aplica evaluación automática de calidad CPFS. El aviso
-  experimental se conserva al reabrir, exportar e imprimir las pruebas.
+  de validación se conserva al reabrir, exportar e imprimir las pruebas.
 
 ## Reabrir las pruebas existentes
 
@@ -217,7 +217,7 @@ Seleccionar MIR en Configuración → Espirómetro y abrir Calibración. Se reut
 la tabla, gráfica y ciclo de conexión del CPFS/D; el cálculo es propio de MIR.
 Con turbina reutilizable y jeringa de 3 L:
 
-1. Elegir **Ajustar calibración MIR (experimental)** e **Iniciar ajuste MIR**.
+1. Elegir **Ajustar calibración MIR** e **Iniciar ajuste MIR**.
    Se respaldan los dos coeficientes anteriores en el registro y se ponen a
    cero para medir, como hace Winspiro. Mantener conectado el USB hasta terminar.
 2. Hacer al menos tres recorridos completos por sentido: lentos, medios y
@@ -238,8 +238,7 @@ que faltan por sentido, los volúmenes fuera de 2,91–3,09 L, las duraciones
 fuera de 0,5–6 s y la variación observada de flujo. También pide un recorrido
 rápido con pico de 6–12 L/s. Al completar esos criterios en un marcador de
 recorrido, el worker termina la adquisición y cierra el USB automáticamente;
-no inicia un recorrido adicional. El resumen de banco queda como experimental
-y no habilita ni certifica uso clínico.
+no inicia un recorrido adicional. El resumen de banco no certifica el uso clínico.
 
 En una sesión de banco el MiniSpir II respondió `04 00 00` espontáneamente
 a los 79,6 s. Si aparece ese fin de captura, se guardan los recorridos
@@ -256,12 +255,12 @@ a la propuesta ni a la cobertura. Se permiten hasta 20 intentos por sentido.
 Al superar ese máximo sin completar la cobertura se cancela el ajuste y se
 restaura el respaldo. La ventana de ±15 % coincide con el rango de volúmenes
 fuera de 2,55–3,45 L documentado para Winspiro. El máximo de intentos y la
-cobertura requerida pertenecen al flujo experimental MIR de NeumoFlow.
+cobertura requerida pertenecen al procedimiento MIR de NeumoFlow.
 
 Se exige cobertura de cuatro rangos y ≥3 recorridos por sentido antes de
 escribir, una condición propia de NeumoFlow. La coincidencia con una captura
 no equivale a calibración clínica validada. Pico, duración y curva son una
-previsualización experimental con reloj de entrega del host. Los pulsos del
+vista previa basada en el momento de recepción en la computadora. Los pulsos del
 sentido siguiente pueden llegar antes del marcador del recorrido que termina.
 La gráfica conserva esos pulsos para el siguiente recorrido. Los volúmenes
 de cada recorrido proceden de los marcadores del equipo. En el firmware
@@ -358,7 +357,7 @@ tres series de jeringa con hashes y frames de origen. La investigación
 completa permanece en el repositorio vecino `espirometro/MIR/protocolo`.
 `test_mir_protocol.py` contrasta métricas y formatos; `test_mir_driver.py`
 prueba la secuencia completa, reloj no periódico, errores, liberación USB,
-persistencia/exportación y aviso experimental en pantalla/informe.
+persistencia/exportación y aviso de validación en pantalla y en el informe.
 `test_mir_drawing.py` añade siete capturas reales, recorte/límites/cierre
 medido, origen, reapertura, exportación y preservación de la base. Las cuatro
 capturas nuevas están en `tests/fixtures/mir_neumoflow_20261128.json`.
@@ -693,7 +692,7 @@ la evidencia anterior sigan coincidiendo con el modelo nativo subyacente.
 Esto corrige la continuidad al origen; no constituye una nueva validación
 punto a punto del video de Winspiro, para el que no se aportó captura USB.
 
-### Rama inspiratoria FV: presentación experimental (01/12/2026)
+### Rama inspiratoria FV: presentación preliminar (01/12/2026)
 
 Las capturas que incluyen A2[59] positivo ahora muestran la inspiración
 al finalizar y al reabrir el estudio. No es necesario volver a medir cuando
@@ -727,7 +726,7 @@ su base cerrada y las llamadas TeeChart de esa maniobra guardada. El script
 TeeChart ya preparado captura todas las llamadas AddXY; no es necesario
 volver a instrumentar indiscriminadamente el proceso ni repetir la maniobra
 si Winspiro ya la tiene guardada. Hasta ese contraste, la inspiración se
-identifica como `experimental-static-projection`, sin ampliar la liberación clínica.
+muestra como proyección estática pendiente de validación.
 
 ### Nueva captura Winspiro con inspiración previa: 01/12/2026
 

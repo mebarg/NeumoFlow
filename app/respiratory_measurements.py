@@ -259,7 +259,7 @@ def summary(records):
             candidates=[r for r in selected if r['kind']==mode and r['result'].get(key) is not None]
             best=max(candidates,key=lambda r:r['result'][key]) if candidates else None
             if best:
-                for metric in (('svc','erv','vt','ve','respiratory_rate','ti','te','vt_ti','ti_ttot') if mode=='svc' else ('mvv','frequency')):
+                for metric in (('svc','erv','irv','vt','ve','respiratory_rate','ti','te','vt_ti','ti_ttot') if mode=='svc' else ('mvv','frequency')):
                     out[(phase,metric)]=best['result'].get(metric)
                 # ATS/ERS 2019: IC is the average of the acceptable maneuvers.
                 if mode=='svc':

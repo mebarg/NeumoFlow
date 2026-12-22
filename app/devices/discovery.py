@@ -1,7 +1,7 @@
 """Read-only USB enumeration; never opens interfaces or sends commands."""
 from PySide6.QtCore import QThread,Signal
 
-USB_IDS={(0x0ee5,0x0103):'cpfs-d',(0x152b,0x0003):'mir-minispir-ii'}
+USB_IDS={(0x0ee5,0x0103):'cpfs-d',(0x152b,0x0003):'mir-minispir-ii',(0x152b,0x0001):'mir-spirobank-ii'}
 
 
 # Función: Enumera solo VID/PID USB compatibles, con backend empaquetado si está disponible, sin

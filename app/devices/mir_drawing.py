@@ -1,4 +1,4 @@
-"""Experimental presentation model from Winspiro 7.4.1 native drawing code.
+"""Provisional presentation model from Winspiro 7.4.1 native drawing code.
 
 The formulas are transcribed from 0x2597ac5 and 0x26027a0. Mapping the
 observed USB BE16 payload to stored BYTE/index inputs remains profile-scoped.
@@ -91,7 +91,7 @@ def draw_curves(values, *, step_l, amplitude_lps, fvc_l, fet_s, origin_l,
             'storage_mapping_evidence': 'matched_three_winspiro_7.4.1_syringe_trials',
         },
         'limits': [
-            'Modelo de presentación experimental, no reloj fisiológico ni integración clínica.',
+            'La proyección es preliminar y no representa un reloj fisiológico ni una integración clínica.',
             'El cierre FET/FVC se toma del equipo; su coincidencia no valida los puntos intermedios.',
             'El mapeo se contrastó con tres curvas guardadas por Winspiro; no valida otros perfiles ni exactitud clínica.',
             'float/round Python no emulan bit a bit x87/VB6.',

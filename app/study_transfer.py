@@ -16,7 +16,7 @@ import sqlite3
 import tempfile
 from zipfile import ZipFile, ZIP_DEFLATED, BadZipFile
 
-from app import db
+from app import db, breeze_demographics
 from app.breeze_cow import read_cow, FVL_BLOBS
 from app.breeze_source import decode_source_blob
 from app.breeze_references import reference_records, METHOD
@@ -369,18 +369,21 @@ def _positive(value):
 def read_breeze(path):
     cow = read_cow(path)
     p, v = cow.patient, cow.visit
-    identity = v.get('PatientGUID') or p['PatientIDNum']
-    patient_uid = 'breeze:' + hashlib.sha256(identity.encode()).hexdigest()
+    patient_uid = breeze_demographics.patient_uid(cow)
     uid = patient_uid + ':' + v['VisitDateTime']
     birthday = (p.get('Birthday') or '')[:10]
-    # Do not guess the meaning of source lookup IDs (sex/race); retain them.
+    sex, ethnicity = breeze_demographics.demographics(cow)
     patient = dict(transfer_uid=patient_uid, last_name=p.get('PatientLastName') or '(sin apellido)',
                    first_name=' '.join(filter(None, (p.get('PatientFirstName'), p.get('PatientMidName')))),
-                   dni=p['PatientIDNum'].strip() or None, birth_date=birthday, sex='', ethnicity='',
+                   dni=p['PatientIDNum'].strip() or None, birth_date=birthday, sex=sex, ethnicity=ethnicity,
                    height_cm=_positive(v.get('Height')), weight_kg=_positive(v.get('Weight')),
                    created_at=v['VisitDateTime'], no_btps=int(bool(p.get('SyringeFlag'))))
     predicted, standard_deviation = reference_records(cow.fvl_records)
-    warnings = ['Se conservan los predichos de Breeze; sexo y etnia requieren revisión en la ficha.']
+    warnings = ['Se conservan los predichos de Breeze.']
+    if not patient['no_btps']:
+        for label, key, value in [('Sexo', 'SexListID', sex), ('Etnia', 'RaceListID', ethnicity)]:
+            if not value:
+                warnings.append(f"{label} sin asignar. Revisá la ficha (Breeze {key} = {p.get(key, 'ausente')}).")
     raw_source = Path(path).read_bytes()
     source = {'origin': 'breeze', 'producer': cow.version, 'sha256': cow.sha256,
               'original_cow_base64': base64.b64encode(raw_source).decode('ascii'),

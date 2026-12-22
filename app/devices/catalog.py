@@ -8,4 +8,8 @@ CPFS = DriverDescriptor('cpfs-d', 'CPFS/D USB', frozenset({'fvc', 'svc', 'mvv'})
 
 MIR = DriverDescriptor('mir-minispir-ii', 'MIR MiniSpir II',
                        frozenset({'fvc', 'svc', 'mvv'}), timing='host-monotonic-delivery',
-                       calibration_profile='mir-verification')
+                       calibration_profile='mir-verification', can_adjust_calibration=True)
+
+SPIROBANK = DriverDescriptor('mir-spirobank-ii', 'MIR Spirobank II New',
+                            frozenset({'fvc', 'svc', 'mvv'}), timing='host-monotonic-delivery',
+                            calibration_profile='mir-verification', can_adjust_calibration=True)

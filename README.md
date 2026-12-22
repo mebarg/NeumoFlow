@@ -1,17 +1,19 @@
 # NeumoFlow
 
 Aplicación de escritorio en Python y PySide6 para espirometría, con una interfaz
-de controladores y soporte actual para CPFS/D USB.
+de controladores para CPFS/D USB, MIR MiniSpir II y MIR Spirobank II New.
 
 La adquisición está separada por equipo. Ver
 [controladores de espirómetros](docs/controladores-espirometros.md) para agregar
 instrumentos sin modificar la sesión, los gráficos ni los informes. La selección
 del equipo está en **Configuración → Espirómetro**.
-Incluye un [controlador MIR MiniSpir II experimental](docs/mir-minispir.md)
-para FVC, [SVC espiratoria/inspiratoria](docs/mir-svc.md) y [MVV automática](docs/mir-mvv.md) en versión de validación con paciente y pruebas de banco, calibración
-y verificación con jeringa. No constituye una liberación clínica. La calibración MIR
-reutiliza la pantalla del CPFS/D con cálculo propio, respaldo y comprobación
-de coeficientes; todavía requiere validación física y no habilita pacientes.
+Los controladores [MIR MiniSpir II](docs/mir-minispir.md) y
+[MIR Spirobank II New](docs/controladores-espirometros.md) admiten FVC,
+[SVC espiratoria e inspiratoria](docs/mir-svc.md) y [MVV automática](docs/mir-mvv.md).
+Ambos permiten verificar y ajustar la calibración por USB con una jeringa de 3 L.
+El Spirobank también admite mediciones y verificación por Bluetooth.
+En Windows falta comprobar el enlace con el equipo físico.
+Las funciones MIR siguen en validación y no cuentan con liberación clínica.
 
 Incluye mediciones FVC, SVC y MVV, estudios PRE/POST, historial y tendencias,
 referencias configurables por parámetro, informes PDF e importación de estudios

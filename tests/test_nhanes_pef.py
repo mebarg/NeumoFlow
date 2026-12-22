@@ -101,6 +101,48 @@ class NhanesPefUiTests(unittest.TestCase):
             w.show_new_patient()
             self.assertEqual(w.ethnicity_input.currentData(),'')
 
+    def test_default_ethnicity_only_prefills_new_patients(self):
+        from app.main_window import MainWindow
+        with TemporaryDirectory() as folder, patch.object(db, 'DB_PATH', Path(folder)/'test.db'), patch.object(QThread, 'start'):
+            db.init_db()
+            existing = db.create_patient('Anterior', 'Paciente', dni='0001')
+            db.set_setting('default_patient_ethnicity', 'unknown')
+            w = MainWindow()
+            try:
+                self.assertEqual(w.default_ethnicity_combo.currentData(), '')
+                w.default_ethnicity_combo.setCurrentIndex(w.default_ethnicity_combo.findData('caucasian'))
+                w.show_new_patient()
+                self.assertEqual(w.ethnicity_input.currentData(), 'caucasian')
+                self.assertFalse(w.ethnicity_hint.isHidden())
+                w.ethnicity_input.setCurrentIndex(w.ethnicity_input.findData('african_american'))
+                w.ethnicity_input.activated.emit(w.ethnicity_input.currentIndex())
+                self.assertTrue(w.ethnicity_hint.isHidden())
+                w.last_name_input.setText('Prueba')
+                w.first_name_input.setText('Paciente')
+                w.dni_input.setText('0002')
+                w.birth_date_input.setText('01/01/1990')
+                w.save_patient()
+                self.assertEqual(db.get_patient_by_dni('0002')['ethnicity'], 'african_american')
+            finally:
+                w.close()
+            w = MainWindow()
+            try:
+                w.show_new_patient()
+                self.assertEqual(w.ethnicity_input.currentData(), 'caucasian')
+                w.show_patients()
+                w.patient_search_input.setText('Anterior')
+                w.patient_table.selectRow(0)
+                w.edit_selected_patient()
+                self.assertEqual(w.editing_patient_id, existing)
+                self.assertEqual(w.ethnicity_input.currentData(), '')
+                self.assertTrue(w.ethnicity_hint.isHidden())
+                w.default_ethnicity_combo.setCurrentIndex(0)
+                w.show_new_patient()
+                self.assertEqual(w.ethnicity_input.currentData(), '')
+                self.assertEqual(db.get_setting('default_patient_ethnicity'), '')
+            finally:
+                w.close()
+
     def test_upgrade_enables_pef_once_and_respects_later_none_selection(self):
         from app.main_window import MainWindow
         with TemporaryDirectory() as folder,patch.object(db,'DB_PATH',Path(folder)/'test.db'), \

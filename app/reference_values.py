@@ -15,6 +15,8 @@ ETHNICITY_LABELS = {
     "northeast_asian": ("Asiatico noreste", GLI_2012.Ethnicity.NORTHEAST_ASIAN.value),
     "southeast_asian": ("Asiatico sudeste", GLI_2012.Ethnicity.SOUTHEAST_ASIAN.value),
     "mexican_american": ("Mexicano-americano (NHANES III)", None),
+    "hispanic": ("Hispano (Breeze)", None),
+    "breeze_black": ("Black (Breeze)", None),
 }
 
 _gli = GLI_2012()

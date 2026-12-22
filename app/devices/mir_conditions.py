@@ -26,8 +26,13 @@ POLICY = {
 # Parámetros:
 #   Sin parámetros.
 # Devuelve: Dict que el llamador puede adjuntar sin modificar POLICY.
-def result_policy():
-    return deepcopy(POLICY)
+def result_policy(profile='minispir-ii-1.9-observed'):
+    policy = deepcopy(POLICY)
+    if profile == 'spirobank-ii-3.2-observed':
+        policy.pop('manufacturer_expiratory_btps_factor')
+        policy.pop('manufacturer_inspiratory_btps')
+        policy['reference'] = 'Spirobank II New 3.2: lectura USB observada; corrección interna pendiente de validación'
+    return policy
 
 
 # Función: Audita coeficientes e IN87 de una sesión preparada en reposo, verificando identidad antes
@@ -66,7 +71,7 @@ def read_conditions(driver):
         'reported_in87_factor': word/1000,
         'coefficients_written': False,
         'capture_started': False,
-        'policy': result_policy(),
+        'policy': result_policy(driver.identity['profile']),
     }
     driver._record('measurement_conditions_readonly', **result)
     return result

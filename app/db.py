@@ -5,6 +5,7 @@ from contextlib import contextmanager
 from datetime import datetime
 
 from app.paths import ensure_user_data_dir
+from app import breeze_demographics
 
 
 DB_PATH = ensure_user_data_dir() / "espirometro.sqlite3"
@@ -129,6 +130,7 @@ def init_db():
         conn.execute('''CREATE TABLE IF NOT EXISTS import_patient_links (
             source_uid TEXT PRIMARY KEY, identity_json TEXT NOT NULL,
             patient_id INTEGER NOT NULL REFERENCES patients(id), created_at TEXT NOT NULL)''')
+        breeze_demographics.migrate(conn, DB_PATH)
 
 
 # Función: Inserta una ficha y le asigna un UUID estable de transferencia.

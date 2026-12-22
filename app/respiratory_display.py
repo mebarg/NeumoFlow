@@ -11,7 +11,7 @@ device samples, stored curves and numerical results retain their native values.
 #   driver_id: Identificador interno del controlador del espirómetro.
 # Devuelve: -1 para MiniSpir/volúmenes Winspiro, +1 para otros controladores.
 def volume_sign(driver_id):
-    return -1 if driver_id in ('mir-minispir-ii','winspiro-volume') else 1
+    return -1 if driver_id in ('mir-minispir-ii','mir-spirobank-ii','winspiro-volume') else 1
 
 
 # Función: Proyecta únicamente el signo del volumen de una curva SVC/MVV para su presentación.

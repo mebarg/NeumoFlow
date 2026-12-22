@@ -4,6 +4,7 @@ Artifact rules are engineering heuristics. A flag is a suspicion, not a diagnosi
 Timing is relative to the saved back-extrapolated T0; raw curves are never changed.
 """
 from copy import deepcopy
+from app.devices.mir_messages import display_notice
 import json
 import math
 
@@ -246,6 +247,12 @@ def metric_eligible(record, key):
 #   params: Dict de procesamiento FVC con curva, T0, límites y anotaciones de calidad.
 # Devuelve: Texto para la tabla y sus ayudas; ausencia de avisos no certifica calidad ATS/ERS.
 def quality_text(params):
+    if (params.get('device') or {}).get('driver_id') == 'mir-spirobank-ii':
+        if (params.get('mir') or {}).get('curve_status') == 'unavailable':
+            return 'Spirobank · curva no disponible · revisar captura'
+        if params['device'].get('validation') == 'bench-only':
+            return 'Spirobank · prueba de banco'
+        return 'En validación · revisar inicio, final y artefactos'
     if (params.get('device') or {}).get('driver_id') == 'mir-minispir-ii':
         from app.devices.mir_quality import text
         from app.devices.mir_messages import measurement_notice
@@ -253,7 +260,7 @@ def quality_text(params):
         notice=measurement_notice(params.get('validation_notice',''))
         return ' · '.join(filter(None,(mir_text,notice))) or 'Calidad del equipo · revisar la curva'
     if params.get('validation_notice'):
-        return params['validation_notice']
+        return display_notice(params['validation_notice'])
     if not compatible_native_quality(params):
         return 'Calidad del controlador · sin evaluación automática de NeumoFlow'
     notices = errors(params) if params.get('quality_version') == VERSION else params.get('calidad_errores', [])

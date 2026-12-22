@@ -23,3 +23,17 @@ class MirMessagesTests(unittest.TestCase):
     def test_does_not_reword_other_driver_feedback(self):
         params={'device':{'driver_id':'cpfs-d'},'warnings':['Nivel espiratorio no estable: IC y ERV no informados.']}
         self.assertEqual(measurement_warnings(params),params['warnings'])
+
+    def test_previous_device_notices_keep_warnings_in_reports(self):
+        from app.fvc_display import respiratory_validation_notices
+        from app.fvc_quality import quality_text
+        old = 'Curvas experimentales. Captura incompleta.'
+        for driver in ('cpfs-d', 'mir-minispir-ii', 'mir-spirobank-ii'):
+            params = {'device': {'driver_id': driver}, 'warnings': [old], 'validation_notice': old}
+            records = [{'included': True, 'result': params}]
+            expected = ['Curvas en validación. Captura incompleta.']
+            self.assertEqual(respiratory_validation_notices(records), expected)
+            self.assertEqual(measurement_warnings(params), expected)
+            self.assertNotIn('experimental', quality_text(params).lower())
+            self.assertEqual(params['validation_notice'], old)
+            self.assertEqual(params['warnings'], [old])

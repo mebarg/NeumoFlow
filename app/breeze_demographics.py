@@ -1,0 +1,95 @@
+"""Demografía de BreezeSuite 6.4.1 y recuperación de importaciones anteriores."""
+import base64
+from contextlib import closing
+from datetime import datetime
+import hashlib
+import json
+from pathlib import Path
+import sqlite3
+
+from app.breeze_cow import read_cow_bytes
+
+MIGRATION = 'breeze_demographics_v1'
+SEX = {1: 'M', 2: 'F'}
+# Categorías del catálogo de Breeze. El código 5 no se pudo identificar.
+ETHNICITY = {1: 'caucasian', 2: 'breeze_black', 3: 'hispanic'}
+
+
+def patient_uid(cow):
+    identity = cow.visit.get('PatientGUID') or cow.patient['PatientIDNum']
+    return 'breeze:' + hashlib.sha256(identity.encode()).hexdigest()
+
+
+def demographics(cow):
+    if cow.version != '6.4.1' or cow.patient.get('SyringeFlag'):
+        return '', ''
+    return (SEX.get(cow.patient.get('SexListID'), ''),
+            ETHNICITY.get(cow.patient.get('RaceListID'), ''))
+
+
+def _verified_values(row):
+    source = json.loads(row['source_json'])
+    if not isinstance(source, dict) or source.get('origin') != 'breeze':
+        return None
+    encoded = source['original_cow_base64']
+    if not isinstance(encoded, str) or len(encoded) > 90 * 1024 * 1024:
+        return None
+    raw = base64.b64decode(encoded, validate=True)
+    if hashlib.sha256(raw).hexdigest() != source['sha256']:
+        return None
+    cow = read_cow_bytes(raw)
+    uid = patient_uid(cow)
+    if (uid != row['transfer_uid']
+            or row['session_uid'] != uid + ':' + cow.visit['VisitDateTime']
+            or cow.patient['PatientIDNum'].strip() != (row['dni'] or '')):
+        return None
+    return demographics(cow)
+
+
+def pending_updates(conn):
+    """Sólo fichas creadas desde Breeze con fuentes verificables y concordantes."""
+    groups = {}
+    for row in conn.execute("""
+        SELECT p.id, p.dni, p.transfer_uid, p.sex, p.ethnicity,
+               s.transfer_uid AS session_uid, s.source_json
+        FROM patients p JOIN sessions s ON s.patient_id = p.id
+        WHERE p.transfer_uid LIKE 'breeze:%' AND s.transfer_uid LIKE 'breeze:%'
+          AND p.no_btps = 0 AND (coalesce(p.sex,'') = '' OR coalesce(p.ethnicity,'') = '')
+    """):
+        key = row['id'], row['sex'], row['ethnicity']
+        try:
+            values = _verified_values(row)
+        except (ValueError, TypeError, KeyError, OverflowError):
+            values = None
+        groups.setdefault(key, set()).add(values)
+
+    updates = []
+    for (pid, sex, ethnicity), pairs in groups.items():
+        if None in pairs:
+            continue
+        sexes = {s for s, _ in pairs if s}
+        ethnicities = {e for _, e in pairs if e}
+        if len(sexes) > 1 or (sex and sexes and sex not in sexes):
+            continue
+        new_sex = sex or next(iter(sexes), sex)
+        new_ethnicity = ethnicity or (ethnicities.pop() if len(ethnicities) == 1 else ethnicity)
+        if (new_sex, new_ethnicity) != (sex, ethnicity):
+            updates.append((new_sex, new_ethnicity, pid))
+    return updates
+
+
+def migrate(conn, path):
+    """Una vez por base, con respaldo anterior y marca en la misma transacción."""
+    if conn.execute('SELECT 1 FROM app_settings WHERE key=?', (MIGRATION,)).fetchone():
+        return
+    conn.execute('INSERT INTO app_settings(key,value) VALUES (?,?)', (MIGRATION, '1'))
+    updates = pending_updates(conn)
+    if not updates:
+        return
+    folder = Path(path).parent / 'backups'
+    folder.mkdir(mode=0o700, exist_ok=True)
+    backup = folder / datetime.now().strftime('antes-datos-breeze-%Y%m%d-%H%M%S-%f.sqlite3')
+    backup.touch(mode=0o600, exist_ok=False)
+    with closing(sqlite3.connect(path)) as reader, closing(sqlite3.connect(backup)) as dest:
+        reader.backup(dest)
+    conn.executemany('UPDATE patients SET sex=?, ethnicity=? WHERE id=?', updates)

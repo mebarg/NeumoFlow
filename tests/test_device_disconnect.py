@@ -172,3 +172,54 @@ class DisconnectTests(unittest.TestCase):
                 self.assertTrue(window.svc_page.zero.isEnabled())
             finally:
                 window._device_requested=False;window.close()
+
+    def test_cpfs_usb_io_error_stops_capture_and_allows_manual_recovery(self):
+        from PySide6.QtWidgets import QApplication
+        from test_report_sections import report_window
+        app = QApplication.instance() or QApplication([])
+        trace = 'Traceback (most recent call last):\nusb.core.USBError: [Errno 5] Input/Output Error'
+        for mode in ('idle', 'fvc', 'svc', 'mvv'):
+            with self.subTest(mode=mode), TemporaryDirectory() as folder, report_window(folder) as (w,sid):
+                before = [dict(row) for row in db.list_maneuvers_for_session(sid)]
+                respiratory = db.list_respiratory_measurements(sid)
+                w._usb_snapshot = ('cpfs-d',)
+                w._device_requested = True
+                w.ensure_study_device()
+                w.study_device_ready()
+                w.capture_active = mode != 'idle'
+                w._capture_page = {'svc':w.svc_page, 'mvv':w.mvv_page}.get(mode)
+                if w.capture_active:
+                    w.lock_capture_navigation(True)
+                if mode == 'fvc':
+                    w.flow_volume_chart.set_curves([[(0.,0.,0.),(1.,1.,1.)]])
+                with patch('app.main_window.QMessageBox.critical') as popup:
+                    w.study_device_failed(trace)
+                    w.measurement_thread_finished()
+                    popup.assert_not_called()
+                self.assertFalse(w.capture_active)
+                self.assertFalse(w.device_ready)
+                self.assertTrue(w.zero_button.isEnabled())
+                self.assertFalse(w.maneuver_button.isEnabled())
+                self.assertIn('Flujo cero',w.status_label.text())
+                self.assertEqual('incompleta' in w.status_label.text(),mode!='idle')
+                self.assertEqual(w.status_label.property('state'), 'error')
+                self.assertNotIn('Traceback',w.device_status_label.toolTip())
+                self.assertIn('error 5',w.device_status_label.toolTip())
+                if mode == 'fvc':
+                    self.assertEqual(w.flow_volume_chart.curves, w.study_curves)
+                w.usb_devices_detected(['cpfs-d'])
+                self.assertIsNone(w.worker)
+                w.repeat_zero()
+                self.assertIsNotNone(w.worker)
+                self.assertFalse(w.maneuver_button.isEnabled())
+                w.study_device_ready()
+                self.assertTrue(w.maneuver_button.isEnabled())
+                self.assertEqual(before,[dict(row) for row in db.list_maneuvers_for_session(sid)])
+                self.assertEqual(respiratory, db.list_respiratory_measurements(sid))
+
+    def test_usb_io_message_does_not_hide_a_later_failure(self):
+        from app.main_window import MainWindow
+        trace = 'usb.core.USBError: [Errno 5] Input/Output Error'
+        self.assertNotIn('Traceback', MainWindow._device_error_message('Traceback\n'+trace))
+        self.assertFalse(MainWindow._usb_io_failure(trace+'\nRuntimeError: No se pudo restaurar'))
+        self.assertFalse(MainWindow._usb_io_failure('OSError: [Errno 5] Input/output error'))

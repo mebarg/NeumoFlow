@@ -19,6 +19,34 @@ class ResultDisplayTests(unittest.TestCase):
     def setUpClass(cls):
         cls.qt=QApplication.instance() or QApplication([])
 
+    def test_selected_values_keep_their_rendered_color(self):
+        from PySide6.QtGui import QColor
+        from PySide6.QtWidgets import QTableWidget, QTableWidgetItem
+        from app.ui_theme import apply_theme, PhaseTableDelegate, ResultTableDelegate
+
+        for delegate in (PhaseTableDelegate, ResultTableDelegate):
+            with self.subTest(delegate=delegate.__name__):
+                table = QTableWidget(2, 2)
+                self.addCleanup(table.close)
+                apply_theme(table)
+                table.setItemDelegate(delegate(table))
+                for row in range(2):
+                    table.setItem(row, 0, QTableWidgetItem(str(row + 1)))
+                    table.setItem(row, 1, QTableWidgetItem('31'))
+                    table.item(row, 1).setForeground(QColor('#b91c1c'))
+                table.show()
+                for selected in (0, 1):
+                    table.selectRow(selected)
+                    self.qt.processEvents()
+                    for row in range(2):
+                        item = table.item(row, 1)
+                        self.assertEqual(item.isSelected(), row == selected)
+                        image = table.viewport().grab(table.visualItemRect(item)).toImage()
+                        self.assertTrue(any(image.pixelColor(x, y).red() - image.pixelColor(x, y).green() > 90
+                                            for y in range(image.height()) for x in range(image.width())))
+                        if row == selected:
+                            self.assertEqual(image.pixelColor(2, 2).name(), '#eaf5f4')
+
     def test_light_summary_and_persisted_optional_low_reference_colors(self):
         # Known reference limits test display policy, not the clinical equations.
         limits={'fvc':3.,'fev1':2.,'fev1_fvc':.7,'fef2575':1.}

@@ -31,6 +31,7 @@ class DriverDescriptor:
     sample_rate_hz: Optional[float] = None
     live: bool = True
     quality_profile: Optional[str] = None
+    can_adjust_calibration: bool = False
 
     # Función: Valida identidad, modos y frecuencia del descriptor inmutable y normaliza sus modos a
     #     frozenset.

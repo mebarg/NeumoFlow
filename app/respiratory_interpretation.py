@@ -50,7 +50,7 @@ def _svc_repeatability(records,age,value):
     groups={}
     for record in records:
         result=record['result']
-        native=(result.get('device') or {}).get('driver_id') in ('mir-minispir-ii','winspiro-volume')
+        native=(result.get('device') or {}).get('driver_id') in ('mir-minispir-ii','mir-spirobank-ii','winspiro-volume')
         measured=({'svc':result['svc']} if result.get('protocol')=='svc-single-v1' else
                   {key:result[key] for key in ('evc','ivc') if native and valid_value(result.get(key))})
         if not measured:measured={result.get('direction','evc'):result['svc']}

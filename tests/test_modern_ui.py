@@ -38,6 +38,44 @@ class ModernUiTests(TestCase):
         self.window.current_patient_id = patient
         self.window.load_study(self.study)
 
+    def test_sidebar_version_below_device(self):
+        from app import __version__
+        w = self.window
+        w._device_requested = False
+        w.measurement_thread_finished()
+        w.show()
+        for driver in ('cpfs-d', 'mir-minispir-ii', 'mir-spirobank-ii'):
+            w.driver_combo.setCurrentIndex(w.driver_combo.findData(driver))
+            self.qt.processEvents()
+            self.assertEqual(w.brand_version.text(), f'v{__version__}')
+            self.assertTrue(w.brand_version.isVisible())
+            self.assertGreater(w.brand_version.y(), w.brand_detail.geometry().bottom())
+            self.assertGreaterEqual(w.brand_version.width(), w.brand_version.sizeHint().width())
+            self.assertLess(w.brand_version.geometry().bottom(), w.new_patient_button.y())
+
+    def test_bmi_preview_and_historical_study_headers(self):
+        w = self.window
+        pid = w.current_patient_id
+        db.update_patient_anthropometrics(pid, 175, 75)
+        w.show_new_study()
+        self.assertEqual(w.study_bmi_label.text(), '24,5 kg/m²')
+        w.study_weight_input.setText('72,5')
+        self.assertEqual(w.study_bmi_label.text(), '23,7 kg/m²')
+        for invalid in ('', '0', '-1', 'nan', 'inf', 'abc'):
+            w.study_height_input.setText(invalid)
+            self.assertEqual(w.study_bmi_label.text(), '–')
+        w.study_height_input.setText('170.0')
+        self.assertEqual(w.study_bmi_label.text(), '25,1 kg/m²')
+        study = db.create_session(pid, height_cm=170, weight_kg=72.5)
+        db.update_patient_anthropometrics(pid, 180, 95)
+        for sid, expected in ((study, '25,1 kg/m²'), (self.study, '–')):
+            w.load_study(sid)
+            w.show_summary()
+            for label in (w.measurement_patient_data_label, w.svc_page.patient_data,
+                          w.mvv_page.patient_data, w.summary_patient_data_label):
+                self.assertIn('Sexo:', label.text())
+                self.assertTrue(label.text().endswith('    IMC: ' + expected), label.text())
+
     def test_fvc_divider_survives_restart_and_hidden_close_preserves_preference(self):
         w = self.window
         self.assertIsNone(db.get_setting('fvc_splitter_state'))

@@ -63,6 +63,8 @@ class HeaderPrintTests(unittest.TestCase):
         from app.report_metadata import equipment_label
         self.assertEqual(equipment_label([{'device':{'driver_id':'cpfs-d'}}]),'CPFS/D')
         self.assertEqual(equipment_label([{'device':{'driver_id':'mir-minispir-ii','name':'MIR · en validación'}}]),'MIR MiniSpir II')
+        legacy = {'device': {'driver_id': 'mir-spirobank-ii', 'name': 'MIR Spirobank II'}}
+        self.assertEqual(equipment_label([legacy]), 'MIR Spirobank II New')
         self.assertEqual(equipment_label([{}]),'No registrado')
         self.assertEqual(equipment_label([{'device':{'driver_id':'cpfs-d'}},{'device':{'driver_id':'mir-minispir-ii'}}]),'CPFS/D / MIR MiniSpir II')
 

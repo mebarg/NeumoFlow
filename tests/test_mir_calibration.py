@@ -184,6 +184,7 @@ class MirCalibrationUiTests(unittest.TestCase):
                 with patch.object(QThread, 'start'):
                     window.start_calibration_session()
                 proposal = {'coverage_complete': False, 'expiration_pct': 5.93, 'inspiration_pct': 3.21,
+                            'expiration_raw': -593, 'inspiration_raw': -321,
                             'flow_bounds_cl_s': [[0, 99], [100, 299], [300, 599], [600, 1000]],
                             'flow_bins': {direction: {'counts': [20, 40, 30, 0]} for direction in ('push', 'pull')}}
                 strokes = [{'direction': direction, 'vol_modelo': volume, 'pico': 6.26,
@@ -193,6 +194,7 @@ class MirCalibrationUiTests(unittest.TestCase):
                     window.calibration_stroke_finished(stroke)
 
                 self.assertFalse(window.calibration_save_button.isEnabled())
+                self.assertIn('esp -5.93% · ins -3.21%', window.calibration_result_label.text())
                 self.assertIn('Falta completar espiración a 6–10 L/s · inspiración a 6–10 L/s',
                               window.calibration_result_label.text())
                 strokes[-1]['calibration_proposal'] = dict(proposal, coverage_complete=True,
@@ -235,6 +237,12 @@ class MirCalibrationUiTests(unittest.TestCase):
                     calculate.assert_not_called(); save.assert_not_called()
                 self.assertEqual(window.calibration_table.item(0, 5).text(), '+5%')
                 self.assertIn('3.150', window.calibration_result_label.text())
+                window.calibration_strokes = [dict(window.calibration_strokes[0], vol_modelo=v)
+                                              for v in (-2.90, 2.92, -2.91, 3.09)]
+                window.refresh_calibration_table()
+                errors = [window.calibration_table.item(row, 5) for row in range(4)]
+                self.assertEqual([item.text() for item in errors], ['-3,33%', '-2,67%', '-3%', '+3%'])
+                self.assertEqual([bool(item.toolTip()) for item in errors], [True, False, False, False])
                 with patch.object(QThread, 'start'):
                     window.start_calibration_session()
                 self.assertEqual(window.calibration_worker.environment,

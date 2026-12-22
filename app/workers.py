@@ -317,20 +317,24 @@ class CalibrationSessionWorker(QObject):
                 self.status.emit('Captura continua activa')
                 stroke = driver.capture_calibration_stroke(lambda: self._shutdown or self._apply_requested.is_set(), self.progress.emit)
                 self.stroke_finished.emit(stroke)
+                if (driver.descriptor.calibration_profile == 'mir-verification'
+                        and driver.verification is not None and not driver.verification.active):
+                    self.status.emit('Captura MIR finalizada')
+                    break
                 if (stroke and driver.descriptor.calibration_profile == 'mir-verification'
                         and driver.verification is not None and driver.verification.verification_complete()):
                     self.status.emit('Verificación completada · captura finalizada automáticamente')
                     break
                 if not self._shutdown:
                     self.status.emit('Calibracion lista')
-        except Exception:
+        except Exception as exc:
             error = traceback.format_exc()
             if recording is not None:
                 try:
                     recording.event('error', traceback=error)
                 except OSError:
                     pass
-            self.failed.emit(error)
+            self.failed.emit(str(exc) if isinstance(exc, DeviceDisconnectedError) else error)
         finally:
             if driver is not None:
                 try:

@@ -84,7 +84,9 @@ class SpirometryReportRenderer:
                 painter.setPen(QColor('#111827'))
                 painter.drawText(QRectF(lx+self._u(20),y,self._u(50),self._u(16)),Qt.AlignLeft,legend['label'])
             y+=self._u(20)
-            note='Tabla: resumen de las maniobras incluidas. Curvas: mayor '+entry['kind'].upper()+' por fase.'
+            note='Se muestra la curva de mayor '+entry['kind'].upper()+' por fase entre las maniobras incluidas.'
+            if 'Spirobank' in (entry.get('footer') or {}).get('equipment', ''):
+                note += ' Espiración hacia arriba e inspiración hacia abajo.'
             painter.setFont(QFont(painter.font().family(),8))
             note_height=painter.boundingRect(QRectF(x,0,width,self._u(200)),Qt.TextWordWrap,note).height()
             image=entry['image']

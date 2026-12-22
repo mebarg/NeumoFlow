@@ -1,4 +1,4 @@
-"""Experimental MIR syringe verification and transactional coefficient adjustment.
+"""MIR syringe verification and transactional coefficient adjustment.
 
 A1/A3 are completed stroke volumes, not FVC curve-download packets. The
 adjustment mode follows the captured zero-first acquisition, with a durable
@@ -32,6 +32,11 @@ def verification_result(strokes, target):
     return result
 
 
+def verification_volume_ok(volume_l):
+    """Límites inclusivos para la jeringa MIR de 3 L."""
+    return 2.91 <= abs(volume_l) <= 3.09
+
+
 # Función: Comprueba cobertura de sentidos, volumen, duración, variación y pico de flujo de la
 #     verificación de jeringa.
 # Parámetros:
@@ -42,7 +47,7 @@ def verification_result(strokes, target):
 def verification_quality(strokes, target=3.0):
     result = verification_result(strokes, target)
     completed = [stroke for stroke in strokes if stroke.get('calibration_accepted', True)]
-    volumes_ok = all(2.91 <= abs(stroke['vol_modelo']) <= 3.09 for stroke in completed)
+    volumes_ok = all(verification_volume_ok(stroke['vol_modelo']) for stroke in completed)
     durations = [stroke['duracion'] for stroke in completed]
     durations_ok = bool(durations) and all(.5 <= duration <= 6 for duration in durations)
     peaks = [stroke['pico'] for stroke in completed]
@@ -104,6 +109,9 @@ class MirSyringeVerification:
         self.stroke_started = {}
         self.coefficients = {}
         self.adjust = (environment or {}).get('mode') == 'mir-adjust'
+        if self.adjust and (not driver.descriptor.can_adjust_calibration
+                            or not callable(getattr(driver.transport, 'write_calibration', None))):
+            raise MirProtocolError('Ajuste de coeficientes pendiente de validación para este equipo')
         self.needs_restore = self.committed = False
         self.proposal = None
         self.accumulator = None
@@ -222,6 +230,10 @@ class MirSyringeVerification:
             if tag in (0xff, 0x06):
                 continue
             if (tag, word) == (0x04, 0):
+                if d.native_verification_end:
+                    d._record('verification_device_end', incomplete_strokes={k:len(v) for k,v in self.curves.items()})
+                    self.stop()
+                    return None
                 raise MirProtocolError('El MiniSpir II finalizó la captura de jeringa (04).')
             calibration_stroke = None
             if self.accumulator is not None:

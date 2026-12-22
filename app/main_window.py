@@ -12,11 +12,12 @@ from app.about import about_html
 from app import report_signature
 from app.fvc_display import validation_notices, display_curves, respiratory_validation_notices
 from app.respiratory_display import volume_time_curve as respiratory_display_curve, volume_sign
-from app.report_metadata import equipment_label
+from app.report_metadata import equipment_label, SPIROBANK_EXTRA, spirobank_number
 from app import __version__
-from app.number_format import format_percent
+from app.number_format import format_bmi, format_percent
 from app.patient_model import PatientModel
 from app.devices.discovery import USBDiscoveryThread
+from app.devices.mir_messages import display_notice
 from app.fvc_quality import (processing as quality_processing, quality_text, metric_eligible, plot_regions, visible_notices)
 from datetime import datetime
 
@@ -69,7 +70,7 @@ from app.workers import CalibrationSessionWorker, StudySessionWorker
 from app.interpretation import generate_report
 from app.ui_icons import set_button_icon, refresh_button_icon
 from app.branding import APP_NAME, app_icon
-from app.ui_theme import PatientStudyLink, PhaseSelector, StatusLabel, PhaseTableDelegate, apply_theme, role, repolish, file_dialog, install_dialog_theme
+from app.ui_theme import PatientStudyLink, PhaseSelector, StatusLabel, PhaseTableDelegate, ResultTableDelegate, apply_theme, role, repolish, file_dialog, install_dialog_theme
 
 
 class MainWindow(QMainWindow):
@@ -123,6 +124,7 @@ class MainWindow(QMainWindow):
         self._last_quality_ready = {}
 
         db.init_db()
+        self.spirobank_bt = sys.platform.startswith(('linux', 'win32')) and db.get_setting('spirobank_transport', 'usb') == 'bluetooth'
         self.driver_id = db.get_setting(DEVICE_SETTING, DEFAULT_DRIVER) or DEFAULT_DRIVER
         self._build_ui()
         self.sync_driver_ui()
@@ -167,6 +169,7 @@ class MainWindow(QMainWindow):
     def usb_devices_detected(self,devices,force=False):
         if self._usb_closing or getattr(self, '_usb_diagnostic_active', False):return
         devices=tuple(devices);self._usb_snapshot=devices
+        if self.using_bluetooth():return
         if self.capture_active or self.calibration_worker is not None:return
         target=self.driver_id if devices.count(self.driver_id)==1 else devices[0] if len(devices)==1 else None
         if target is None:
@@ -307,6 +310,10 @@ class MainWindow(QMainWindow):
         brand_detail.setWordWrap(True)
         brand_detail.setObjectName("brandDetail")
         brand_text.addWidget(brand_detail)
+        self.brand_version = QLabel(f"v{__version__}")
+        self.brand_version.setObjectName("brandVersion")
+        self.brand_version.setAccessibleName(f"Versión de NeumoFlow {__version__}")
+        brand_text.addWidget(self.brand_version)
         brand_row.addLayout(brand_text)
         navigation.addLayout(brand_row)
         navigation.addSpacing(24)
@@ -420,19 +427,20 @@ class MainWindow(QMainWindow):
     #   Sin parámetros explícitos; utiliza el estado del objeto.
     # Devuelve: None; refleja estado, no abre ni prepara USB.
     def update_device_indicator(self):
+        link = 'Bluetooth' if self.using_bluetooth() else 'USB'
         issue = getattr(self, '_connection_issue', '')
         if self.calibration_worker is not None:
             text, state = 'Calibración en curso', 'busy'
         elif issue:
             text, state = issue, 'offline'
         elif self.capture_active:
-            text, state = 'Conectado por USB · Capturando', 'ready'
+            text, state = f'Conectado por {link} · Capturando', 'ready'
         elif self.device_ready:
-            text, state = 'Conectado por USB · Listo', 'ready'
+            text, state = f'Conectado por {link} · Listo', 'ready'
         elif self.worker is not None:
             text, state = ('Preparando conexión…' if self._device_requested else 'Cerrando conexión…'), 'busy'
         else:
-            text, state = ('Equipo detectado' if self._usb_snapshot.count(self.driver_id)==1 else 'Sin conexión activa'), 'idle'
+            text, state = ('Equipo detectado' if not self.using_bluetooth() and self._usb_snapshot.count(self.driver_id)==1 else 'Sin conexión activa'), 'idle'
         self.device_status_label.setText(text)
         self.device_status_label.setProperty('state', state)
         repolish(self.device_status_label)
@@ -654,8 +662,15 @@ class MainWindow(QMainWindow):
         layout.addLayout(buttons)
         return root
 
-    # Función: Crea el formulario común de alta/edición, con etnia sin declarar y modo de prueba de
-    #     jeringa explícitos.
+    @staticmethod
+    def _ethnicity_combo():
+        combo = QComboBox()
+        combo.addItem('Sin declarar', '')
+        for key, (label, _) in ETHNICITY_LABELS.items():
+            combo.addItem(label, key)
+        return combo
+
+    # Función: Crea el formulario común de alta y edición de pacientes.
     # Parámetros:
     #   Sin parámetros explícitos; utiliza el estado del objeto.
     # Devuelve: QWidget raíz del formulario.
@@ -677,18 +692,17 @@ class MainWindow(QMainWindow):
         self.sex_input.addItem("", "")
         self.sex_input.addItem("Femenino", "F")
         self.sex_input.addItem("Masculino", "M")
-        self.ethnicity_input = QComboBox()
-        self.ethnicity_input.addItem('Sin declarar','')
-        for key, (label, _value) in ETHNICITY_LABELS.items():
-            self.ethnicity_input.addItem(label, key)
-        self.ethnicity_input.setCurrentIndex(0)
+        self.ethnicity_input = self._ethnicity_combo()
+        self.ethnicity_hint = role(QLabel('Valor predeterminado. Revisalo antes de guardar.'), 'muted')
+        self.ethnicity_hint.hide()
+        self.ethnicity_input.activated.connect(self.ethnicity_hint.hide)
         for widget, width in (
             (self.last_name_input, 260),
             (self.first_name_input, 260),
             (self.dni_input, 120),
             (self.birth_date_input, 120),
             (self.sex_input, 140),
-            (self.ethnicity_input, 220),
+            (self.ethnicity_input, 280),
         ):
             widget.setFixedWidth(width)
         form.addRow("Apellido", self.last_name_input)
@@ -697,6 +711,7 @@ class MainWindow(QMainWindow):
         form.addRow("Fecha nacimiento", self.birth_date_input)
         form.addRow("Sexo", self.sex_input)
         form.addRow("Etnia (GLI / NHANES)", self.ethnicity_input)
+        form.addRow("", self.ethnicity_hint)
         self.patient_no_btps = QCheckBox("Sin corrección BTPS (estudio de jeringa)")
         form.addRow(self.patient_no_btps)
         layout.addWidget(self.patient_form_box)
@@ -771,6 +786,10 @@ class MainWindow(QMainWindow):
         form.addRow("Edad", self.study_age_label)
         form.addRow("Peso kg", self.study_weight_input)
         form.addRow("Altura cm", self.study_height_input)
+        self.study_bmi_label = QLabel("–")
+        form.addRow("IMC", self.study_bmi_label)
+        self.study_weight_input.textChanged.connect(self.update_study_bmi)
+        self.study_height_input.textChanged.connect(self.update_study_bmi)
         box_layout.addLayout(form)
         layout.addWidget(box)
 
@@ -879,7 +898,7 @@ class MainWindow(QMainWindow):
         self.maneuver_details_button.toggled.connect(lambda checked:self.set_fvc_table_view('full' if checked else 'compact'))
         result_header.addWidget(self.maneuver_details_button)
         result_layout.addLayout(result_header)
-        self.maneuver_table = QTableWidget(0, 18)
+        self.maneuver_table = QTableWidget(0, 18 + len(SPIROBANK_EXTRA))
         self.maneuver_table.setObjectName("maneuverTable")
         self.maneuver_table.setItemDelegate(PhaseTableDelegate(self.maneuver_table))
         self._set_light_result_palette(self.maneuver_table)
@@ -887,6 +906,7 @@ class MainWindow(QMainWindow):
             "ID", "Hora", "Incluir", "Imprimir", "FVC (L)", "FVC %", "FVC z",
             "FEV1 (L)", "FEV1 %", "FEV1 z", "FEV1/FVC", "Rel z",
             "FEF 25–75", "FEF %", "FEF z", "PEF (L/s)", "Duración (s)", "Calidad",
+            *(f"{name} ({unit})" for _, name, unit in SPIROBANK_EXTRA),
         ])
         self.maneuver_table.setColumnHidden(0, True)
         self.maneuver_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
@@ -896,7 +916,13 @@ class MainWindow(QMainWindow):
         self.maneuver_table.verticalHeader().setVisible(False)
         self.maneuver_table.verticalHeader().setDefaultSectionSize(33)
         self.maneuver_table.horizontalHeader().setSectionResizeMode(QHeaderView.Fixed)
-        self.maneuver_table.horizontalHeader().setSectionResizeMode(17, QHeaderView.Stretch)
+        table_header = self.maneuver_table.horizontalHeader()
+        # Keep the logical index used by existing quality and review actions.
+        table_header.moveSection(17, table_header.count() - 1)
+        table_header.setSectionResizeMode(17, QHeaderView.Stretch)
+        for col in range(18, table_header.count()):
+            label = self.maneuver_table.horizontalHeaderItem(col).text()
+            self.maneuver_table.setColumnWidth(col, max(88, table_header.fontMetrics().horizontalAdvance(label) + 22))
         for col, width in {1:96, 2:58, 3:66, 4:84, 5:72, 6:65, 7:84, 8:72, 9:65,
                            10:92, 11:65, 12:88, 13:90, 14:65, 15:90, 16:90}.items():
             self.maneuver_table.setColumnWidth(col, width)
@@ -951,6 +977,13 @@ class MainWindow(QMainWindow):
         self.elapsed_timer.timeout.connect(self.update_elapsed_time)
         return root
 
+    @staticmethod
+    def _spirobank_cells(params, driver_id):
+        if driver_id != 'mir-spirobank-ii':
+            return [''] * len(SPIROBANK_EXTRA)
+        return [spirobank_number(params.get(key), unit) or '–'
+                for key, _, unit in SPIROBANK_EXTRA]
+
     # Función: Aplica columnas compactas/ampliadas y recalcula el número de maniobras de la fase sin
     #     ocultar las otras curvas ni cambiar inclusión.
     # Parámetros:
@@ -963,13 +996,24 @@ class MainWindow(QMainWindow):
         for column in (5,8):self.maneuver_table.setColumnHidden(column,False)
         for column in (6, 9, 11, 12, 13, 14, 16):
             self.maneuver_table.setColumnHidden(column, not expanded)
+        has_spirobank = False
         count = 0
         for row in range(self.maneuver_table.rowCount()):
             maneuver = self._row_is_maneuver(row)
+            if maneuver and self.maneuver_table.item(row, 0).data(Qt.UserRole) == 'mir-spirobank-ii':
+                has_spirobank = True
             phase = self._phase_for_row(row) if maneuver else None
             if maneuver and phase == self.current_phase:
                 count += 1
             self.maneuver_table.setRowHidden(row, False)
+        for col in range(18, self.maneuver_table.columnCount()):
+            self.maneuver_table.setColumnHidden(col, not (expanded and has_spirobank))
+        header = self.maneuver_table.horizontalHeader()
+        if expanded and has_spirobank:
+            header.setSectionResizeMode(17, QHeaderView.Fixed)
+            self.maneuver_table.setColumnWidth(17, 325)
+        else:
+            header.setSectionResizeMode(17, QHeaderView.Stretch)
         self.maneuver_count_label.setText(f"{count} {self.current_phase.upper()} registradas")
 
     # Función: Actualiza acciones y resalta la fila/curva elegida cuando no está rellenando tabla ni
@@ -1022,6 +1066,7 @@ class MainWindow(QMainWindow):
         layout.setSpacing(8)
 
         self.summary_table = QTableWidget(0, 9)
+        self.summary_table.setItemDelegate(ResultTableDelegate(self.summary_table))
         self._set_light_result_palette(self.summary_table)
         self.summary_table.setHorizontalHeaderLabels(
             ["Parametro", "Predicho", "PRE", "PRE % teo", "PRE z", "POST", "POST % teo", "POST z", "% cambio"]
@@ -1149,7 +1194,7 @@ class MainWindow(QMainWindow):
 
         inputs = QHBoxLayout()
         self.calibration_mir_mode = QComboBox()
-        self.calibration_mir_mode.addItem('Ajustar calibración MIR (experimental)', 'mir-adjust')
+        self.calibration_mir_mode.addItem('Ajustar calibración MIR', 'mir-adjust')
         self.calibration_mir_mode.addItem('Sólo verificar · conservar coeficientes', 'mir-verification')
         self.calibration_mir_mode.currentIndexChanged.connect(self.reset_calibration)
         self.calibration_mir_mode.currentIndexChanged.connect(self.sync_driver_ui)
@@ -1228,6 +1273,23 @@ class MainWindow(QMainWindow):
         self.driver_combo.setCurrentIndex(current)
         self.driver_combo.currentIndexChanged.connect(self.change_driver)
         device_layout.addWidget(self.driver_combo)
+        self.transport_combo = QComboBox()
+        self.transport_combo.setAccessibleName('Conexión del Spirobank')
+        self.transport_combo.addItem('USB · Mediciones y calibración', 'usb')
+        self.transport_combo.addItem('Bluetooth · Mediciones y verificación', 'bluetooth')
+        self.transport_combo.setCurrentIndex(int(self.spirobank_bt))
+        self.transport_combo.currentIndexChanged.connect(self.change_transport)
+        device_layout.addWidget(self.transport_combo)
+        self.spp_selection = db.get_setting('spirobank_windows_spp', '') or ''
+        self.spp_combo = QComboBox()
+        self.spp_combo.setAccessibleName('Puerto COM saliente de MIR DEVICE')
+        self.spp_combo.currentIndexChanged.connect(self.change_spp_port)
+        self.spp_refresh = QPushButton('Actualizar puertos')
+        self.spp_refresh.clicked.connect(self.refresh_spp_ports)
+        ports = QHBoxLayout()
+        ports.addWidget(self.spp_combo, 1)
+        ports.addWidget(self.spp_refresh)
+        device_layout.addLayout(ports)
         self.driver_image = QLabel()
         self.driver_image.setObjectName('selectedSpirometerImage')
         self.driver_image.setFixedSize(400, 260)
@@ -1255,6 +1317,19 @@ class MainWindow(QMainWindow):
         table_view_row.addWidget(self.fvc_table_view_combo)
         table_view_row.addStretch()
         fvc_layout.addLayout(table_view_row)
+        ethnicity_row = QHBoxLayout()
+        ethnicity_label = QLabel("Etnia predeterminada para nuevos pacientes")
+        self.default_ethnicity_combo = self._ethnicity_combo()
+        self.default_ethnicity_combo.setProperty('referenceSelector', True)
+        ethnicity_label.setBuddy(self.default_ethnicity_combo)
+        saved = db.get_setting('default_patient_ethnicity', '')
+        self.default_ethnicity_combo.setCurrentIndex(max(0, self.default_ethnicity_combo.findData(saved)))
+        self.default_ethnicity_combo.currentIndexChanged.connect(
+            lambda _: db.set_setting('default_patient_ethnicity', self.default_ethnicity_combo.currentData()))
+        ethnicity_row.addWidget(ethnicity_label)
+        ethnicity_row.addWidget(self.default_ethnicity_combo)
+        ethnicity_row.addStretch()
+        fvc_layout.addLayout(ethnicity_row)
         self.fvc_red_values = QCheckBox("Mostrar en rojo los valores por debajo del límite normal")
         self.fvc_red_values.setChecked(db.get_setting('fvc_red_abnormal', '0') == '1')
         self.fvc_red_values.toggled.connect(self.save_fvc_display_settings)
@@ -1499,6 +1574,13 @@ class MainWindow(QMainWindow):
     #   Sin parámetros explícitos; utiliza el estado del objeto.
     # Devuelve: None; no abre USB por sí misma.
     def sync_driver_ui(self):
+        show_transport = sys.platform.startswith(('linux', 'win32')) and self.driver_id == 'mir-spirobank-ii'
+        self.transport_combo.setVisible(show_transport)
+        show_spp = sys.platform == 'win32' and self.using_bluetooth()
+        self.spp_combo.setVisible(show_spp)
+        self.spp_refresh.setVisible(show_spp)
+        if show_spp and not self.spp_combo.count():
+            self.refresh_spp_ports()
         descriptor = self.selected_driver()
         self.usb_diagnostic_button.setVisible(sys.platform == 'win32' and self.driver_id == 'cpfs-d')
         name = descriptor.name if descriptor else 'Controlador no disponible'
@@ -1516,7 +1598,15 @@ class MainWindow(QMainWindow):
         self.device_title.setText(name)
         can_calibrate = descriptor is not None and descriptor.calibration_profile in ('cpfs', 'mir-verification')
         mir_verification = descriptor is not None and descriptor.calibration_profile == 'mir-verification'
-        mir_adjust = mir_verification and self.calibration_mir_mode.currentData() == 'mir-adjust'
+        allow_adjust = bool(not self.using_bluetooth() and mir_verification and descriptor.can_adjust_calibration)
+        self.calibration_mir_mode.model().item(0).setEnabled(allow_adjust)
+        entering_spirobank = (self.driver_id == 'mir-spirobank-ii' and
+                              getattr(self, '_calibration_ui_driver', None) != self.driver_id)
+        if mir_verification and (not allow_adjust or entering_spirobank) and self.calibration_mir_mode.currentData() == 'mir-adjust':
+            previous = self.calibration_mir_mode.blockSignals(True)
+            self.calibration_mir_mode.setCurrentIndex(1)
+            self.calibration_mir_mode.blockSignals(previous)
+        mir_adjust = allow_adjust and self.calibration_mir_mode.currentData() == 'mir-adjust'
         self.calibration_mir_mode.setVisible(mir_verification)
         self.calibration_mir_mode.setEnabled(self.calibration_worker is None)
         self.calibration_start_button.setText('Iniciar ajuste MIR' if mir_adjust else 'Iniciar verificación MIR' if mir_verification else 'Iniciar calibracion')
@@ -1532,31 +1622,102 @@ class MainWindow(QMainWindow):
             widget.setEnabled(not mir_verification)
         for widget in self.calibration_environment_widgets:
             widget.setVisible(not mir_verification)
+        stroke_hint = (
+            'El Spirobank confirma cada volumen al invertir el sentido. Después del tercer ciclo, '
+            'hacé un recorrido adicional para confirmar el anterior. '
+            if self.driver_id == 'mir-spirobank-ii' else
+            'Esperá a que aparezca cada volumen en la tabla. '
+        )
         self.calibration_help.setText(
-            ('MIR · Ajuste experimental: se respaldan los coeficientes anteriores y se miden recorridos sin corrección. '
+            ('MIR · El ajuste guarda los coeficientes anteriores y mide los recorridos sin corrección. '
              'Cancelar restaura los anteriores. Aplicar escribe y comprueba por lectura los nuevos. '
              'Mantené conectado el equipo hasta finalizar. ' if mir_adjust else
-             'MIR · Verificación experimental con los coeficientes actuales. ') +
+             'MIR · Verificación con los coeficientes actuales. ') +
             'Usá la turbina reutilizable y una jeringa de 3 L. '
-            'Hacé recorridos completos de ida y vuelta, lentos, medios y rápidos. Esperá a que aparezca cada volumen en la tabla. '
+            'Hacé recorridos completos de ida y vuelta, lentos, medios y rápidos. ' + stroke_hint +
             'Los datos se registran automáticamente. No se certifica la calibración clínica. '
             'Los campos ambientales no se aplican; la curva es una vista preliminar.' if mir_verification else '')
         if getattr(self, '_calibration_ui_driver', None) != self.driver_id:
             self._calibration_ui_driver = self.driver_id
             self.reset_calibration()
+        if self.using_bluetooth():
+            self.calibration_help.setText('Bluetooth · Solo verificación. Ajuste disponible por USB. ' + self.calibration_help.text())
+            self.calibration_mir_mode.setEnabled(False)
         self.calibration_start_button.setEnabled(can_calibrate and self.calibration_worker is None)
         if descriptor:
             modes = ', '.join(mode.upper() for mode in ('fvc', 'svc', 'mvv') if mode in descriptor.modes)
-            self.driver_description.setText(f'{name} · Mediciones disponibles: {modes}. '
-                + ('Calibración y verificación MIR con jeringa experimentales.' if mir_verification else
-                   'Calibración con jeringa disponible.' if can_calibrate else
-                   'Este controlador no ofrece calibración con jeringa en esta pantalla.'))
+            if show_transport:
+                help_text = (
+                    f'<b>Mediciones</b> ({modes}) por Bluetooth o USB.<br>'
+                    '<b>Verificación con jeringa de 3 L</b> por Bluetooth o USB, sin cambiar los coeficientes.<br>'
+                    '<b>Ajuste de calibración</b> solo por USB. Conectá el cable y seleccioná USB antes de ajustar.'
+                )
+                if show_spp:
+                    help_text += ('<br>Emparejá <b>MIR DEVICE</b> en Windows. En Más opciones de Bluetooth → '
+                                  'Puertos COM, buscá el puerto saliente de MIR DEVICE y seleccionalo arriba.')
+                elif self.using_bluetooth():
+                    help_text += '<br>Para usar Bluetooth, emparejá un único <b>MIR DEVICE</b> en Linux.'
+                self.driver_description.setText(help_text + '<br>Las funciones MIR están en validación.')
+            else:
+                self.driver_description.setText(f'{name} · Mediciones disponibles: {modes}. '
+                    + ('Calibración y verificación MIR con jeringa de 3 L.' if allow_adjust else
+                       'Verificación MIR con jeringa de 3 L.' if mir_verification else
+                       'Calibración con jeringa disponible.' if can_calibrate else
+                       'Este controlador no ofrece calibración con jeringa en esta pantalla.'))
         else:
             self.driver_description.setText('El controlador guardado no está instalado. Seleccioná un espirómetro disponible.')
         self.zero_button.setEnabled(bool(descriptor and descriptor.can_zero) and not self.capture_active)
         self.show_calibration_notice()
         for page in (self.svc_page, self.mvv_page):
             page.sync()
+
+    def refresh_spp_ports(self):
+        from app.devices.mir_bluetooth import windows_spp_ports
+        try:
+            ports = windows_spp_ports()
+        except OSError:
+            ports = {}
+        with QSignalBlocker(self.spp_combo):
+            self.spp_combo.clear()
+            self.spp_combo.addItem('Seleccioná el COM saliente de MIR DEVICE' if ports else
+                                   'Sin puertos Bluetooth disponibles', '')
+            for name, hwid in ports.items():
+                self.spp_combo.addItem(name, name + '|' + hwid)
+            self.spp_combo.setCurrentIndex(max(0, self.spp_combo.findData(self.spp_selection)))
+
+    def change_spp_port(self, index):
+        if self.capture_active or self.worker is not None or self.calibration_worker is not None:
+            self.refresh_spp_ports()
+            QMessageBox.information(self, 'Conexión', 'Cerrá la conexión activa antes de cambiar el puerto.')
+            return
+        self.spp_selection = self.spp_combo.currentData() or ''
+        db.set_setting('spirobank_windows_spp', self.spp_selection)
+        self._connection_issue = ''
+        self.update_device_indicator()
+
+    def bluetooth_factory(self):
+        from app.devices.mir_bluetooth import bluetooth_driver, windows_bluetooth_driver
+        if sys.platform == 'win32':
+            from functools import partial
+            return partial(windows_bluetooth_driver, self.spp_combo.currentData() or '')
+        return bluetooth_driver
+
+    def using_bluetooth(self):
+        return self.driver_id == 'mir-spirobank-ii' and self.spirobank_bt
+
+    def change_transport(self, index):
+        if self.capture_active or self.worker is not None or self.calibration_worker is not None:
+            with QSignalBlocker(self.transport_combo):
+                self.transport_combo.setCurrentIndex(int(self.spirobank_bt))
+            QMessageBox.information(self, 'Conexión', 'Cerrá la conexión activa antes de cambiar el transporte.')
+            return
+        self.spirobank_bt = self.transport_combo.currentData() == 'bluetooth'
+        db.set_setting('spirobank_transport', self.transport_combo.currentData())
+        self._usb_pending_driver = self._usb_last_attempt = None
+        self._connection_issue = ''
+        self.device_ready = False
+        self.sync_driver_ui()
+        self.update_device_indicator()
 
     # Función: Cambia y persiste el driver elegido solo cuando no hay captura, conexión o
     #     calibración activa; de lo contrario restaura el combo.
@@ -1829,6 +1990,8 @@ class MainWindow(QMainWindow):
     #   Sin parámetros explícitos; utiliza el estado del objeto.
     # Devuelve: None; errores de requisitos se informan sin iniciar hardware.
     def start_calibration_session(self):
+        if self.using_bluetooth() and self.calibration_mir_mode.currentData() != 'mir-verification':
+            return
         descriptor = self.selected_driver()
         if descriptor is None or descriptor.calibration_profile not in ('cpfs', 'mir-verification'):
             QMessageBox.information(self, 'Calibración', 'El controlador seleccionado no admite este procedimiento de calibración.')
@@ -1836,7 +1999,7 @@ class MainWindow(QMainWindow):
         if self.calibration_worker is not None:
             return
         if descriptor.calibration_profile == 'mir-verification' and self._mir_calibration_target() != 3.0:
-            QMessageBox.warning(self, 'Verificación MIR', 'Este perfil experimental admite la jeringa de 3 L de las capturas de referencia.')
+            QMessageBox.warning(self, 'Verificación MIR', 'Para verificar este equipo, usá una jeringa de 3 L.')
             return
         if self.worker is not None:
             self._pending_calibration_start = True
@@ -1855,7 +2018,11 @@ class MainWindow(QMainWindow):
         if descriptor.calibration_profile == 'mir-verification':
             environment = {'syringe_volume_L': self._mir_calibration_target(),
                            'mode': self.calibration_mir_mode.currentData(), 'host_btps_applied': False}
-        self.calibration_worker = CalibrationSessionWorker(environment=environment, driver_id=self.driver_id)
+        if self.using_bluetooth():
+            self.calibration_worker = CalibrationSessionWorker(environment=environment, driver_id=self.driver_id,
+                                                               driver_factory=self.bluetooth_factory())
+        else:
+            self.calibration_worker = CalibrationSessionWorker(environment=environment, driver_id=self.driver_id)
         self.calibration_worker.moveToThread(self.calibration_thread)
         self.calibration_thread.started.connect(self.calibration_worker.run)
         self.calibration_worker.status.connect(self.calibration_status_label.setText)
@@ -1896,13 +2063,13 @@ class MainWindow(QMainWindow):
     # Función: Presenta las correcciones MIR confirmadas por lectura y deja pendiente su
     #     verificación de volumen y reconexión.
     # Parámetros:
-    #   info: Dict de propuesta aplicada con expiration_pct e inspiration_pct.
+    #   info: Dict de propuesta aplicada con coeficientes leídos en centésimas de porcentaje.
     # Devuelve: None; deshabilita otra aplicación inmediata.
     def calibration_device_applied(self, info):
         self.calibration_status_label.setText('Correcciones MIR aplicadas')
         self.calibration_result_label.setText(
-            f"MIR · Correcciones aplicadas y comprobadas por lectura: esp {format_percent(info['expiration_pct'])}% · "
-            f"ins {format_percent(info['inspiration_pct'])}%. Falta verificar los volúmenes y la persistencia al reconectar el equipo.")
+            f"MIR · Correcciones aplicadas y comprobadas por lectura: esp {info['expiration_raw']/100:+.2f}% · "
+            f"ins {info['inspiration_raw']/100:+.2f}%. Falta verificar los volúmenes y la persistencia al reconectar el equipo.")
         self.calibration_save_button.setEnabled(False)
 
     # Función: Conserva la ruta de auditoría y la presenta como ayuda sin sobrescribir estados
@@ -1998,6 +2165,10 @@ class MainWindow(QMainWindow):
         self.calibration_worker = None
         self.calibration_thread = None
         self.sync_driver_ui()
+        if (self.calibration_status_label.text() == 'Captura MIR finalizada'
+                and self.calibration_mir_mode.currentData() == 'mir-adjust'):
+            self.refresh_calibration_result()
+            self.calibration_status_label.setText('Ajuste finalizado sin aplicar · coeficientes anteriores restaurados')
         self.update_device_indicator()
         for page in (self.svc_page,self.mvv_page):
             page.sync()
@@ -2034,27 +2205,33 @@ class MainWindow(QMainWindow):
     #   Sin parámetros explícitos; utiliza el estado del objeto.
     # Devuelve: None; no reescribe las muestras de los golpes.
     def refresh_calibration_table(self):
+        from app.devices.mir_calibration import verification_volume_ok
+
+        descriptor = self.selected_driver()
+        mir = descriptor is not None and descriptor.calibration_profile == 'mir-verification'
+        target = self._mir_calibration_target() if mir else None
+        verifying = target == 3 and self.calibration_mir_mode.currentData() == 'mir-verification'
         self.calibration_table.setRowCount(len(self.calibration_strokes))
         for row, stroke in enumerate(self.calibration_strokes):
+            volume = stroke['vol_modelo']
+            error_text = ''
+            if target:
+                error_pct = (abs(volume) / target - 1) * 100
+                error_text = f'{error_pct:+.2f}'.rstrip('0').rstrip('.').replace('.', ',') + '%'
             values = [
                 str(row + 1),
                 stroke["direction"].upper(),
-                f"{stroke['vol_modelo']:+.3f}",
+                f"{volume:+.3f}",
                 f"{stroke['pico']:.2f}",
                 f"{stroke['duracion']:.2f}",
-                (f"{format_percent((abs(stroke['vol_modelo']) / self._mir_calibration_target() - 1) * 100,signed=True)}%"
-                 if self.selected_driver().calibration_profile == 'mir-verification' and self._mir_calibration_target() else ''),
+                error_text,
             ]
             for col, value in enumerate(values):
                 item = QTableWidgetItem(value)
-                if (self.selected_driver().calibration_profile == 'mir-verification'
-                        and self.calibration_mir_mode.currentData() == 'mir-verification'
-                        and self._mir_calibration_target()):
-                    error_pct = (abs(stroke['vol_modelo']) / self._mir_calibration_target() - 1) * 100
-                    if abs(error_pct) > 3:
-                        item.setBackground(QColor('#fee2e2'))
-                        item.setForeground(QColor('#b91c1c'))
-                        item.setToolTip('Fuera del límite de verificación de ±3 %. Repetí esta maniobra.')
+                if verifying and not verification_volume_ok(volume):
+                    item.setBackground(QColor('#fee2e2'))
+                    item.setForeground(QColor('#b91c1c'))
+                    item.setToolTip('Fuera del límite de verificación de ±3 %. Repetí esta maniobra.')
                 self.calibration_table.setItem(row, col, item)
         self.calibration_chart.set_curves([stroke["curva"] for stroke in self.calibration_strokes if stroke.get("curva")])
 
@@ -2113,15 +2290,15 @@ class MainWindow(QMainWindow):
                              (f" · promedio {stats['mean_l']:.3f} L" if stats['count'] else ''))
             info = getattr(self, 'calibration_info', None)
             if info:
-                parts.append(f"Correcciones leídas: esp {format_percent(info['expiration_pct'],signed=True)}% · ins {format_percent(info['inspiration_pct'],signed=True)}% · BTPS equipo {info['device_btps']:.3f}")
-            parts.append('Verificación experimental · coeficientes conservados · ajuste pendiente')
+                parts.append(f"Correcciones leídas: esp {info['expiration_pct']:+.2f}% · ins {info['inspiration_pct']:+.2f}% · BTPS equipo {info['device_btps']:.3f}")
+            parts.append('Verificación · coeficientes conservados')
             if self.calibration_mir_mode.currentData() == 'mir-adjust':
                 proposal = next((s.get('calibration_proposal') for s in reversed(self.calibration_strokes)), None)
                 ready = bool(proposal and proposal['coverage_complete'] and
                              all(result[k]['count'] >= 3 for k in result))
                 capture_ended = self.calibration_status_label.text() == 'Captura MIR finalizada'
                 can_apply = ready and self.calibration_worker is not None and not capture_ended
-                parts[-1] = ('Correcciones propuestas: esp ' + f"{format_percent(proposal['expiration_pct'])}% · ins {format_percent(proposal['inspiration_pct'])}%"
+                parts[-1] = ('Correcciones propuestas: esp ' + f"{proposal['expiration_raw']/100:+.2f}% · ins {proposal['inspiration_raw']/100:+.2f}%"
                              if proposal else 'Pendiente de recorridos completos en ambos sentidos')
                 rejected = {direction: sum(
                     stroke.get('direction') == direction and stroke.get('calibration_accepted') is False
@@ -2173,7 +2350,7 @@ class MainWindow(QMainWindow):
                     parts.append('Variá la velocidad. Cada recorrido debe durar entre 0,5 y 6 s.')
                 if strokes and times_in_range and not flow_varies:
                     parts.append('Falta variar más el flujo entre recorridos lentos, medios y rápidos.')
-                if strokes and times_in_range and not high_flow_covered:
+                if strokes and not high_flow_covered:
                     parts.append('Falta un recorrido rápido con pico de 6–12 L/s en cualquier sentido.')
                 if quality['complete']:
                     parts.append('Criterios completos. NeumoFlow finaliza la captura automáticamente.')
@@ -2217,7 +2394,7 @@ class MainWindow(QMainWindow):
     def save_calibration(self):
         descriptor = self.selected_driver()
         if descriptor and descriptor.calibration_profile == 'mir-verification':
-            if (self.calibration_mir_mode.currentData() == 'mir-adjust' and self.calibration_worker is not None
+            if (descriptor.can_adjust_calibration and self.calibration_mir_mode.currentData() == 'mir-adjust' and self.calibration_worker is not None
                     and self.calibration_save_button.isEnabled()):
                 self.calibration_save_button.setEnabled(False)
                 self.calibration_stop_button.setEnabled(False)
@@ -2277,8 +2454,7 @@ class MainWindow(QMainWindow):
         self.patient_model.load_patients(self.patients,self.patient_search_input.text())
         self.filter_patients(self.patient_search_input.text() if hasattr(self, "patient_search_input") else "")
 
-    # Función: Limpia el formulario, restaura sexo/etnia sin declarar y muestra el alta de una ficha
-    #     nueva.
+    # Función: Limpia el formulario y precarga la etnia elegida para las altas nuevas.
     # Parámetros:
     #   Sin parámetros explícitos; utiliza el estado del objeto.
     # Devuelve: None; no crea registros hasta guardar.
@@ -2292,7 +2468,9 @@ class MainWindow(QMainWindow):
         self.birth_date_input.clear()
         self.patient_no_btps.setChecked(False)
         self.sex_input.setCurrentIndex(0)
-        self.ethnicity_input.setCurrentIndex(0)
+        default = self.default_ethnicity_combo.currentData()
+        self.ethnicity_input.setCurrentIndex(max(0, self.ethnicity_input.findData(default)))
+        self.ethnicity_hint.setVisible(bool(default))
         self.stack.setCurrentWidget(self.new_patient_page)
 
     # Función: Aplica la consulta al modelo precalculado y muestra cantidad visible/total sin
@@ -2368,7 +2546,7 @@ class MainWindow(QMainWindow):
             name=f"{patient['first_name']} {patient['last_name']}"
             for label in (self.measurement_patient_label,self.summary_patient_label):label.setText(name)
             for label in (self.measurement_patient_data_label,self.summary_patient_data_label):
-                label.setText(self._patient_header_details(patient))
+                label.setText(self._patient_header_details(patient, session))
             self.refresh_study_summary()
             self.svc_page.load();self.mvv_page.load()
         self.refresh_patients()
@@ -2417,6 +2595,7 @@ class MainWindow(QMainWindow):
         self.dni_input.setText(patient["dni"] or "")
         self.birth_date_input.setText(self._fmt_birth_date(patient["birth_date"]) if patient["birth_date"] else "")
         self.sex_input.setCurrentIndex(max(0, self.sex_input.findData(patient["sex"] or "")))
+        self.ethnicity_hint.hide()
         ethnicity_index = self.ethnicity_input.findData(patient["ethnicity"] or "")
         self.ethnicity_input.setCurrentIndex(max(0,ethnicity_index))
         self.stack.setCurrentWidget(self.new_patient_page)
@@ -2468,6 +2647,9 @@ class MainWindow(QMainWindow):
         self._history_patient_id = self.current_patient_id
         self.history_page.load(self.current_patient_id)
         self.stack.setCurrentWidget(self.patient_detail_page)
+
+    def update_study_bmi(self):
+        self.study_bmi_label.setText(format_bmi(self.study_weight_input.text(), self.study_height_input.text()))
 
     # Función: Precarga edad, peso y talla de la ficha en el formulario de nuevo estudio.
     # Parámetros:
@@ -2541,7 +2723,7 @@ class MainWindow(QMainWindow):
         source = json.loads(session["source_json"] or "{}")
         if source.get("origin") == "breeze":
             self.zero_button.setToolTip("Importado de Breeze · calibración original: " + str(session["calibration_date"] or "sin fecha"))
-        self.measurement_patient_data_label.setText(self._patient_header_details(patient))
+        self.measurement_patient_data_label.setText(self._patient_header_details(patient, session))
         predicted = gli2012_predicted(patient, session)
         self.predicted_values = predicted
         self.updating_maneuver_table = True
@@ -2596,8 +2778,7 @@ class MainWindow(QMainWindow):
         session = db.get_session(self.current_session_id)
         patient = db.get_patient(self.current_patient_id)
         self.summary_patient_label.setText(f"{patient['first_name']} {patient['last_name']}")
-        self.summary_patient_data_label.setText(self._patient_header_details(patient))
-        session = db.get_session(self.current_session_id)
+        self.summary_patient_data_label.setText(self._patient_header_details(patient, session))
         self.summary_report_input.blockSignals(True)
         self.summary_report_input.setPlainText(session["notes"] or "")
         self.summary_report_input.blockSignals(False)
@@ -3016,6 +3197,9 @@ class MainWindow(QMainWindow):
                 level=(params.get('svc_reference_adjustment') or {}).get('reference_volume',params.get('baseline_volume'))
                 if type(level) in (int,float):levels.append((volume_sign(driver_id)*level,phase+' · IC/ERV'))
         chart.configure_study_axes(6.,30. if kind=='svc' else 20.)
+        if entries and all((e['result'].get('device') or {}).get('driver_id') == 'mir-spirobank-ii'
+                           for e in entries):
+            chart.auto_vertical = True
         chart.set_curves(curves);chart.set_curve_styles([e['color'] for e in legend])
         chart.set_time_markers(markers);chart.set_reference_levels(levels)
         return legend
@@ -3031,7 +3215,7 @@ class MainWindow(QMainWindow):
     # Devuelve: Lista de payloads de página, sin duplicar pruebas por fase.
     def _respiratory_report_pages(self,entries,headers,rows,red_cells,session):
         pages=[]
-        labels={'svc':{'SVC (L)','IC (L)','ERV (L)','VT SVC (L)','EVC (L)','IVC (L)',
+        labels={'svc':{'SVC (L)','IC (L)','ERV (L)','IRV (L)','VT SVC (L)','EVC (L)','IVC (L)',
                        'VE SVC (L/min)','FR SVC (min⁻¹)','TI SVC (s)','TE SVC (s)','VT/TI SVC (L/s)','TI/Ttot SVC'},
                 'mvv':{'MVV (L/min)','FR (min⁻¹)'}}
         records=db.list_respiratory_measurements(self.current_session_id)
@@ -3044,7 +3228,7 @@ class MainWindow(QMainWindow):
             legend=self._configure_respiratory_chart(chart,selected,kind);chart.print_mode=True
             image=QImage(chart.size(),QImage.Format_ARGB32);image.fill(Qt.white);chart.render(image);chart.deleteLater()
             parameters=('svc','ic','erv') if kind=='svc' else ('mvv',)
-            warnings=list(dict.fromkeys(warning for record in records if record['kind']==kind and record['included'] and
+            warnings=list(dict.fromkeys(display_notice(warning) for record in records if record['kind']==kind and record['included'] and
                                        record['result'].get(kind) is not None for warning in record['result'].get('warnings',[])))
             pages.append({'kind':kind,'summary_headers':headers,'summary_rows':[rows[i] for i in indices],
                           'summary_red_cells':[red_cells[i] for i in indices],
@@ -3073,6 +3257,10 @@ class MainWindow(QMainWindow):
             if not references:
                 references=('Referencias: GLI-2012.' if not source.get('reference_policy') and
                             set(parameters)&set(FVC_PARAMETERS) else 'Referencias: sin referencia seleccionada.')
+        if any((r.get('device') or {}).get('driver_id') == 'mir-spirobank-ii' for r in results):
+            references += '\nSpirobank II New en validación. Revisar curvas y calidad de las maniobras.'
+            if any((r.get('device') or {}).get('validation') == 'bench-only' for r in results):
+                references += ' Incluye prueba de banco.'
         return {'references':references,'equipment':equipment_label(results),'software':APP_NAME+' '+__version__}
 
     # Función: Traduce el nombre guardado del papel a su identificador Qt.
@@ -3200,9 +3388,17 @@ class MainWindow(QMainWindow):
             self._fmt_metric(maneuver["duration"]),
             quality_text(processing) if processing.get("quality_version") or processing.get('device') else self._fmt_quality(self._quality_errors_from_row(maneuver)),
         ]
+        driver_id = (processing.get("device") or {}).get("driver_id")
+        values.extend(self._spirobank_cells(processing, driver_id))
         self.updating_maneuver_table = True
         for col, value in enumerate(values):
             item = QTableWidgetItem(value)
+            if col == 0:
+                item.setData(Qt.UserRole, driver_id)
+            if col == 10 and driver_id == 'mir-spirobank-ii':
+                ratio = spirobank_number(maneuver["fev1_fvc"], '%')
+                if ratio is not None:
+                    item.setToolTip(f'FEV1/FVC {ratio} %')
             if col == 2:
                 item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
                 item.setToolTip('Incluir la maniobra. Los parámetros afectados por alertas de calidad requieren revisión por separado.')
@@ -3216,6 +3412,10 @@ class MainWindow(QMainWindow):
             item.setTextAlignment(Qt.AlignCenter)
             if col == 17 and self._row_is_maneuver(row):
                 item.setToolTip(value + '\nEvaluación orientativa: requiere revisión visual del operador.')
+                if (processing.get('device') or {}).get('driver_id') == 'mir-spirobank-ii':
+                    notice = display_notice(processing.get('validation_notice'))
+                    if notice:
+                        item.setToolTip(item.toolTip() + '\n' + notice)
                 if 'BEV elevado' in value:
                     item.setForeground(QColor('#b91c1c'))
             self.maneuver_table.setItem(row, col, item)
@@ -3307,6 +3507,9 @@ class MainWindow(QMainWindow):
         page.chart.set_time_markers([])
         page.chart.set_reference_levels([])
         page.live_curve=[];page.chart.set_curves([])
+        if page.kind == 'svc':
+            page.chart.auto_vertical = False
+            page.chart.configure_study_axes(6., 30.)
         page.sync()
         self.worker.start_capture(environment,mode=page.kind,
             direction=page.svc_direction() if page.kind=='svc' else 'evc',
@@ -3397,7 +3600,10 @@ class MainWindow(QMainWindow):
         self.status_label.setText("Preparando conexión con el espirómetro")
         self._device_study_id = self.current_session_id
         self.thread = QThread()
-        self.worker = StudySessionWorker(driver_id=self.driver_id)
+        if self.using_bluetooth():
+            self.worker = StudySessionWorker(driver_id=self.driver_id, driver_factory=self.bluetooth_factory())
+        else:
+            self.worker = StudySessionWorker(driver_id=self.driver_id)
         worker = self.worker
         worker.moveToThread(self.thread)
         self.thread.started.connect(worker.run)
@@ -3466,7 +3672,7 @@ class MainWindow(QMainWindow):
         self._usb_last_attempt=None
         self._device_requested = False
         self.device_ready = False
-        self._connection_issue = 'Equipo desconectado · Conectalo por USB'
+        self._connection_issue = 'Bluetooth desconectado' if self.using_bluetooth() else 'Equipo desconectado · Conectalo por USB'
         self._connection_detail = message
         self.capture_closed()
         self.status_label.setText(message)
@@ -3482,6 +3688,28 @@ class MainWindow(QMainWindow):
     def study_device_failed(self, trace):
         self._device_requested = False
         self.device_ready = False
+        if self.driver_id == 'cpfs-d' and self._usb_io_failure(trace):
+            # A failed transfer need not remove the device from USB enumeration.
+            # Wait for a manual zero or actual replug, never resume a partial effort.
+            self._usb_last_attempt = self._usb_snapshot
+            self._connection_issue = 'Error USB · Repetí Flujo cero'
+            self._connection_detail = self._device_error_message(trace)
+            active, page = self.capture_active, self._capture_page
+            self.capture_closed()
+            if active and page is not None:
+                page.live_curve = []
+                page.show_curves()
+            elif active:
+                self.refresh_visible_curves()
+            message = 'Error USB · Reconectá y pulsá «Flujo cero»'
+            if active:
+                message = 'Error USB · Maniobra incompleta · Repetí «Flujo cero»'
+                self._connection_detail += ' La maniobra interrumpida no se guardó. Repetila al recuperar la conexión.'
+            self.status_label.setText(message)
+            for tab in (self.svc_page, self.mvv_page):
+                tab.status.setText(message)
+            self.update_device_indicator()
+            return
         self._connection_issue = 'No se pudo preparar el equipo'
         self._connection_detail = self._device_error_message(trace)
         self.update_device_indicator()
@@ -3611,7 +3839,7 @@ class MainWindow(QMainWindow):
             self._capture_page.progress(vol_curve)
             return
         if self.current_params is None:
-            if self.driver_id == 'mir-minispir-ii':
+            if self.driver_id in ('mir-minispir-ii', 'mir-spirobank-ii'):
                 self.status_label.setText('Capturando · VT estimada en vivo; se confirma al finalizar')
             elif self.capture_active:
                 from app.fvc_live import capture_cue
@@ -3684,9 +3912,17 @@ class MainWindow(QMainWindow):
             self._fmt_metric(params.get("duracion")),
             quality_text(params),
         ]
+        driver_id = (params.get("device") or {}).get("driver_id")
+        values.extend(self._spirobank_cells(params, driver_id))
         self.updating_maneuver_table = True
         for col, value in enumerate(values):
             item = QTableWidgetItem(value)
+            if col == 0:
+                item.setData(Qt.UserRole, driver_id)
+            if col == 10 and driver_id == 'mir-spirobank-ii':
+                ratio = spirobank_number(params.get("fev1_fvc"), '%')
+                if ratio is not None:
+                    item.setToolTip(f'FEV1/FVC {ratio} %')
             if col == 2:
                 item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
                 item.setCheckState(Qt.Checked)
@@ -3700,6 +3936,10 @@ class MainWindow(QMainWindow):
             item.setTextAlignment(Qt.AlignCenter)
             if col == 17 and self._row_is_maneuver(row):
                 item.setToolTip(value + '\nEvaluación orientativa: requiere revisión visual del operador.')
+                if (params.get('device') or {}).get('driver_id') == 'mir-spirobank-ii':
+                    notice = display_notice(params.get('validation_notice'))
+                    if notice:
+                        item.setToolTip(item.toolTip() + '\n' + notice)
                 if 'BEV elevado' in value:
                     item.setForeground(QColor('#b91c1c'))
             self.maneuver_table.setItem(row, col, item)
@@ -3931,6 +4171,7 @@ class MainWindow(QMainWindow):
             "-",
             "-",
         ]
+        values.extend([''] * len(SPIROBANK_EXTRA))
         self.updating_maneuver_table = True
         for col, value in enumerate(values):
             item = QTableWidgetItem(value)
@@ -3953,6 +4194,7 @@ class MainWindow(QMainWindow):
         row = self.maneuver_table.rowCount()
         self.maneuver_table.insertRow(row)
         values = ["", phase.upper(), "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""]
+        values.extend([''] * len(SPIROBANK_EXTRA))
         self.updating_maneuver_table = True
         for col, value in enumerate(values):
             item = QTableWidgetItem(value)
@@ -3974,6 +4216,7 @@ class MainWindow(QMainWindow):
         self.maneuver_table.insertRow(row)
         label = "ATS" if phase == "pre" else "Compuesto"
         values = ["", label, "", "", "-", "-", "-", "-", "-", "-", "-", "-", "-", "-", "-", "-", "-", "-"]
+        values.extend([''] * len(SPIROBANK_EXTRA))
         self.updating_maneuver_table = True
         for col, value in enumerate(values):
             item = QTableWidgetItem(value)
@@ -4409,7 +4652,7 @@ class MainWindow(QMainWindow):
             if any(r['kind']==('mvv' if key in ('mvv','frequency') else 'svc') for r in extra_records):
                 rows.append((label,key,False))
                 best_pre[key]=extra.get(('pre',key));best_post[key]=extra.get(('post',key))
-        for key,label in (('evc','EVC (L)'),('ivc','IVC (L)'),('ve','VE SVC (L/min)'),('respiratory_rate','FR SVC (min⁻¹)'),
+        for key,label in (('evc','EVC (L)'),('ivc','IVC (L)'),('irv','IRV (L)'),('ve','VE SVC (L/min)'),('respiratory_rate','FR SVC (min⁻¹)'),
                           ('ti','TI SVC (s)'),('te','TE SVC (s)'),
                           ('vt_ti','VT/TI SVC (L/s)'),('ti_ttot','TI/Ttot SVC')):
             if any(extra.get((phase,key)) is not None for phase in ('pre','post')):
@@ -4661,6 +4904,13 @@ class MainWindow(QMainWindow):
             self.update_device_indicator()
         return True
 
+    @staticmethod
+    def _usb_io_failure(trace):
+        # Only inspect the final exception. An earlier USB error can be chained
+        # to a different failure, including an unsuccessful calibration restore.
+        reason = trace.strip().splitlines()[-1] if trace.strip() else ''
+        return 'USBError:' in reason and ('[Errno 5]' in reason or 'LIBUSB_ERROR_IO' in reason)
+
     # Función: Traduce fallos USB y de puesta a cero conocidos a instrucciones legibles para
     #     recuperar la conexión.
     # Parámetros:
@@ -4671,6 +4921,10 @@ class MainWindow(QMainWindow):
     @staticmethod
     def _device_error_message(trace, zero_action="Flujo cero"):
         reason=trace.strip().splitlines()[-1] if trace.strip() else ''
+        if MainWindow._usb_io_failure(trace):
+            return ('Se interrumpió la comunicación USB con el espirómetro (error 5). '
+                    'Las maniobras guardadas se conservan. Revisá el cable y reconectá el equipo. '
+                    'Si el error se repite, probá otro puerto USB.')
         if 'NotImplementedError' in reason and 'usb' in trace.lower():
             return ('La biblioteca USB no pudo abrir el espirómetro; todavía no comenzó la calibración ni la medición.\n\n'
                     'En Windows puede deberse a un controlador USB incompatible, como el utilizado por Breeze. '
@@ -4822,14 +5076,13 @@ class MainWindow(QMainWindow):
         except ValueError:
             return value
 
-    # Función: Construye la segunda línea común del encabezado con DNI, edad actual y sexo del
-    #     paciente.
-    # Parámetros:
-    #   patient: Registro del paciente (mapping/Row): identificación, sexo, nacimiento y etnia.
-    # Devuelve: Texto para las páginas de estudio y detalle del paciente.
-    def _patient_header_details(self, patient):
-        return (f"DNI: {patient['dni'] or '-'}    Edad: {self._fmt_age(patient['birth_date'])}"
-                f"    Sexo: {self._fmt_sex(patient['sex'])}")
+    def _patient_header_details(self, patient, session=None):
+        """El IMC histórico usa solo las medidas de la fecha del estudio."""
+        details = (f"DNI: {patient['dni'] or '-'}    Edad: {self._fmt_age(patient['birth_date'])}"
+                   f"    Sexo: {self._fmt_sex(patient['sex'])}")
+        if session is not None:
+            details += f"    IMC: {format_bmi(session['weight_kg'], session['height_cm'])}"
+        return details
 
     # Función: Calcula años cumplidos respecto de la fecha actual para el encabezado del paciente.
     # Parámetros:

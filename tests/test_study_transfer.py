@@ -153,6 +153,66 @@ class StudyTransferTests(unittest.TestCase):
         with self.assertRaises(sqlite3.IntegrityError):import_studies([one,two])
         self.assertEqual(self.counts(),(0,0,0))
 
+    def demographic_study(self, sex=2, race=3, second=45):
+        raw = cow_bytes().replace(b'SexListID\0\x02SyringeFlag\0\x01',
+                                  b'SexListID\0'+bytes([sex])+b'RaceListID\0'+bytes([race])+b'SyringeFlag\0\0')
+        raw = raw.replace(struct.pack('<8H',2024,6,17,10,23,45,0,0),
+                          struct.pack('<8H',2024,6,17,10,23,second,0,0))
+        path = self.root/'demo.cow'
+        path.write_bytes(raw)
+        return read_breeze(path)
+
+    def test_breeze_demographics_ignore_manual_default(self):
+        db.set_setting('default_patient_ethnicity', 'african_american')
+        for sex, race, expected in [(1,1,('M','caucasian')), (2,3,('F','hispanic')),
+                                    (2,2,('F','breeze_black')), (9,5,('',''))]:
+            study = self.demographic_study(sex, race)
+            self.assertEqual((study.patient['sex'], study.patient['ethnicity']), expected)
+        self.assertIn('RaceListID = 5', ' '.join(study.warnings))
+        self.assertIn('SexListID = 9', ' '.join(study.warnings))
+
+    def legacy_breeze(self, studies):
+        from app.breeze_demographics import MIGRATION
+        import_studies(studies)
+        with db.connect() as c:
+            c.execute("UPDATE patients SET sex='', ethnicity=NULL")
+            c.execute('DELETE FROM app_settings WHERE key=?', (MIGRATION,))
+
+    def test_recover_breeze_once_and_backup(self):
+        self.legacy_breeze([self.demographic_study()])
+        db.init_db()
+        backup, = (self.root/'backups').glob('antes-datos-breeze-*.sqlite3')
+        with closing(sqlite3.connect(backup)) as c:
+            self.assertEqual(c.execute('SELECT sex,ethnicity FROM patients').fetchone(), ('',None))
+        with db.connect() as c:
+            self.assertEqual(tuple(c.execute('SELECT sex,ethnicity FROM patients').fetchone()), ('F','hispanic'))
+            c.execute("UPDATE patients SET sex=''")
+        db.init_db()
+        self.assertEqual(db.list_patients()[0]['sex'], '')
+        self.assertEqual(self.counts(), (1,1,1))
+
+    def test_recover_preserves_manual_ethnicity(self):
+        self.legacy_breeze([self.demographic_study()])
+        with db.connect() as c:
+            c.execute("UPDATE patients SET ethnicity='mexican_american'")
+        db.init_db()
+        with db.connect() as c:
+            self.assertEqual(tuple(c.execute('SELECT sex,ethnicity FROM patients').fetchone()), ('F','mexican_american'))
+
+    def test_recover_skips_conflicting_ethnicities(self):
+        self.legacy_breeze([self.demographic_study(), self.demographic_study(race=1,second=46)])
+        db.init_db()
+        with db.connect() as c:
+            self.assertEqual(tuple(c.execute('SELECT sex,ethnicity FROM patients').fetchone()), ('F',None))
+
+    def test_recover_skips_corrupt_original(self):
+        self.legacy_breeze([self.demographic_study()])
+        with db.connect() as c:
+            c.execute("UPDATE sessions SET source_json=json_set(source_json,'$.sha256','bad')")
+        db.init_db()
+        with db.connect() as c:
+            self.assertEqual(tuple(c.execute('SELECT sex,ethnicity FROM patients').fetchone()), ('',None))
+
     def test_breeze_maps_units_preserves_source_and_unselected_maneuver(self):
         p=self.root/'source.cow';raw=cow_bytes();p.write_bytes(raw)
         s=read_breeze(p);self.assertEqual(s.maneuvers[0]['fev1_fvc'],.7935)

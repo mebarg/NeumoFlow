@@ -46,7 +46,17 @@ class PatientStudyLink(QLabel):
         super().keyPressEvent(event)
 
 
-class PhaseTableDelegate(QStyledItemDelegate):
+class ResultTableDelegate(QStyledItemDelegate):
+    """Keep the cell's explicit result color on the selected row."""
+    def initStyleOption(self, option, index):
+        super().initStyleOption(option, index)
+        if option.state & QStyle.State_Selected:
+            foreground = index.data(Qt.ForegroundRole)
+            if foreground is not None:
+                option.palette.setBrush(QPalette.HighlightedText, foreground)
+
+
+class PhaseTableDelegate(ResultTableDelegate):
     """Keep predicted/stage/summary row colors visible under the application stylesheet."""
     # Función: Dibuja filas especiales de fase/resumen con fondo estable, evitando que la selección
     #     o tema oscuro tape su significado.
@@ -198,7 +208,7 @@ class StatusLabel(QLabel):
     def setText(self, text):
         super().setText(text)
         lower = text.lower()
-        state = ('error' if any(s in lower for s in ('error', 'repetir puesta', 'no se detect',
+        state = ('error' if any(s in lower for s in ('error', 'repetir puesta', 'no se detect', 'sin conexión bluetooth',
                                                    'sin parámetros fvc', 'sin muestras del equipo')) else
                  'eofe' if 'meseta detectada' in lower or '15 s de espiración' in lower else
                  'working' if '6 s de espiración' in lower else
@@ -418,7 +428,7 @@ QFrame[role="surface"] QLabel { border: none; }
 QFrame#sidebar { background: #162b36; border: none; }
 QFrame#sidebar QLabel { color: #b6c8d1; }
 QFrame#sidebar QLabel#brand { color: #ffffff; font-size: 16px; font-weight: 600; }
-QFrame#sidebar QLabel#brandDetail { color: #9db2bd; font-size: 11px; }
+QFrame#sidebar QLabel#brandDetail, QFrame#sidebar QLabel#brandVersion { color: #9db2bd; font-size: 11px; }
 QFrame#sidebar QPushButton { background: transparent; color: #cad8df; border: none;
     border-radius: 7px; text-align: left; padding: 11px 10px; font-size: 12px; }
 QFrame#sidebar QPushButton:hover { background: #223e4a; color: #ffffff; }
