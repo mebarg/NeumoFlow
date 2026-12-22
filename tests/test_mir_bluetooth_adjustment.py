@@ -1,3 +1,4 @@
+from contextlib import ExitStack
 """Offline Spirobank adjustment bench. Never opens a socket or device.
 
 USB strokes and final payload are observed. Serial write framing is a
@@ -95,9 +96,11 @@ class BenchTransport(SpirobankRFCOMM):
 
 class OfflineAdjustmentTests(unittest.TestCase):
     def setUp(self):
-        self.enterContext(patch('app.devices.mir_bluetooth.socket.socket', side_effect=AssertionError('Hardware')))
-        self.enterContext(patch('app.devices.mir_bluetooth.time.sleep'))
-        self.log = Path(self.enterContext(TemporaryDirectory())) / 'simulation.jsonl'
+        self.stack = ExitStack()
+        self.addCleanup(self.stack.close)
+        self.stack.enter_context(patch('app.devices.mir_bluetooth.socket.socket', side_effect=AssertionError('Hardware')))
+        self.stack.enter_context(patch('app.devices.mir_bluetooth.time.sleep'))
+        self.log = Path(self.stack.enter_context(TemporaryDirectory())) / 'simulation.jsonl'
         self.link = BenchTransport()
         self.port = self.link.port
         self.driver = SpirobankDriver(transport=self.link, record_path=self.log)

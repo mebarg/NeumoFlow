@@ -1,3 +1,4 @@
+from contextlib import ExitStack
 import json
 from pathlib import Path
 import unittest
@@ -8,13 +9,15 @@ from app.devices import mir_bluetooth as bt
 
 class SpirobankBluetoothTests(unittest.TestCase):
     def setUp(self):
+        self.stack = ExitStack()
+        self.addCleanup(self.stack.close)
         fixture = Path(__file__).parent / 'fixtures/mir_spirobank_ii_32.json'
         self.raw = bytes.fromhex(json.loads(fixture.read_text())['identity']['raw_hex'])
         self.address = '00:11:22:33:44:55'
-        fake = self.enterContext(patch.object(bt, 'socket'))
+        fake = self.stack.enter_context(patch.object(bt, 'socket'))
         self.port = fake.socket.return_value.__enter__.return_value
         self.closed = fake.socket.return_value.__exit__
-        self.delay = self.enterContext(patch.object(bt.time, 'sleep'))
+        self.delay = self.stack.enter_context(patch.object(bt.time, 'sleep'))
 
     def test_split_reply(self):
         self.port.recv.side_effect = [self.raw[:5], self.raw[5:]]
@@ -54,10 +57,10 @@ class SpirobankBluetoothTests(unittest.TestCase):
         from app.devices.base import CaptureConfig
         from app.devices.mir import SpirobankDriver
         fixture = Path(__file__).parent / 'fixtures/mir_spirobank_bluetooth_32.json'
-        self.enterContext(patch.object(bt, 'paired_address', return_value=self.address))
+        self.stack.enter_context(patch.object(bt, 'paired_address', return_value=self.address))
         if windows:
-            self.enterContext(patch.object(bt, 'windows_spp_ports', return_value={'COM12':'HWID'}))
-            port = self.enterContext(patch('serial.Serial')).return_value
+            self.stack.enter_context(patch.object(bt, 'windows_spp_ports', return_value={'COM12':'HWID'}))
+            port = self.stack.enter_context(patch('serial.Serial')).return_value
         else:
             port = bt.socket.socket.return_value
         for trial, expected in zip(json.loads(fixture.read_text()), [3.08, None, 115.9, 3.10], strict=True):
@@ -184,7 +187,7 @@ class SpirobankBluetoothTests(unittest.TestCase):
         from tempfile import TemporaryDirectory
         from app.devices.mir import SpirobankDriver
         from app.workers import CalibrationSessionWorker
-        self.enterContext(patch.object(bt, 'paired_address', return_value=self.address))
+        self.stack.enter_context(patch.object(bt, 'paired_address', return_value=self.address))
         port = bt.socket.socket.return_value
         fixture = Path(__file__).parent / 'fixtures/mir_spirobank_bluetooth_syringe_32.json'
         trial = json.loads(fixture.read_text())
@@ -272,7 +275,7 @@ class SpirobankBluetoothTests(unittest.TestCase):
         from test_report_sections import report_window
         from test_support import loaded_pdf
         qt = QApplication.instance() or QApplication([])
-        self.enterContext(patch.object(bt, 'paired_address', return_value=self.address))
+        self.stack.enter_context(patch.object(bt, 'paired_address', return_value=self.address))
         port = bt.socket.socket.return_value
         port.connect.side_effect = OSError(112, 'Host is down')
         with TemporaryDirectory() as folder, report_window(folder, True, False, False) as (w, sid):
