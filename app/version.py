@@ -9,7 +9,7 @@ import re
 import subprocess
 import sys
 
-FALLBACK_VERSION='1.0.20'
+FALLBACK_VERSION='1.0.21'
 
 
 # Función: Comprueba el formato X.Y.Z y los límites numéricos admitidos por los instaladores.

@@ -68,6 +68,20 @@ Para Linux Mint 21.2 Victoria x64, consultar [el generador de paquetes DEB](pack
 La compilación debe realizarse en Mint 21.x o Ubuntu 22.04; las pruebas del
 instalador con escritorio y USB en Mint siguen pendientes.
 
+## Actualizaciones
+
+Desde la versión 1.0.21, NeumoFlow consulta la última publicación estable de
+GitHub una vez al día mientras está en la lista de pacientes. Podés aplazar
+el aviso 24 horas u omitir una versión. En **Configuración → Actualizaciones**
+podés consultar manualmente, incluso si omitiste la versión o desactivaste
+la búsqueda automática. Sin conexión podés seguir usando el programa.
+
+Al pulsar **Descargar actualización**, el programa guarda el instalador en
+una subcarpeta de Descargas y comprueba su tamaño y SHA-256 con los datos de
+GitHub. **Abrir instalador** lo vuelve a comprobar antes de abrirlo. Cerrá
+NeumoFlow antes de completar la instalación. Las consultas y descargas no
+incluyen información de pacientes ni del equipo de medición.
+
 ## Datos y calibración
 
 La base de pacientes y la configuración se guardan fuera del código:

@@ -77,9 +77,9 @@ class MainWindow(QMainWindow):
     # Función: Inicializa SQLite/configuración, crea páginas y estado de adquisición, carga
     #     pacientes y activa detección USB periódica sin abrir hardware en el constructor.
     # Parámetros:
-    #   Sin parámetros explícitos; utiliza el estado del objeto.
+    #   show_startup_progress: Muestra el progreso de recuperación al iniciar desde el escritorio.
     # Devuelve: None; deja la aplicación en la lista de pacientes.
-    def __init__(self):
+    def __init__(self, *, show_startup_progress=False):
         super().__init__()
         self.setWindowTitle(APP_NAME + " · CPFS/D")
         self.setWindowIcon(app_icon())
@@ -123,7 +123,11 @@ class MainWindow(QMainWindow):
         self.live_calibration_curve = []
         self._last_quality_ready = {}
 
-        db.init_db()
+        if show_startup_progress:
+            from app.database_startup import initialize_database
+            initialize_database(self)
+        else:
+            db.init_db()
         self.spirobank_bt = sys.platform.startswith(('linux', 'win32')) and db.get_setting('spirobank_transport', 'usb') == 'bluetooth'
         self.driver_id = db.get_setting(DEVICE_SETTING, DEFAULT_DRIVER) or DEFAULT_DRIVER
         self._build_ui()
@@ -316,6 +320,11 @@ class MainWindow(QMainWindow):
         brand_text.addWidget(self.brand_version)
         brand_row.addLayout(brand_text)
         navigation.addLayout(brand_row)
+        self.update_badge = QPushButton()
+        self.update_badge.setToolTip("Ver actualización disponible")
+        self.update_badge.setStyleSheet("color: #69e0cb; padding: 2px; font-weight: bold")
+        self.update_badge.hide()
+        navigation.addWidget(self.update_badge)
         navigation.addSpacing(24)
         self.new_patient_button = self._make_button("Nuevo paciente", QStyle.SP_FileIcon)
         self.new_patient_button.setObjectName("newPatient")
@@ -1532,6 +1541,10 @@ class MainWindow(QMainWindow):
         report_layout.addStretch()
         tabs.addTab(self._scroll_content(report_tab), "Informe")
         tabs.addTab(self._scroll_content(device_tab), 'Espirómetro')
+        from app.update_panel import UpdatePanel
+        self.updates = UpdatePanel(self, tabs)
+        self.updates.page = self._scroll_content(self.updates)
+        tabs.addTab(self.updates.page, 'Actualizaciones')
         self.about_browser = QTextBrowser()
         self.about_browser.setObjectName('aboutNeumoFlow')
         self.about_browser.setAccessibleName('Sobre NeumoFlow')
@@ -5023,6 +5036,7 @@ class MainWindow(QMainWindow):
     #   event: Evento Qt recibido; su clase concreta depende del método sobrescrito.
     # Devuelve: None; espera la finalización de los hilos activos.
     def closeEvent(self, event):
+        self.updates.stop()
         if self._splitter_save_timer.isActive():
             self._splitter_save_timer.stop()
             self._save_measurement_splitter()

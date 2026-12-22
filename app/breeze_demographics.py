@@ -46,50 +46,82 @@ def _verified_values(row):
     return demographics(cow)
 
 
-def pending_updates(conn):
-    """Sólo fichas creadas desde Breeze con fuentes verificables y concordantes."""
-    groups = {}
-    for row in conn.execute("""
-        SELECT p.id, p.dni, p.transfer_uid, p.sex, p.ethnicity,
-               s.transfer_uid AS session_uid, s.source_json
-        FROM patients p JOIN sessions s ON s.patient_id = p.id
-        WHERE p.transfer_uid LIKE 'breeze:%' AND s.transfer_uid LIKE 'breeze:%'
-          AND p.no_btps = 0 AND (coalesce(p.sex,'') = '' OR coalesce(p.ethnicity,'') = '')
-    """):
-        key = row['id'], row['sex'], row['ethnicity']
+def _candidate(patient, rows):
+    sexes, ethnicities = set(), set()
+    for row in rows:
         try:
             values = _verified_values(row)
         except (ValueError, TypeError, KeyError, OverflowError):
-            values = None
-        groups.setdefault(key, set()).add(values)
+            return None
+        if values is None:
+            return None
+        if values[0]:
+            sexes.add(values[0])
+        if values[1]:
+            ethnicities.add(values[1])
+    sex, ethnicity = patient['sex'], patient['ethnicity']
+    if len(sexes) > 1 or (sex and sexes and sex not in sexes):
+        return None
+    new_sex = sex or next(iter(sexes), sex)
+    new_ethnicity = ethnicity or (ethnicities.pop() if len(ethnicities) == 1 else ethnicity)
+    if (new_sex, new_ethnicity) != (sex, ethnicity):
+        return new_sex, new_ethnicity, patient['id']
+    return None
 
+
+def pending_updates(conn, progress=None):
+    """Cuenta fichas, no visitas. Lee los COW de un paciente a la vez."""
+    patients = conn.execute("""
+        SELECT p.id, p.sex, p.ethnicity FROM patients p
+        WHERE p.transfer_uid LIKE 'breeze:%' AND p.no_btps = 0
+          AND (coalesce(p.sex,'') = '' OR coalesce(p.ethnicity,'') = '')
+          AND EXISTS (SELECT 1 FROM sessions s WHERE s.patient_id=p.id
+                      AND s.transfer_uid LIKE 'breeze:%')
+    """).fetchall()
     updates = []
-    for (pid, sex, ethnicity), pairs in groups.items():
-        if None in pairs:
-            continue
-        sexes = {s for s, _ in pairs if s}
-        ethnicities = {e for _, e in pairs if e}
-        if len(sexes) > 1 or (sex and sexes and sex not in sexes):
-            continue
-        new_sex = sex or next(iter(sexes), sex)
-        new_ethnicity = ethnicity or (ethnicities.pop() if len(ethnicities) == 1 else ethnicity)
-        if (new_sex, new_ethnicity) != (sex, ethnicity):
-            updates.append((new_sex, new_ethnicity, pid))
+    total = len(patients)
+    if progress and total:
+        progress('review', 0, total, 0)
+    for index, patient in enumerate(patients, 1):
+        rows = conn.execute("""
+            SELECT p.dni, p.transfer_uid, s.transfer_uid AS session_uid, s.source_json
+            FROM patients p JOIN sessions s ON s.patient_id=p.id
+            WHERE p.id=? AND s.transfer_uid LIKE 'breeze:%'
+        """, (patient['id'],))
+        update = _candidate(patient, rows)
+        if update:
+            updates.append(update)
+        if progress:
+            progress('review', index, total, len(updates))
     return updates
 
 
-def migrate(conn, path):
+def migrate(conn, path, progress=None):
     """Una vez por base, con respaldo anterior y marca en la misma transacción."""
     if conn.execute('SELECT 1 FROM app_settings WHERE key=?', (MIGRATION,)).fetchone():
         return
     conn.execute('INSERT INTO app_settings(key,value) VALUES (?,?)', (MIGRATION, '1'))
-    updates = pending_updates(conn)
+    updates = pending_updates(conn, progress)
     if not updates:
         return
     folder = Path(path).parent / 'backups'
     folder.mkdir(mode=0o700, exist_ok=True)
     backup = folder / datetime.now().strftime('antes-datos-breeze-%Y%m%d-%H%M%S-%f.sqlite3')
     backup.touch(mode=0o600, exist_ok=False)
+    count = len(updates)
+
+    def copied(status, remaining, total):
+        if progress:
+            progress('backup', total - remaining, total, count)
+
+    if progress:
+        progress('backup', 0, 0, count)
     with closing(sqlite3.connect(path)) as reader, closing(sqlite3.connect(backup)) as dest:
-        reader.backup(dest)
-    conn.executemany('UPDATE patients SET sex=?, ethnicity=? WHERE id=?', updates)
+        reader.backup(dest, pages=256, progress=copied)
+    for offset in range(0, count, 100):
+        batch = updates[offset:offset + 100]
+        conn.executemany('UPDATE patients SET sex=?, ethnicity=? WHERE id=?', batch)
+        if progress:
+            progress('save', offset + len(batch), count, count)
+    if progress:
+        progress('commit', 0, 0, count)

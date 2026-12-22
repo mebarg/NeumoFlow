@@ -39,12 +39,13 @@ def main(argv=None):
     app.setApplicationVersion(__version__)
     app.setApplicationDisplayName(APP_NAME)
     app.setWindowIcon(app_icon())
-    window = MainWindow()
+    window = MainWindow(show_startup_progress=True)
     if options.window_size:
         window.resize(*options.window_size)
         window.show()
     else:
         window.showMaximized()
+    window.updates.start()
     return app.exec()
 
 
