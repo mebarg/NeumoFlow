@@ -24,7 +24,7 @@ class DatabaseStartup(QThread):
 
         try:
             # El hilo abre y cierra su propia conexión. Al regresar ya se confirmó la transacción.
-            db.init_db(progress=notify)
+            db.init_db(repair_breeze=True, progress=notify)
         except Exception as exc:
             self.error = exc
 

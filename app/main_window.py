@@ -77,9 +77,9 @@ class MainWindow(QMainWindow):
     # Función: Inicializa SQLite/configuración, crea páginas y estado de adquisición, carga
     #     pacientes y activa detección USB periódica sin abrir hardware en el constructor.
     # Parámetros:
-    #   show_startup_progress: Muestra el progreso de recuperación al iniciar desde el escritorio.
+    #   repair_breeze: Solicitud manual de recuperación de fichas de Breeze.
     # Devuelve: None; deja la aplicación en la lista de pacientes.
-    def __init__(self, *, show_startup_progress=False):
+    def __init__(self, *, repair_breeze=False):
         super().__init__()
         self.setWindowTitle(APP_NAME + " · CPFS/D")
         self.setWindowIcon(app_icon())
@@ -123,7 +123,7 @@ class MainWindow(QMainWindow):
         self.live_calibration_curve = []
         self._last_quality_ready = {}
 
-        if show_startup_progress:
+        if repair_breeze:
             from app.database_startup import initialize_database
             initialize_database(self)
         else:

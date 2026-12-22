@@ -30,9 +30,10 @@ def connect():
 # Función: Crea tablas, índices y columnas faltantes y asigna UUID de transferencia a registros
 #     antiguos sin borrarlos.
 # Parámetros:
+#   repair_breeze: Habilita la revisión de archivos COW solo por solicitud expresa.
 #   progress: Función opcional que recibe etapa, avance, total y fichas para actualizar.
 # Devuelve: None; persiste las migraciones del esquema local.
-def init_db(progress=None):
+def init_db(*, repair_breeze=False, progress=None):
     with connect() as conn:
         conn.executescript(
             """
@@ -130,7 +131,8 @@ def init_db(progress=None):
         conn.execute('''CREATE TABLE IF NOT EXISTS import_patient_links (
             source_uid TEXT PRIMARY KEY, identity_json TEXT NOT NULL,
             patient_id INTEGER NOT NULL REFERENCES patients(id), created_at TEXT NOT NULL)''')
-        breeze_demographics.migrate(conn, DB_PATH, progress)
+        if repair_breeze:
+            breeze_demographics.migrate(conn, DB_PATH, progress)
 
 
 # Función: Inserta una ficha y le asigna un UUID estable de transferencia.

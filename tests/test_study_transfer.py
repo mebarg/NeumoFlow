@@ -178,16 +178,28 @@ class StudyTransferTests(unittest.TestCase):
             c.execute("UPDATE patients SET sex='', ethnicity=NULL")
             c.execute('DELETE FROM app_settings WHERE key=?', (MIGRATION,))
 
+    def test_normal_startup_skips_pending_breeze_repair(self):
+        from app.breeze_demographics import MIGRATION
+        self.legacy_breeze([self.demographic_study()])
+        with patch('app.breeze_demographics.migrate') as migrate:
+            db.init_db()
+            db.init_db()
+            migrate.assert_not_called()
+        self.assertIsNone(db.get_setting(MIGRATION))
+        self.assertFalse((self.root / 'backups').exists())
+        with db.connect() as c:
+            self.assertEqual(tuple(c.execute('SELECT sex,ethnicity FROM patients').fetchone()), ('',None))
+
     def test_breeze_progress_counts_patients_and_reports_backup_and_commit(self):
         self.legacy_breeze([self.demographic_study(), self.demographic_study(second=46)])
         events = []
-        db.init_db(progress=lambda *event: events.append(event))
+        db.init_db(repair_breeze=True, progress=lambda *event: events.append(event))
         self.assertEqual(events[:2], [('review', 0, 1, 0), ('review', 1, 1, 1)])
         backup = [event for event in events if event[0] == 'backup']
         self.assertGreater(backup[-1][2], 0)
         self.assertEqual(backup[-1][1], backup[-1][2])
         self.assertEqual(events[-2:], [('save', 1, 1, 1), ('commit', 0, 0, 1)])
-        db.init_db(progress=lambda *args: self.fail('No debe repetir la migración'))
+        db.init_db(repair_breeze=True, progress=lambda *args: self.fail('No debe repetir la migración'))
 
     def test_breeze_failed_commit_retries_without_partial_changes(self):
         self.legacy_breeze([self.demographic_study()])
@@ -195,21 +207,21 @@ class StudyTransferTests(unittest.TestCase):
             if stage == 'commit':
                 raise OSError('Error simulado')
         with self.assertRaises(OSError):
-            db.init_db(progress=fail)
+            db.init_db(repair_breeze=True, progress=fail)
         self.assertEqual(db.list_patients()[0]['sex'], '')
-        db.init_db()
+        db.init_db(repair_breeze=True)
         self.assertEqual(db.list_patients()[0]['sex'], 'F')
 
     def test_recover_breeze_once_and_backup(self):
         self.legacy_breeze([self.demographic_study()])
-        db.init_db()
+        db.init_db(repair_breeze=True)
         backup, = (self.root/'backups').glob('antes-datos-breeze-*.sqlite3')
         with closing(sqlite3.connect(backup)) as c:
             self.assertEqual(c.execute('SELECT sex,ethnicity FROM patients').fetchone(), ('',None))
         with db.connect() as c:
             self.assertEqual(tuple(c.execute('SELECT sex,ethnicity FROM patients').fetchone()), ('F','hispanic'))
             c.execute("UPDATE patients SET sex=''")
-        db.init_db()
+        db.init_db(repair_breeze=True)
         self.assertEqual(db.list_patients()[0]['sex'], '')
         self.assertEqual(self.counts(), (1,1,1))
 
@@ -217,13 +229,13 @@ class StudyTransferTests(unittest.TestCase):
         self.legacy_breeze([self.demographic_study()])
         with db.connect() as c:
             c.execute("UPDATE patients SET ethnicity='mexican_american'")
-        db.init_db()
+        db.init_db(repair_breeze=True)
         with db.connect() as c:
             self.assertEqual(tuple(c.execute('SELECT sex,ethnicity FROM patients').fetchone()), ('F','mexican_american'))
 
     def test_recover_skips_conflicting_ethnicities(self):
         self.legacy_breeze([self.demographic_study(), self.demographic_study(race=1,second=46)])
-        db.init_db()
+        db.init_db(repair_breeze=True)
         with db.connect() as c:
             self.assertEqual(tuple(c.execute('SELECT sex,ethnicity FROM patients').fetchone()), ('F',None))
 
@@ -231,7 +243,7 @@ class StudyTransferTests(unittest.TestCase):
         self.legacy_breeze([self.demographic_study()])
         with db.connect() as c:
             c.execute("UPDATE sessions SET source_json=json_set(source_json,'$.sha256','bad')")
-        db.init_db()
+        db.init_db(repair_breeze=True)
         with db.connect() as c:
             self.assertEqual(tuple(c.execute('SELECT sex,ethnicity FROM patients').fetchone()), ('',None))
 

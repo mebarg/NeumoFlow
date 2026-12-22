@@ -29,6 +29,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description='NeumoFlow')
     parser.add_argument('--window-size', type=window_size, metavar='ANCHOxALTO',
                         help='Abrir sin maximizar con este tamaño interior para probar la interfaz.')
+    parser.add_argument('--reparar-breeze', action='store_true',
+                        help='Solicitar expresamente la recuperación pendiente de sexo y etnia de Breeze.')
     parser.add_argument('--self-test', metavar='INFORME_JSON', help=argparse.SUPPRESS)
     options, qt_args = parser.parse_known_args(sys.argv[1:] if argv is None else argv)
     if options.self_test:
@@ -39,7 +41,7 @@ def main(argv=None):
     app.setApplicationVersion(__version__)
     app.setApplicationDisplayName(APP_NAME)
     app.setWindowIcon(app_icon())
-    window = MainWindow(show_startup_progress=True)
+    window = MainWindow(repair_breeze=options.reparar_breeze)
     if options.window_size:
         window.resize(*options.window_size)
         window.show()

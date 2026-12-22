@@ -17,13 +17,18 @@ class MainCliTests(unittest.TestCase):
                     patch('app.main.MainWindow') as window, patch('app.main.app_icon'):
                 application.return_value.exec.return_value = 0
                 self.assertEqual(main(args), 0)
-                window.assert_called_once_with(show_startup_progress=True)
+                window.assert_called_once_with(repair_breeze=False)
                 if args:
                     window.return_value.resize.assert_called_once_with(1366, 768)
                     window.return_value.show.assert_called_once()
                     window.return_value.showMaximized.assert_not_called()
                 else:
                     window.return_value.showMaximized.assert_called_once()
+
+    def test_only_explicit_option_requests_breeze_repair(self):
+        with patch('app.main.QApplication'), patch('app.main.MainWindow') as window, patch('app.main.app_icon'):
+            main(['--reparar-breeze'])
+            window.assert_called_once_with(repair_breeze=True)
 
     def test_self_test_still_runs_without_opening_the_window(self):
         with patch('app.smoke_test.run', return_value=0) as check, patch('app.main.QApplication') as application:
