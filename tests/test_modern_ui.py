@@ -63,6 +63,7 @@ class ModernUiTests(TestCase):
         w = self.window
         w.stack.setCurrentWidget(w.settings_page)
         tabs = w.settings_page.findChild(QTabWidget)
+        w.resize(1500, 768)
         w.show()
         buttons = w.transfer_scroll.widget().findChildren(QPushButton)
         self.assertEqual(len(buttons), 2)
@@ -71,12 +72,13 @@ class ModernUiTests(TestCase):
             (w.fvc_scroll, w.reference_combos['fvc'], w.fvc_table_view_combo),
         ):
             tabs.setCurrentWidget(scroll)
-            for width in (1366, 980, 1920):
-                w.resize(width, 768)
+            # El ancho de la barra lateral varía según la plataforma y la fuente.
+            for width in (1120, 740, 1200):
+                scroll.setFixedWidth(width)
                 self.qt.processEvents()
                 self.assertEqual(scroll.horizontalScrollBar().maximum(), 0)
                 a, b = (widget.mapTo(w, QPoint()) for widget in (first, second))
-                if width == 980:
+                if width == 740:
                     self.assertGreater(b.y(), a.y() + first.height())
                 else:
                     self.assertGreater(b.x(), a.x() + first.width())
