@@ -14,6 +14,7 @@ from app.respiratory_display import volume_time_curve, volume_sign,volume_guidan
 from app.devices.mir_messages import display_notice, measurement_notice, measurement_warnings
 
 
+# Función: Comprueba el controlador guardado en el resultado, independiente del equipo actual.
 def _spirobank(result):
     return (result.get('device') or {}).get('driver_id') == 'mir-spirobank-ii'
 

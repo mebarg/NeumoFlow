@@ -38,7 +38,8 @@ class ModernUiTests(TestCase):
         self.window.current_patient_id = patient
         self.window.load_study(self.study)
 
-    def test_sidebar_version_below_device(self):
+    # Verifica que cambiar de equipo conserve la versión debajo del estado de conexión.
+    def test_sidebar_device_connection_and_version_at_bottom(self):
         from app import __version__
         w = self.window
         w._device_requested = False
@@ -49,9 +50,102 @@ class ModernUiTests(TestCase):
             self.qt.processEvents()
             self.assertEqual(w.brand_version.text(), f'v{__version__}')
             self.assertTrue(w.brand_version.isVisible())
-            self.assertGreater(w.brand_version.y(), w.brand_detail.geometry().bottom())
+            self.assertGreater(w.device_title.y(), w.settings_button.geometry().bottom())
+            self.assertGreater(w.device_status_label.y(), w.device_title.geometry().bottom())
+            self.assertGreater(w.brand_version.y(), w.device_status_label.geometry().bottom())
             self.assertGreaterEqual(w.brand_version.width(), w.brand_version.sizeHint().width())
-            self.assertLess(w.brand_version.geometry().bottom(), w.new_patient_button.y())
+            self.assertLess(w.brand_version.geometry().bottom(), w.sidebar.height())
+            self.assertGreater(w.brand_version.y(), w.sidebar.height() - 70)
+
+    # Comprueba la disposición de paneles y el destino de cada botón de traslado.
+    def test_transfer_and_fvc_settings_adapt_to_window_width(self):
+        from PySide6.QtWidgets import QPushButton, QTabWidget
+        w = self.window
+        w.stack.setCurrentWidget(w.settings_page)
+        tabs = w.settings_page.findChild(QTabWidget)
+        w.show()
+        buttons = w.transfer_scroll.widget().findChildren(QPushButton)
+        self.assertEqual(len(buttons), 2)
+        for scroll, first, second in (
+            (w.transfer_scroll, *buttons),
+            (w.fvc_scroll, w.reference_combos['fvc'], w.fvc_table_view_combo),
+        ):
+            tabs.setCurrentWidget(scroll)
+            for width in (1366, 980, 1920):
+                w.resize(width, 768)
+                self.qt.processEvents()
+                self.assertEqual(scroll.horizontalScrollBar().maximum(), 0)
+                a, b = (widget.mapTo(w, QPoint()) for widget in (first, second))
+                if width == 980:
+                    self.assertGreater(b.y(), a.y() + first.height())
+                else:
+                    self.assertGreater(b.x(), a.x() + first.width())
+                    if scroll is w.transfer_scroll:
+                        self.assertEqual(a.y(), b.y())
+                        self.assertLess(first.width(), 300)
+        tabs.setCurrentWidget(w.transfer_scroll)
+        with patch.object(w, 'open_transfer') as open_transfer:
+            for button, exporting in zip(buttons, (False, True)):
+                button.click()
+                open_transfer.assert_called_once_with(exporting)
+                open_transfer.reset_mock()
+
+    # Revisa la foto, los selectores y la alineación al cambiar de equipo y ancho.
+    def test_device_settings_adapt_to_model_and_width(self):
+        from PySide6.QtWidgets import QTabWidget
+        w = self.window
+        w._device_requested = False
+        w.measurement_thread_finished()
+        w.stack.setCurrentWidget(w.settings_page)
+        w.settings_page.findChild(QTabWidget).setCurrentWidget(w.device_scroll)
+        w.show()
+        for width in (1366, 980, 1920):
+            w.resize(width, 768)
+            for model in ('cpfs-d', 'mir-minispir-ii', 'mir-spirobank-ii'):
+                w.driver_combo.setCurrentIndex(w.driver_combo.findData(model))
+                self.qt.processEvents()
+                self.assertEqual(w.device_scroll.horizontalScrollBar().maximum(), 0)
+                self.assertEqual(w.transport_label.isVisible(), w.transport_combo.isVisible())
+                self.assertEqual(w.spp_label.isVisible(), w.spp_combo.isVisible())
+                self.assertLess(w.driver_combo.width(), 610)
+                self.assertLess(w.driver_combo.mapTo(w.device_scroll, QPoint()).x(), 60)
+                self.assertFalse(w.driver_image.pixmap().isNull())
+                self.assertTrue(w.driver_image.isVisible())
+                picture = w.driver_image.mapTo(w, QPoint())
+                selector = w.driver_combo.mapTo(w, QPoint())
+                if width == 980:
+                    self.assertGreater(picture.y(), selector.y() + w.driver_combo.height())
+                else:
+                    self.assertGreater(picture.x(), selector.x() + w.driver_combo.width())
+
+    # Comprueba la adaptación del formulario y la vista previa con y sin logo válido.
+    def test_report_settings_layout_and_logo_preview(self):
+        from PySide6.QtWidgets import QTabWidget
+        w = self.window
+        w.stack.setCurrentWidget(w.settings_page)
+        w.settings_page.findChild(QTabWidget).setCurrentWidget(w.report_scroll)
+        w.show()
+        for width in (1920, 1366, 980, 1366):
+            w.resize(width, 690)
+            self.qt.processEvents()
+            self.assertEqual(w.report_scroll.horizontalScrollBar().maximum(), 0)
+            editor = w.report_header_input.mapTo(w, QPoint())
+            signature = w.report_signature_preview.mapTo(w, QPoint())
+            if width == 980:
+                self.assertGreater(signature.y(), editor.y())
+            else:
+                self.assertGreater(signature.x(), editor.x() + w.report_header_input.width())
+        logo = Path(__file__).resolve().parents[1] / 'app/data/brand/neumoflow.png'
+        w.report_logo_input.setText(str(logo))
+        w._refresh_report_logo_preview()
+        self.assertFalse(w.report_logo_preview.pixmap().isNull())
+        w.report_logo_input.setText(str(logo.with_suffix('.missing')))
+        w._refresh_report_logo_preview()
+        self.assertEqual(w.report_logo_preview.text(), 'Revisar')
+        w.report_logo_input.clear()
+        w._refresh_report_logo_preview()
+        self.assertEqual(w.report_logo_preview.text(), 'Sin logo')
+        self.assertFalse(db.get_setting('report_logo_path'))
 
     def test_bmi_preview_and_historical_study_headers(self):
         w = self.window

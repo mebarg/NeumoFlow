@@ -22,11 +22,12 @@ from app.fvc_quality import (processing as quality_processing, quality_text, met
 from datetime import datetime
 
 from PySide6.QtCore import QByteArray, QMarginsF, QRectF, QThread, Qt, QTimer, QSignalBlocker, QEvent
-from PySide6.QtGui import QColor, QFont, QIcon, QImage, QPixmap, QKeySequence, QPageLayout, QPainter, QPageSize, QPalette, QPdfWriter, QShortcut, QTextBlockFormat, QTextCharFormat, QTextCursor
+from PySide6.QtGui import QColor, QFont, QIcon, QImage, QImageReader, QPixmap, QKeySequence, QPageLayout, QPainter, QPageSize, QPalette, QPdfWriter, QShortcut, QTextBlockFormat, QTextCharFormat, QTextCursor
 from PySide6.QtPrintSupport import QPrintPreviewDialog, QPrinter
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
+    QBoxLayout,
     QButtonGroup,
     QComboBox,
     QCheckBox,
@@ -214,8 +215,7 @@ class MainWindow(QMainWindow):
                                    if chart in (self.flow_volume_chart,self.volume_time_chart) else chart_height)
         self._layout_summary_charts()
 
-    # Función: Programa redistribución del sumario cuando cambia su viewport, dejando que Qt procese
-    #     el resto del evento.
+    # Función: Adapta el sumario y la configuración del informe al ancho disponible.
     # Parámetros:
     #   watched: QObject observado; se comprueba si es el viewport del sumario.
     #   event: Evento Qt recibido; su clase concreta depende del método sobrescrito.
@@ -224,6 +224,16 @@ class MainWindow(QMainWindow):
         if (hasattr(self,'summary_scroll') and watched is self.summary_scroll.viewport() and
                 event.type()==QEvent.Resize):
             QTimer.singleShot(0,self._layout_summary_charts)
+        if (event.type() == QEvent.Resize and hasattr(self, 'report_scroll')
+                and watched is self.report_scroll.viewport()):
+            wide = event.size().width() >= self.report_columns_min_width
+            self.report_columns.setDirection(QBoxLayout.LeftToRight if wide else QBoxLayout.TopToBottom)
+        if event.type() == QEvent.Resize:
+            for viewport, columns, threshold in getattr(self, '_settings_columns', ()):
+                if watched is viewport:
+                    wide = event.size().width() >= threshold
+                    columns.setDirection(QBoxLayout.LeftToRight if wide else QBoxLayout.TopToBottom)
+                    break
         return super().eventFilter(watched,event)
 
     # Función: Distribuye tabla/z-scores y gráficos según ancho/alto disponible, reserva controles
@@ -305,26 +315,10 @@ class MainWindow(QMainWindow):
         brand_logo.setPixmap(self.windowIcon().pixmap(36, 36))
         brand_logo.setAccessibleName("Logo de NeumoFlow")
         brand_row.addWidget(brand_logo)
-        brand_text = QVBoxLayout()
-        brand_text.setSpacing(3)
         brand = QLabel(APP_NAME)
         brand.setObjectName("brand")
-        brand_text.addWidget(brand)
-        brand_detail = self.brand_detail = QLabel("CPFS / D")
-        brand_detail.setWordWrap(True)
-        brand_detail.setObjectName("brandDetail")
-        brand_text.addWidget(brand_detail)
-        self.brand_version = QLabel(f"v{__version__}")
-        self.brand_version.setObjectName("brandVersion")
-        self.brand_version.setAccessibleName(f"Versión de NeumoFlow {__version__}")
-        brand_text.addWidget(self.brand_version)
-        brand_row.addLayout(brand_text)
+        brand_row.addWidget(brand, 1)
         navigation.addLayout(brand_row)
-        self.update_badge = QPushButton()
-        self.update_badge.setToolTip("Ver actualización disponible")
-        self.update_badge.setStyleSheet("color: #69e0cb; padding: 2px; font-weight: bold")
-        self.update_badge.hide()
-        navigation.addWidget(self.update_badge)
         navigation.addSpacing(24)
         self.new_patient_button = self._make_button("Nuevo paciente", QStyle.SP_FileIcon)
         self.new_patient_button.setObjectName("newPatient")
@@ -352,6 +346,15 @@ class MainWindow(QMainWindow):
         self.device_status_label.setObjectName("deviceStatus")
         self.device_status_label.setWordWrap(True)
         navigation.addWidget(self.device_status_label)
+        self.brand_version = QLabel(f"v{__version__}")
+        self.brand_version.setObjectName("brandVersion")
+        self.brand_version.setAccessibleName(f"Versión de NeumoFlow {__version__}")
+        navigation.addWidget(self.brand_version)
+        self.update_badge = QPushButton()
+        self.update_badge.setToolTip("Ver actualización disponible")
+        self.update_badge.setStyleSheet("color: #69e0cb; padding: 2px; font-weight: bold")
+        self.update_badge.hide()
+        navigation.addWidget(self.update_badge)
         layout.addWidget(self.sidebar)
 
         workspace = QWidget()
@@ -671,6 +674,7 @@ class MainWindow(QMainWindow):
         layout.addLayout(buttons)
         return root
 
+    # Función: Crea el selector de etnia con los códigos que se guardan en la ficha.
     @staticmethod
     def _ethnicity_combo():
         combo = QComboBox()
@@ -986,6 +990,7 @@ class MainWindow(QMainWindow):
         self.elapsed_timer.timeout.connect(self.update_elapsed_time)
         return root
 
+    # Función: Formatea los parámetros adicionales del Spirobank y deja vacías las columnas de otros modelos.
     @staticmethod
     def _spirobank_cells(params, driver_id):
         if driver_id != 'mir-spirobank-ii':
@@ -1267,9 +1272,46 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(root)
         tabs = QTabWidget()
 
-        device_tab = QWidget()
-        device_layout = QVBoxLayout(device_tab)
-        device_layout.addWidget(QLabel('Espirómetro para nuevas mediciones'))
+        self._settings_columns = []
+
+        def settings_columns(title, threshold, maximum=1180):
+            """Limita el ancho de lectura y apila los paneles en ventanas angostas."""
+            page = QWidget()
+            layout = QVBoxLayout(page)
+            layout.setContentsMargins(16, 14, 16, 14)
+            layout.setSpacing(12)
+            layout.addWidget(role(QLabel(title), "studyDate"))
+            content = QWidget()
+            content.setMaximumWidth(maximum)
+            columns = QBoxLayout(QBoxLayout.TopToBottom, content)
+            columns.setContentsMargins(0, 0, 0, 0)
+            columns.setSpacing(14)
+            layout.addWidget(content, 0, Qt.AlignTop)
+            layout.addStretch(1)
+            scroll = self._scroll_content(page)
+            self._settings_columns.append((scroll.viewport(), columns, threshold))
+            scroll.viewport().installEventFilter(self)
+            return scroll, columns
+
+        # Función: Crea una ayuda secundaria que se ajusta al ancho del panel de configuración.
+        def hint(text):
+            label = role(QLabel(text), "muted")
+            label.setWordWrap(True)
+            return label
+
+        self.device_scroll, device_columns = settings_columns("Configuración del espirómetro", 970, 1020)
+        self.device_content = device_columns.parentWidget()
+        controls = QWidget()
+        controls.setMaximumWidth(610)
+        control_layout = QVBoxLayout(controls)
+        control_layout.setContentsMargins(0, 0, 0, 0)
+        control_layout.setSpacing(14)
+        device_columns.addWidget(controls, 1, Qt.AlignTop)
+        model_panel, _, device_layout = self._titled_panel("Equipo para nuevas mediciones")
+        device_layout.setSpacing(10)
+        control_layout.addWidget(model_panel)
+        model_label = QLabel("Modelo")
+        device_layout.addWidget(model_label)
         self.driver_combo = QComboBox()
         self.driver_combo.setProperty('referenceSelector', True)
         for descriptor in available_drivers():
@@ -1281,20 +1323,29 @@ class MainWindow(QMainWindow):
             current = self.driver_combo.count() - 1
         self.driver_combo.setCurrentIndex(current)
         self.driver_combo.currentIndexChanged.connect(self.change_driver)
+        model_label.setBuddy(self.driver_combo)
         device_layout.addWidget(self.driver_combo)
+        self.transport_label = QLabel("Conexión")
+        device_layout.addWidget(self.transport_label)
         self.transport_combo = QComboBox()
         self.transport_combo.setAccessibleName('Conexión del Spirobank')
         self.transport_combo.addItem('USB · Mediciones y calibración', 'usb')
         self.transport_combo.addItem('Bluetooth · Mediciones y verificación', 'bluetooth')
         self.transport_combo.setCurrentIndex(int(self.spirobank_bt))
         self.transport_combo.currentIndexChanged.connect(self.change_transport)
+        self.transport_label.setBuddy(self.transport_combo)
+        self.transport_combo.setProperty('referenceSelector', True)
         device_layout.addWidget(self.transport_combo)
+        self.spp_label = QLabel("Puerto COM saliente de MIR DEVICE")
+        device_layout.addWidget(self.spp_label)
         self.spp_selection = db.get_setting('spirobank_windows_spp', '') or ''
         self.spp_combo = QComboBox()
         self.spp_combo.setAccessibleName('Puerto COM saliente de MIR DEVICE')
         self.spp_combo.currentIndexChanged.connect(self.change_spp_port)
         self.spp_refresh = QPushButton('Actualizar puertos')
         self.spp_refresh.clicked.connect(self.refresh_spp_ports)
+        self.spp_label.setBuddy(self.spp_combo)
+        self.spp_combo.setProperty('referenceSelector', True)
         ports = QHBoxLayout()
         ports.addWidget(self.spp_combo, 1)
         ports.addWidget(self.spp_refresh)
@@ -1304,29 +1355,30 @@ class MainWindow(QMainWindow):
         self.driver_image.setFixedSize(400, 260)
         self.driver_image.setAlignment(Qt.AlignCenter)
         self.driver_image.setStyleSheet('background: white; border: 1px solid #dce6eb; border-radius: 8px;')
-        device_layout.addWidget(self.driver_image, 0, Qt.AlignLeft)
+        device_columns.addWidget(self.driver_image, 0, Qt.AlignLeft | Qt.AlignTop)
+        features, _, feature_layout = self._titled_panel("Mediciones y calibración")
+        feature_layout.setSpacing(10)
+        control_layout.addWidget(features)
         self.driver_description = QLabel()
         self.driver_description.setWordWrap(True)
-        device_layout.addWidget(self.driver_description)
+        feature_layout.addWidget(self.driver_description)
         self.usb_diagnostic_button = QPushButton('Revisar conexión USB…')
         self.usb_diagnostic_button.clicked.connect(lambda: self.show_usb_diagnostic())
         device_layout.addWidget(self.usb_diagnostic_button, 0, Qt.AlignLeft)
-        device_layout.addStretch()
 
-        fvc_tab = QWidget()
-        fvc_layout = QVBoxLayout(fvc_tab)
-        table_view_row=QHBoxLayout()
-        table_view_row.addWidget(QLabel('Vista de la tabla de maniobras'))
+        self.fvc_scroll, fvc_columns = settings_columns("Configuración de FVC", 1020)
+        preferences, _, display = self._titled_panel("Tabla de maniobras y pacientes")
+        display.setSpacing(8)
+        table_label = QLabel("Vista de la tabla de maniobras")
         self.fvc_table_view_combo=QComboBox()
         self.fvc_table_view_combo.setProperty('referenceSelector',True)
         self.fvc_table_view_combo.addItem('Total','full')
         self.fvc_table_view_combo.addItem('Compacta','compact')
         self.fvc_table_view_combo.setCurrentIndex(1 if db.get_setting('fvc_table_view','full')=='compact' else 0)
         self.fvc_table_view_combo.currentIndexChanged.connect(lambda _:self.set_fvc_table_view(self.fvc_table_view_combo.currentData()))
-        table_view_row.addWidget(self.fvc_table_view_combo)
-        table_view_row.addStretch()
-        fvc_layout.addLayout(table_view_row)
-        ethnicity_row = QHBoxLayout()
+        table_label.setBuddy(self.fvc_table_view_combo)
+        display.addWidget(table_label)
+        display.addWidget(self.fvc_table_view_combo)
         ethnicity_label = QLabel("Etnia predeterminada para nuevos pacientes")
         self.default_ethnicity_combo = self._ethnicity_combo()
         self.default_ethnicity_combo.setProperty('referenceSelector', True)
@@ -1335,20 +1387,23 @@ class MainWindow(QMainWindow):
         self.default_ethnicity_combo.setCurrentIndex(max(0, self.default_ethnicity_combo.findData(saved)))
         self.default_ethnicity_combo.currentIndexChanged.connect(
             lambda _: db.set_setting('default_patient_ethnicity', self.default_ethnicity_combo.currentData()))
-        ethnicity_row.addWidget(ethnicity_label)
-        ethnicity_row.addWidget(self.default_ethnicity_combo)
-        ethnicity_row.addStretch()
-        fvc_layout.addLayout(ethnicity_row)
+        display.addWidget(ethnicity_label)
+        display.addWidget(self.default_ethnicity_combo)
+        display.addSpacing(5)
         self.fvc_red_values = QCheckBox("Mostrar en rojo los valores por debajo del límite normal")
         self.fvc_red_values.setChecked(db.get_setting('fvc_red_abnormal', '0') == '1')
         self.fvc_red_values.toggled.connect(self.save_fvc_display_settings)
-        fvc_layout.addWidget(self.fvc_red_values)
-        explanation = QLabel("Usa el límite inferior normal de la ecuación elegida para cada parámetro. "
-                             "Se aplica a las tablas de maniobras y sumario cuando hay referencia disponible.")
-        explanation.setWordWrap(True)
-        fvc_layout.addWidget(explanation)
+        display.addWidget(self.fvc_red_values)
+        display.addWidget(hint("Se aplica en Maniobras y Sumario cuando la ecuación elegida "
+                               "ofrece un límite inferior normal para el parámetro."))
         equation_group, _, equation_layout = self._titled_panel("Ecuaciones de referencia por parámetro")
+        equation_layout.setSpacing(10)
+        equation_layout.addWidget(hint("Los cambios se guardan automáticamente y se aplican a estudios nuevos. "
+                                       "Los estudios anteriores conservan sus referencias."))
         equation_form = QFormLayout()
+        equation_form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
+        equation_form.setVerticalSpacing(8)
+        equation_form.setHorizontalSpacing(16)
         selection = configured_selection(db.get_setting(SETTING))
         if db.get_setting('pef_nhanes_configured_v1') is None:
             if selection['pef']=='none':selection['pef']=NHANES
@@ -1365,17 +1420,7 @@ class MainWindow(QMainWindow):
             self.reference_combos[key] = combo
             equation_form.addRow(label, combo)
         equation_layout.addLayout(equation_form)
-        reference_help = QLabel(
-            "Se guarda automáticamente y se aplica a estudios nuevos. Los estudios anteriores "
-            "conservan sus referencias. GLI Global no utiliza etnia; GLI-2012 usa la etnia de la ficha "
-            "al crear el estudio. Sin datos válidos o fuera del rango de edad se muestra «–». "
-            "GLI 2021 (SVC/IC/ERV): 5–80 años y ascendencia europea declarada en la ficha. "
-            "SVC puede usar el predicho de FVC, sin trasladar su LIN/z-score. "
-            "MVV: compatibilidad Breeze, sólo predicho y %. Polgar: 7–17; Zapletal2: 6–18 años y talla 107–182 cm; "
-            "ITS: adultos, límite superior de edad no validado. PEF: NHANES III 1999, 8–80 años; "
-            "requiere etnia caucásica, afroamericana o mexicano-americana declarada. Sin etnia o para otros grupos no se calcula el predicho de PEF.")
-        reference_help.setWordWrap(True)
-        equation_layout.addWidget(reference_help)
+        equation_layout.addWidget(role(QLabel("Aplicar un conjunto de ecuaciones a FVC"), "sectionTitle"))
         presets = QHBoxLayout()
         recommended = QPushButton("GLI Global + GLI-2012 + NHANES para PEF")
         recommended.clicked.connect(lambda: self.set_reference_selection({k:RECOMMENDED[k] for k in FVC_PARAMETERS}))
@@ -1385,53 +1430,103 @@ class MainWindow(QMainWindow):
         presets.addWidget(legacy)
         presets.addStretch()
         equation_layout.addLayout(presets)
-        fvc_layout.addWidget(equation_group)
+        criteria, _, notes = self._titled_panel("Requisitos de las ecuaciones")
+        notes.setSpacing(10)
+        for name, description in (
+            ("GLI Global", "No utiliza la etnia. GLI-2012 usa la registrada al crear el estudio."),
+            ("PEF · NHANES III 1999", "De 8 a 80 años. Requiere etnia caucásica, afroamericana o mexicano-americana declarada."),
+            ("SVC, IC y ERV · GLI 2021", "De 5 a 80 años y ascendencia europea declarada. SVC también puede usar el predicho de FVC sin trasladar su LIN ni su z-score."),
+            ("MVV · Breeze", "Solo predicho y porcentaje. Polgar de 7 a 17 años. Zapletal2 de 6 a 18 años y de 107 a 182 cm. ITS para adultos, con límite superior de edad sin validar."),
+        ):
+            note = QLabel(f"<b>{name}</b> · {description}")
+            note.setWordWrap(True)
+            notes.addWidget(note)
+        notes.addWidget(hint("Si faltan datos válidos o la edad queda fuera del rango, se muestra «–»."))
+        sidebar = QVBoxLayout()
+        sidebar.setSpacing(14)
+        sidebar.addWidget(preferences)
+        sidebar.addWidget(criteria)
+        sidebar.addStretch()
+        fvc_columns.addWidget(equation_group, 6, Qt.AlignTop)
+        fvc_columns.addLayout(sidebar, 5)
         for combo in self.reference_combos.values():
             combo.currentIndexChanged.connect(self.save_reference_selection)
-        fvc_layout.addStretch()
-        tabs.addTab(self._scroll_content(fvc_tab), "FVC")
+        tabs.addTab(self.fvc_scroll, "FVC")
 
-        transfer_tab = QWidget()
-        transfer_layout = QVBoxLayout(transfer_tab)
-        transfer_text = QLabel("Importá estudios de Breeze o trasladá estudios entre instalaciones de esta aplicación. "
-                              "Los resultados históricos se conservan sin recalcular ni volver a aplicar BTPS.")
-        transfer_text.setWordWrap(True)
-        transfer_layout.addWidget(transfer_text)
-        import_button = self._make_button("Importar estudios desde una carpeta…", QStyle.SP_DialogOpenButton)
-        export_button = self._make_button("Exportar estudios (.espiro)…", QStyle.SP_DialogSaveButton)
+        self.transfer_scroll, transfers = settings_columns("Traslado de estudios", 790, 980)
+        incoming, _, receive = self._titled_panel("Importar estudios")
+        outgoing, _, send = self._titled_panel("Exportar estudios")
+        transfers.addWidget(incoming, 1)
+        transfers.addWidget(outgoing, 1)
+        receive.addWidget(hint("Elegí una base de Winspiro (.wdb o .wsp) o una carpeta con archivos "
+                               "de Winspiro, Breeze (.cow) o NeumoFlow (.espiro)."))
+        receive.addWidget(hint("Revisá la vista previa antes de importar. Se omiten duplicados por defecto "
+                               "y se conservan los resultados sin recalcular ni volver a aplicar BTPS."))
+        send.addWidget(hint("Seleccioná los estudios que querés llevar a otra instalación de NeumoFlow. "
+                            "Se guardan juntos en un archivo .espiro."))
+        send.addWidget(hint("El archivo contiene datos personales, informes, resultados y curvas. "
+                            "El traslado conserva la configuración y la calibración del equipo de destino."))
+        import_button = self._make_button("Importar estudios…", QStyle.SP_DialogOpenButton)
+        export_button = self._make_button("Exportar a .espiro…", QStyle.SP_DialogSaveButton)
         import_button.clicked.connect(lambda: self.open_transfer(False))
         export_button.clicked.connect(lambda: self.open_transfer(True))
-        transfer_layout.addWidget(import_button)
-        transfer_layout.addWidget(export_button)
-        transfer_note = QLabel("La importación muestra una vista previa y omite duplicados por defecto. "
-                              "El archivo .espiro incluye datos personales, informes, resultados y curvas; "
-                              "no cambia la calibración del equipo ni la configuración de esta instalación.")
-        transfer_note.setWordWrap(True)
-        transfer_layout.addWidget(transfer_note)
-        transfer_layout.addStretch()
-        tabs.addTab(self._scroll_content(transfer_tab), "Importar / exportar")
+        for panel, button in ((receive, import_button), (send, export_button)):
+            panel.setSpacing(12)
+            panel.addStretch()
+            role(button, "primary")
+            refresh_button_icon(button)
+            panel.addWidget(button, 0, Qt.AlignLeft)
+        tabs.addTab(self.transfer_scroll, "Importar / exportar")
 
         report_tab = QWidget()
+        report_tab.setObjectName("reportSettings")
         report_layout = QVBoxLayout(report_tab)
-        form = QFormLayout()
+        report_layout.setContentsMargins(16, 14, 16, 14)
+        content = QWidget()
+        content.setMaximumWidth(1180)
+        report_layout.addWidget(content)
+        report_layout.addStretch()
+        design = QVBoxLayout(content)
+        design.setContentsMargins(0, 0, 0, 0)
+        design.setSpacing(12)
+        title_row = QHBoxLayout()
+        title_row.addWidget(role(QLabel("Diseño del informe"), "studyDate"))
+        title_row.addStretch()
+        save_button = role(self._make_button("Guardar configuración", QStyle.SP_DialogSaveButton), "primary")
+        refresh_button_icon(save_button)
+        save_button.clicked.connect(self.save_report_settings)
+        title_row.addWidget(save_button)
+        design.addLayout(title_row)
+
+        self.report_columns = QBoxLayout(QBoxLayout.TopToBottom)
+        self.report_columns.setSpacing(14)
+        design.addLayout(self.report_columns)
+        header_panel, _, header = self._titled_panel("Encabezado")
+        header.setSpacing(10)
+        self.report_columns.addWidget(header_panel, 3)
+        options = QVBoxLayout()
+        options.setSpacing(12)
+        self.report_columns.addLayout(options, 2)
+        signature_panel, _, signature_layout = self._titled_panel("Firma del informe")
+        signature_layout.setSpacing(8)
+        options.addWidget(signature_panel)
+        page_panel, _, page = self._titled_panel("Página")
+        page.setSpacing(10)
+        options.addWidget(page_panel)
         self.report_header_input = QTextEdit()
         self.report_header_input.setAcceptRichText(True)
-        self.report_header_input.setMinimumHeight(96)
+        self.report_header_input.setMinimumHeight(135)
+        self.report_header_input.setAccessibleName("Encabezado del informe")
         self.report_header_input.setHtml(
             self._normalize_report_header_html(
                 db.get_setting("report_header_html", self._default_report_header_html())
             )
         )
-        header_tools = QVBoxLayout()
-        bold_button = self._make_button("Negrita", QStyle.SP_DialogApplyButton)
+        bold_button = QPushButton("Negrita")
+        bold_button.setStyleSheet("font-weight: bold")
         bold_button.clicked.connect(self.toggle_report_header_bold)
-        left_button = self._make_button("Izquierda", QStyle.SP_ArrowLeft)
-        left_button.clicked.connect(lambda: self.align_report_header(Qt.AlignLeft))
-        center_button = self._make_button("Centro", QStyle.SP_FileDialogDetailedView)
-        center_button.clicked.connect(lambda: self.align_report_header(Qt.AlignCenter))
-        right_button = self._make_button("Derecha", QStyle.SP_ArrowRight)
-        right_button.clicked.connect(lambda: self.align_report_header(Qt.AlignRight))
-        apply_all_button = self._make_button("Aplicar a todo", QStyle.SP_DialogApplyButton)
+        apply_all_button = QPushButton("Aplicar a todo")
+        apply_all_button.setToolTip("Aplicar fuente, tamaño e interlineado a todo el encabezado")
         apply_all_button.clicked.connect(self.apply_report_header_format_to_all)
         self.report_font_family_input = QComboBox()
         self.report_font_family_input.addItem("Sans serif", "Sans Serif")
@@ -1447,46 +1542,60 @@ class MainWindow(QMainWindow):
         self.report_line_height_input.setSuffix("%")
         self.report_line_height_input.setValue(int(db.get_setting("report_header_line_height", "85")))
         self.report_line_height_input.valueChanged.connect(self.set_report_header_line_height)
-        format_buttons = QHBoxLayout()
-        for widget in (bold_button, left_button, center_button, right_button, apply_all_button):
-            format_buttons.addWidget(widget)
-        format_buttons.addStretch()
-        header_tools.addLayout(format_buttons)
         font_tools = QHBoxLayout()
-        for widget in (QLabel("Fuente"), self.report_font_family_input, QLabel("Tamaño"),
-                       self.report_font_size_input, QLabel("Interlineado"), self.report_line_height_input):
-            font_tools.addWidget(widget)
-        font_tools.addStretch()
-        header_tools.addLayout(font_tools)
-        header_tools_container = QWidget()
-        header_tools_container.setLayout(header_tools)
-        form.addRow("", header_tools_container)
-        form.addRow("Encabezado", self.report_header_input)
+        for caption, field in (("Fuente", self.report_font_family_input),
+                               ("Tamaño", self.report_font_size_input),
+                               ("Interlineado", self.report_line_height_input)):
+            group = QVBoxLayout()
+            group.setSpacing(4)
+            text = role(QLabel(caption), "muted")
+            text.setBuddy(field)
+            group.addWidget(text)
+            group.addWidget(field)
+            font_tools.addLayout(group, 2 if field is self.report_font_family_input else 1)
+        header.addLayout(font_tools)
+        format_buttons = QHBoxLayout()
+        format_buttons.addWidget(bold_button)
+        for caption, alignment in (("Izquierda", Qt.AlignLeft), ("Centro", Qt.AlignCenter),
+                                   ("Derecha", Qt.AlignRight)):
+            button = QPushButton(caption)
+            button.clicked.connect(lambda checked=False, align=alignment: self.align_report_header(align))
+            format_buttons.addWidget(button)
+        format_buttons.addStretch()
+        format_buttons.addWidget(apply_all_button)
+        header.addLayout(format_buttons)
+        header.addWidget(self.report_header_input, 1)
 
+        header.addWidget(role(QLabel("Logo del encabezado"), "sectionTitle"))
         logo_row = QHBoxLayout()
+        self.report_logo_preview = QLabel()
+        self.report_logo_preview.setFixedSize(76, 64)
+        self.report_logo_preview.setAlignment(Qt.AlignCenter)
+        self.report_logo_preview.setStyleSheet("color: #627480; border: 1px solid #dce6eb; border-radius: 6px")
+        logo_row.addWidget(self.report_logo_preview)
         self.report_logo_input = QLineEdit(db.get_setting("report_logo_path", "") or "")
-        logo_button = self._make_button("Seleccionar imagen", QStyle.SP_DialogOpenButton)
+        self.report_logo_input.setPlaceholderText("Sin imagen seleccionada")
+        self.report_logo_input.setAccessibleName("Ruta del logo del encabezado")
+        self.report_logo_input.setClearButtonEnabled(True)
+        self.logo_preview_timer = QTimer(self, interval=250, singleShot=True)
+        self.logo_preview_timer.timeout.connect(self._refresh_report_logo_preview)
+        self.report_logo_input.textChanged.connect(lambda: self.logo_preview_timer.start())
+        logo_button = self._make_button("Elegir logo", QStyle.SP_DialogOpenButton)
         logo_button.clicked.connect(self.select_report_logo)
-        logo_row.addWidget(self.report_logo_input)
+        logo_row.addWidget(self.report_logo_input, 1)
         logo_row.addWidget(logo_button)
-        logo_container = QWidget()
-        logo_container.setLayout(logo_row)
-        form.addRow("Imagen", logo_container)
-
+        header.addLayout(logo_row)
         self._report_signature_data=db.get_setting(report_signature.IMAGE_SETTING,'') or ''
         self._report_signature_name=db.get_setting(report_signature.NAME_SETTING,'') or ''
-        signature_container=QWidget()
-        signature_layout=QVBoxLayout(signature_container)
-        signature_layout.setContentsMargins(0,0,0,0)
         self.report_signature_preview=QLabel()
-        self.report_signature_preview.setFixedSize(320,100)
+        self.report_signature_preview.setFixedHeight(92)
         self.report_signature_preview.setAlignment(Qt.AlignCenter)
         self.report_signature_preview.setStyleSheet('background: white; border: 1px solid #dce6eb; border-radius: 6px;')
         signature_layout.addWidget(self.report_signature_preview)
         signature_buttons=QHBoxLayout()
-        signature_load=self._make_button('Cargar imagen…',QStyle.SP_DialogOpenButton)
+        signature_load=self._make_button('Cargar firma',QStyle.SP_DialogOpenButton)
         signature_load.clicked.connect(self.select_report_signature)
-        self.report_signature_remove=self._make_button('Quitar imagen',QStyle.SP_TrashIcon)
+        self.report_signature_remove=self._make_button('Quitar firma',QStyle.SP_TrashIcon)
         self.report_signature_remove.clicked.connect(self.clear_report_signature)
         signature_buttons.addWidget(signature_load)
         signature_buttons.addWidget(self.report_signature_remove)
@@ -1495,11 +1604,9 @@ class MainWindow(QMainWindow):
         self.report_signature_default=QCheckBox('Incluir firma por defecto al guardar PDF')
         self.report_signature_default.setChecked(db.get_setting(report_signature.INCLUDE_SETTING,'0')=='1')
         signature_layout.addWidget(self.report_signature_default)
-        signature_help=role(QLabel('La imagen se guarda con la configuración. Al guardar cada PDF podés incluirla o no. '
-                                   'Se coloca centrada debajo del informe, sobre el pie de la última página.'),'muted')
+        signature_help = role(QLabel("El recuadro queda abajo a la derecha. Si no incluís la imagen, queda libre para firmar a mano."), 'muted')
         signature_help.setWordWrap(True)
         signature_layout.addWidget(signature_help)
-        form.addRow('Firma del informe',signature_container)
         self._refresh_report_signature_preview()
 
         self.report_paper_size_input = QComboBox()
@@ -1508,7 +1615,14 @@ class MainWindow(QMainWindow):
         self.report_paper_size_input.addItem("Carta", "Letter")
         saved_paper = db.get_setting("report_paper_size", "A4")
         self.report_paper_size_input.setCurrentIndex(self.report_paper_size_input.findData(saved_paper))
-        form.addRow("Papel", self.report_paper_size_input)
+        paper_row = QHBoxLayout()
+        paper_row.addWidget(QLabel("Tamaño de papel"))
+        paper_row.addStretch()
+        self.report_paper_size_input.setMinimumWidth(126)
+        self.report_paper_size_input.setAccessibleName("Tamaño de papel")
+        paper_row.addWidget(self.report_paper_size_input)
+        page.addLayout(paper_row)
+        page.addWidget(role(QLabel("Márgenes"), "muted"))
         margin_row = QGridLayout()
         self.report_margin_left_input = QSpinBox()
         self.report_margin_left_input.setRange(5, 40)
@@ -1529,18 +1643,22 @@ class MainWindow(QMainWindow):
         for i, (label, field) in enumerate((("Izquierdo", self.report_margin_left_input),
                 ("Superior", self.report_margin_top_input), ("Derecho", self.report_margin_right_input),
                 ("Inferior", self.report_margin_bottom_input))):
-            margin_row.addWidget(QLabel(label), i // 2, (i % 2) * 2)
+            text = QLabel(label)
+            text.setBuddy(field)
+            field.setAccessibleName("Margen " + label.lower())
+            margin_row.addWidget(text, i // 2, (i % 2) * 2)
             margin_row.addWidget(field, i // 2, (i % 2) * 2 + 1)
-        margin_container = QWidget()
-        margin_container.setLayout(margin_row)
-        form.addRow("Margenes de pagina", margin_container)
-        report_layout.addLayout(form)
-        save_button = self._make_button("Guardar configuracion", QStyle.SP_DialogSaveButton)
-        save_button.clicked.connect(self.save_report_settings)
-        report_layout.addWidget(save_button)
-        report_layout.addStretch()
-        tabs.addTab(self._scroll_content(report_tab), "Informe")
-        tabs.addTab(self._scroll_content(device_tab), 'Espirómetro')
+        margin_row.setHorizontalSpacing(10)
+        page.addLayout(margin_row)
+        self.report_columns_min_width = (header_panel.minimumSizeHint().width()
+                                         + options.minimumSize().width() + 64)
+        self.report_scroll = self._scroll_content(report_tab)
+        self.report_scroll.viewport().installEventFilter(self)
+        tabs.addTab(self.report_scroll, "Informe")
+        tabs.currentChanged.connect(
+            lambda index: self._refresh_report_logo_preview() if tabs.widget(index) is self.report_scroll else None
+        )
+        tabs.addTab(self.device_scroll, 'Espirómetro')
         from app.update_panel import UpdatePanel
         self.updates = UpdatePanel(self, tabs)
         self.updates.page = self._scroll_content(self.updates)
@@ -1588,8 +1706,10 @@ class MainWindow(QMainWindow):
     # Devuelve: None; no abre USB por sí misma.
     def sync_driver_ui(self):
         show_transport = sys.platform.startswith(('linux', 'win32')) and self.driver_id == 'mir-spirobank-ii'
+        self.transport_label.setVisible(show_transport)
         self.transport_combo.setVisible(show_transport)
         show_spp = sys.platform == 'win32' and self.using_bluetooth()
+        self.spp_label.setVisible(show_spp)
         self.spp_combo.setVisible(show_spp)
         self.spp_refresh.setVisible(show_spp)
         if show_spp and not self.spp_combo.count():
@@ -1597,17 +1717,21 @@ class MainWindow(QMainWindow):
         descriptor = self.selected_driver()
         self.usb_diagnostic_button.setVisible(sys.platform == 'win32' and self.driver_id == 'cpfs-d')
         name = descriptor.name if descriptor else 'Controlador no disponible'
-        image_name = {'cpfs-d':'cpfs-d.jpg', 'mir-minispir-ii':'mir-minispir-ii.png'}.get(self.driver_id)
+        image_name = {
+            'cpfs-d': 'cpfs-d.jpg',
+            'mir-minispir-ii': 'mir-minispir-ii.png',
+            'mir-spirobank-ii': 'mir-spirobank-ii.png',
+        }.get(self.driver_id)
         image_path = Path(__file__).resolve().parent / 'data' / 'devices' / image_name if image_name else None
         pixmap = QPixmap(str(image_path)) if image_path else QPixmap()
         self.driver_image.clear()
+        self.device_content.setMaximumWidth(610 if pixmap.isNull() else 1020)
         self.driver_image.setVisible(not pixmap.isNull())
         self.driver_image.setAccessibleName('Imagen de '+name)
         self.driver_image.setToolTip(name)
         if not pixmap.isNull():
             self.driver_image.setPixmap(pixmap.scaled(380, 240, Qt.KeepAspectRatio, Qt.SmoothTransformation))
         self.setWindowTitle(APP_NAME + ' · ' + name)
-        self.brand_detail.setText(name)
         self.device_title.setText(name)
         can_calibrate = descriptor is not None and descriptor.calibration_profile in ('cpfs', 'mir-verification')
         mir_verification = descriptor is not None and descriptor.calibration_profile == 'mir-verification'
@@ -1670,9 +1794,10 @@ class MainWindow(QMainWindow):
                                   'Puertos COM, buscá el puerto saliente de MIR DEVICE y seleccionalo arriba.')
                 elif self.using_bluetooth():
                     help_text += '<br>Para usar Bluetooth, emparejá un único <b>MIR DEVICE</b> en Linux.'
-                self.driver_description.setText(help_text + '<br>Las funciones MIR están en validación.')
+                self.driver_description.setText('<p>' + help_text.replace('<br>', '</p><p>') +
+                                                '</p><p>Las funciones MIR están en validación.</p>')
             else:
-                self.driver_description.setText(f'{name} · Mediciones disponibles: {modes}. '
+                self.driver_description.setText(f'<p><b>Mediciones disponibles</b> · {modes}</p>'
                     + ('Calibración y verificación MIR con jeringa de 3 L.' if allow_adjust else
                        'Verificación MIR con jeringa de 3 L.' if mir_verification else
                        'Calibración con jeringa disponible.' if can_calibrate else
@@ -1684,6 +1809,7 @@ class MainWindow(QMainWindow):
         for page in (self.svc_page, self.mvv_page):
             page.sync()
 
+    # Función: Repone los puertos de Windows sin guardar cambios provocados por recargar la lista.
     def refresh_spp_ports(self):
         from app.devices.mir_bluetooth import windows_spp_ports
         try:
@@ -1698,6 +1824,7 @@ class MainWindow(QMainWindow):
                 self.spp_combo.addItem(name, name + '|' + hwid)
             self.spp_combo.setCurrentIndex(max(0, self.spp_combo.findData(self.spp_selection)))
 
+    # Función: Guarda el puerto elegido cuando el equipo está libre y revierte cambios durante la captura.
     def change_spp_port(self, index):
         if self.capture_active or self.worker is not None or self.calibration_worker is not None:
             self.refresh_spp_ports()
@@ -1708,6 +1835,7 @@ class MainWindow(QMainWindow):
         self._connection_issue = ''
         self.update_device_indicator()
 
+    # Función: Elige el transporte de la plataforma y fija el puerto de Windows para el trabajador.
     def bluetooth_factory(self):
         from app.devices.mir_bluetooth import bluetooth_driver, windows_bluetooth_driver
         if sys.platform == 'win32':
@@ -1715,9 +1843,11 @@ class MainWindow(QMainWindow):
             return partial(windows_bluetooth_driver, self.spp_combo.currentData() or '')
         return bluetooth_driver
 
+    # Función: Indica si el equipo seleccionado es el Spirobank y se eligió la conexión inalámbrica.
     def using_bluetooth(self):
         return self.driver_id == 'mir-spirobank-ii' and self.spirobank_bt
 
+    # Función: Cambia la conexión solo en reposo e invalida el estado de la conexión anterior.
     def change_transport(self, index):
         if self.capture_active or self.worker is not None or self.calibration_worker is not None:
             with QSignalBlocker(self.transport_combo):
@@ -1782,6 +1912,26 @@ class MainWindow(QMainWindow):
         dialog.deleteLater()
         if path:
             self.report_logo_input.setText(path)
+
+    def _refresh_report_logo_preview(self):
+        """Muestra el logo a escala sin modificar la imagen original ni la ruta guardada."""
+        path = self.report_logo_input.text().strip()
+        preview = self.report_logo_preview
+        preview.clear()
+        preview.setToolTip(path)
+        if not path:
+            preview.setText("Sin logo")
+            return
+        reader = QImageReader(path)
+        size = reader.size()
+        if size.isValid():
+            reader.setScaledSize(size.scaled(66, 54, Qt.KeepAspectRatio))
+        image = reader.read()
+        if image.isNull():
+            preview.setText("Revisar")
+            preview.setToolTip("No se pudo leer el logo. Revisá la ruta o elegí otra imagen.")
+        else:
+            preview.setPixmap(QPixmap.fromImage(image).scaled(66, 54, Qt.KeepAspectRatio, Qt.SmoothTransformation))
 
     # Función: Lee una firma elegida, la valida y convierte a PNG base64 autocontenido para la vista
     #     previa y configuración.
@@ -1944,7 +2094,7 @@ class MainWindow(QMainWindow):
         db.set_setting("report_margin_top_mm", str(self.report_margin_top_input.value()))
         db.set_setting("report_margin_right_mm", str(self.report_margin_right_input.value()))
         db.set_setting("report_margin_bottom_mm", str(self.report_margin_bottom_input.value()))
-        QMessageBox.information(self, "Configuracion", "Configuracion guardada.")
+        QMessageBox.information(self, "Configuración", "Configuración del informe guardada.")
 
     # Función: Normaliza todo el encabezado a párrafos sin márgenes y con el interlineado elegido
     #     para evitar separación accidental.
@@ -2661,6 +2811,7 @@ class MainWindow(QMainWindow):
         self.history_page.load(self.current_patient_id)
         self.stack.setCurrentWidget(self.patient_detail_page)
 
+    # Función: Refresca el IMC a partir del peso y la altura editados en el estudio.
     def update_study_bmi(self):
         self.study_bmi_label.setText(format_bmi(self.study_weight_input.text(), self.study_height_input.text()))
 
@@ -4917,6 +5068,7 @@ class MainWindow(QMainWindow):
             self.update_device_indicator()
         return True
 
+    # Función: Identifica fallos de entrada y salida USB en el mensaje final de la excepción.
     @staticmethod
     def _usb_io_failure(trace):
         # Only inspect the final exception. An earlier USB error can be chained

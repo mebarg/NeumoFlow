@@ -9,6 +9,7 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parent.parent
 
 
+# Función: Prepara el archivo de fuentes de Linux con los recursos destinados a la compilación.
 def build_archive(root=ROOT, destination=None):
     root = Path(root)
     destination = Path(destination or root / 'dist-installer/NeumoFlow-Fuentes-Linux-Mint21-x64.tar.gz')

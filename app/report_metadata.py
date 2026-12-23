@@ -38,6 +38,7 @@ SPIROBANK_EXTRA = (
 )
 
 
+# Función: Convierte valores finitos a la escala y precisión de la unidad solicitada.
 def spirobank_number(value, unit):
     import math
     if type(value) not in (int, float) or not math.isfinite(value):

@@ -44,7 +44,7 @@ class SpirometryReportRenderer:
             y = self._draw_summary_table(painter, x, y, width,
                 rows=self.payload.get('fvc_summary_rows'),red_cells=self.payload.get('fvc_summary_red_cells'))
             y = self._draw_zscore_chart(painter, x, y + self._mm(2), width)
-            y = self._draw_charts(painter, x, y + self._mm(2), width)
+            y = self._draw_charts(painter, x, y + self._mm(2), width, bottom)
             if not self.payload.get('respiratory_pages'):
                 if self.payload.get('report_text','').strip():
                     self._draw_report_text(painter, x, y + self._mm(3), width, bottom)
@@ -90,12 +90,14 @@ class SpirometryReportRenderer:
             painter.setFont(QFont(painter.font().family(),8))
             note_height=painter.boundingRect(QRectF(x,0,width,self._u(200)),Qt.TextWordWrap,note).height()
             image=entry['image']
+            box = self._signature_box(x, width, bottom)
             report_height=0.
             if last and self.payload.get('report_text','').strip():
-                lines=self._wrap_text_lines(self.payload['report_text'].splitlines(),painter.fontMetrics(),width)
+                lines=self._wrap_text_lines(self.payload['report_text'].splitlines(),painter.fontMetrics(),box.left() - x - self._mm(4))
                 report_height=min(self._u(150),self._u(25)+len(lines)*painter.fontMetrics().lineSpacing()*1.02)
-            if last:report_height+=self._signature_space(width)
-            available=bottom-y-note_height-self._u(12)
+            if last:
+                report_height = max(report_height, box.height())
+            available=bottom-y-note_height-self._u(18)
             # Leave room for the report after the final test, while keeping
             # its curve readable. Long reports continue without truncation.
             height=min(width*image.height()/image.width(),max(self._u(100),available-report_height))
@@ -416,10 +418,15 @@ class SpirometryReportRenderer:
     #   x: Origen horizontal de dibujo en unidades del dispositivo.
     #   y: Origen vertical actual en unidades del dispositivo.
     #   width: Ancho disponible para el bloque, después de márgenes, en unidades del dispositivo.
+    #   bottom: Límite útil de página para reservar la firma. Se omite al dibujar gráficos aislados.
     # Devuelve: Coordenada Y al terminar la fila de gráficos.
-    def _draw_charts(self, painter, x, y, width):
+    def _draw_charts(self, painter, x, y, width, bottom=None):
         gap = self._u(16)
         chart_h = self._u(210)
+        if bottom is not None and not self.payload.get('respiratory_pages'):
+            # Dejar sitio para la firma incluso en papel corto o con un encabezado alto.
+            limit = self._signature_box(x, width, bottom).top() - self._mm(3) - y
+            chart_h = min(chart_h, max(self._u(150), limit))
         chart_w = (width - gap) / 2
         for idx, image in enumerate(self.payload["charts"]):
             rect = QRectF(x + idx * (chart_w + gap), y, chart_w, chart_h)
@@ -429,120 +436,111 @@ class SpirometryReportRenderer:
             painter.drawImage(image_rect, image)
         return y + chart_h
 
-    # Función: Ajusta el informe al ancho y lo continúa en páginas sucesivas sin perder líneas,
-    #     reservando al final espacio para firma.
-    # Parámetros:
-    #   painter: QPainter activo; las coordenadas pertenecen a su dispositivo de dibujo.
-    #   x: Origen horizontal de dibujo en unidades del dispositivo.
-    #   y: Origen vertical actual en unidades del dispositivo.
-    #   width: Ancho disponible para el bloque, después de márgenes, en unidades del dispositivo.
-    #   bottom: Límite vertical inferior disponible, descontando margen y pie de página.
-    # Devuelve: None; puede añadir páginas y pies; conserva el texto recibido.
+    def _signature_box(self, x, width, bottom):
+        """Reserva el mismo espacio para firmar a mano o incluir una imagen."""
+        height = self._mm(28)
+        return QRectF(x + width * .70, bottom - height, width * .30, height)
+
     def _draw_report_text(self, painter, x, y, width, bottom):
+        """Usa el ancho completo en continuaciones y coloca la firma junto al último bloque."""
         family = painter.font().family()
         title_font = QFont(family, 9, QFont.Bold)
         body_font = QFont(family, 8)
-        text = self.payload["report_text"] or ""
-        paragraphs = text.splitlines() or [""]
-        painter.setFont(body_font)
-        lines = self._wrap_text_lines(paragraphs, painter.fontMetrics(), width)
-        text_bottom=bottom-self._signature_space(width)
-        index = self._draw_report_lines(painter, x, y, width, text_bottom, lines, 0, title_font, body_font, "Informe")
-        while index < len(lines):
-            device = painter.device()
-            if not hasattr(device,'newPage'):break
-            self._draw_page_footer(painter)
-            if not device.newPage():break
-            x, y, width, bottom = self._page_content_rect()
-            painter.setPen(QColor("#111827"))
-            y = self._draw_header(painter, x, y, width)
-            text_bottom=bottom-self._signature_space(width)
-            index = self._draw_report_lines(
-                painter,
-                x,
-                y + self._mm(5),
-                width,
-                text_bottom,
-                lines,
-                index,
-                title_font,
-                body_font,
-                "Informe",
-            )
-        if index==len(lines):self._draw_signature(painter,x,self._last_report_y,width,bottom)
-
-    # Función: Calcula el tamaño de la firma conservando su aspecto y limitándola a 66×24 mm y al
-    #     ancho útil.
-    # Parámetros:
-    #   width: Ancho disponible para el bloque, después de márgenes, en unidades del dispositivo.
-    # Devuelve: Par (ancho,alto) del dispositivo o None si no hay imagen válida.
-    def _signature_size(self,width):
-        image=self.payload.get('signature_image')
-        if not isinstance(image,QImage) or image.isNull():return None
-        factor=min(self._mm(66)/image.width(),self._mm(24)/image.height(),width/image.width())
-        return image.width()*factor,image.height()*factor
-
-    # Función: Reserva la altura proporcional de firma más 5 mm de separación.
-    # Parámetros:
-    #   width: Ancho disponible para el bloque, después de márgenes, en unidades del dispositivo.
-    # Devuelve: Altura reservada, o cero cuando no hay firma.
-    def _signature_space(self,width):
-        size=self._signature_size(width)
-        return size[1]+self._mm(5) if size else 0.
-
-    # Función: Centra la imagen encima del pie y después del informe; añade una página si no queda
-    #     espacio.
-    # Parámetros:
-    #   painter: QPainter activo; las coordenadas pertenecen a su dispositivo de dibujo.
-    #   x: Origen horizontal de dibujo en unidades del dispositivo.
-    #   content_y: Final del texto/gráfico anterior; determina si la firma cabe en la página actual.
-    #   width: Ancho disponible para el bloque, después de márgenes, en unidades del dispositivo.
-    #   bottom: Límite vertical inferior disponible, descontando margen y pie de página.
-    # Devuelve: None; no realiza ninguna firma criptográfica.
-    def _draw_signature(self,painter,x,content_y,width,bottom):
-        size=self._signature_size(width)
-        if size is None:return
-        if content_y>bottom-self._signature_space(width):
-            device=painter.device()
-            if not hasattr(device,'newPage'):return
-            self._draw_page_footer(painter)
-            if not device.newPage():return
-            x,y,width,bottom=self._page_content_rect()
-            self._draw_header(painter,x,y,width)
-            size=self._signature_size(width)
-        rect=QRectF(x+(width-size[0])/2,bottom-size[1],size[0],size[1])
-        painter.drawImage(rect,self.payload['signature_image'])
-
-    # Función: Pinta tantas líneas del informe como caben bajo su título y guarda la altura
-    #     utilizada para continuar o firmar.
-    # Parámetros:
-    #   painter: QPainter activo; las coordenadas pertenecen a su dispositivo de dibujo.
-    #   x: Origen horizontal de dibujo en unidades del dispositivo.
-    #   y: Origen vertical actual en unidades del dispositivo.
-    #   width: Ancho disponible para el bloque, después de márgenes, en unidades del dispositivo.
-    #   bottom: Límite vertical inferior disponible, descontando margen y pie de página.
-    #   lines: Lista de líneas ya ajustadas al ancho.
-    #   start: Índice inicial de lectura en lines.
-    #   title_font: QFont del título.
-    #   body_font: QFont del texto del informe.
-    #   title: Texto del título del bloque.
-    # Devuelve: Índice de la siguiente línea aún no dibujada.
-    def _draw_report_lines(self, painter, x, y, width, bottom, lines, start, title_font, body_font, title):
-        painter.setPen(QColor("#000000"))
-        painter.setFont(title_font)
-        title_h = self._u(15)
-        painter.drawText(QRectF(x, y, width, title_h), Qt.AlignLeft | Qt.AlignVCenter, title)
-        y += title_h + self._u(2)
         painter.setFont(body_font)
         fm = painter.fontMetrics()
-        line_h = fm.lineSpacing() * 1.02
-        idx = start
-        while idx < len(lines) and y + line_h <= bottom:
-            painter.drawText(QRectF(x, y, width, line_h), Qt.AlignLeft | Qt.AlignVCenter, lines[idx])
-            y += line_h
-            idx += 1
-        self._last_report_y=y
-        return idx
+        line_height = fm.lineSpacing() * 1.02
+        title_height = self._u(17)
+        # Mantener los saltos de párrafo permite reajustar la última hoja sin perder texto.
+        paragraphs = [' '.join(p.split()) for p in self.payload['report_text'].splitlines()]
+        rows = []
+        for number, paragraph in enumerate(paragraphs):
+            offset = 0
+            for line in self._wrap_text_lines([paragraph], fm, width):
+                rows.append((line, number, offset))
+                offset += len(line)
+                if paragraph.startswith(' ', offset):
+                    offset += 1
+        start = 0
+        continuation = False
+        while start < len(rows):
+            capacity = max(0, int((bottom - y - title_height) / line_height))
+            remaining = len(rows) - start
+            lines = [row[0] for row in rows[start:start + capacity]]
+            last = remaining <= capacity
+            if last:
+                box = self._signature_box(x, width, bottom)
+                # Reajustar sólo las líneas que llegan a la altura del recuadro.
+                above = max(0, int((box.top() - self._mm(1) - y - title_height) / line_height))
+                last = y <= box.top() + 0.01
+                if last and above < remaining:
+                    _, number, offset = rows[start + above]
+                    tail = [paragraphs[number][offset:]] + paragraphs[number + 1:]
+                    narrow = self._wrap_text_lines(tail, fm, box.left() - x - self._mm(4))
+                    last = above + len(narrow) <= capacity
+                    if last:
+                        lines = lines[:above] + narrow
+                if not last:
+                    # La firma debe acompañar texto, nunca quedar sola en una hoja nueva.
+                    lines = lines[:-min(2, remaining)]
+            if lines:
+                self._draw_report_lines(painter, x, y, width, lines, title_font, body_font, line_height)
+                if last:
+                    self._draw_signature(painter, x, y, width, bottom)
+                    return
+                start += len(lines)
+            elif continuation:
+                # Con márgenes extremos, otra hoja idéntica tampoco permitiría avanzar.
+                raise ValueError('No hay espacio para el informe y la firma. Revisá los márgenes de página.')
+            continuation = True
+            device = painter.device()
+            if not hasattr(device, 'newPage'):
+                return
+            self._draw_page_footer(painter)
+            if not device.newPage():
+                return
+            x, y, width, bottom = self._page_content_rect()
+            painter.setPen(QColor('#111827'))
+            y = self._draw_header(painter, x, y, width) + self._mm(5)
+            if bottom - y < max(title_height + 2 * line_height, self._signature_box(x, width, bottom).height()):
+                raise ValueError('No hay espacio para el informe. Revisá los márgenes de página.')
+
+    def _draw_signature(self, painter, x, y, width, bottom):
+        """Enmarca el área inferior derecha y centra la firma opcional sin deformarla."""
+        box = self._signature_box(x, width, bottom)
+        if y > box.top() + 0.01:
+            device = painter.device()
+            if not hasattr(device, 'newPage'):
+                return
+            self._draw_page_footer(painter)
+            if not device.newPage():
+                return
+            x, y, width, bottom = self._page_content_rect()
+            self._draw_header(painter, x, y, width)
+            box = self._signature_box(x, width, bottom)
+        painter.save()
+        painter.setBrush(Qt.NoBrush)
+        painter.setPen(QPen(QColor('#94a3b8'), self._u(.6)))
+        painter.drawRect(box)
+        image = self.payload.get('signature_image')
+        if isinstance(image, QImage) and not image.isNull():
+            padding = self._mm(2)
+            size = QSizeF(image.size())
+            size.scale(box.width() - 2 * padding, box.height() - 2 * padding, Qt.KeepAspectRatio)
+            rect = QRectF(0, 0, size.width(), size.height())
+            rect.moveCenter(box.center())
+            painter.drawImage(rect, image)
+        painter.restore()
+
+    def _draw_report_lines(self, painter, x, y, width, lines, title_font, body_font, line_height):
+        """Dibuja el título y las líneas que ya se midieron para esta página."""
+        painter.setPen(QColor('#000000'))
+        painter.setFont(title_font)
+        painter.drawText(QRectF(x, y, width, self._u(15)), Qt.AlignLeft | Qt.AlignVCenter, 'Informe')
+        y += self._u(17)
+        painter.setFont(body_font)
+        for line in lines:
+            painter.drawText(QRectF(x, y, width, line_height), Qt.AlignLeft | Qt.AlignVCenter, line)
+            y += line_height
 
     # Función: Divide párrafos según el ancho real de las palabras con la fuente activa, conservando
     #     párrafos vacíos.
@@ -565,7 +563,15 @@ class SpirometryReportRenderer:
                 else:
                     if current:
                         lines.append(current)
+                    # Una cadena sin espacios tampoco puede invadir el recuadro de la firma.
                     current = word
+                    if fm.horizontalAdvance(word) > width:
+                        current = ""
+                        for char in word:
+                            if current and fm.horizontalAdvance(current + char) > width:
+                                lines.append(current)
+                                current = ""
+                            current += char
             if current:
                 lines.append(current)
         return lines or [""]

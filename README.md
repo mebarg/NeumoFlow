@@ -40,9 +40,10 @@ con tramos sospechosos marcados. El tilde **Incluir** controla qué maniobras
 aportan los resultados al sumario y al informe.
 
 La imagen de firma se configura en **Configuración → Informe → Firma del informe**.
-Al guardar el PDF se puede elegir si incluirla. Se ajusta a un máximo de
-66 × 24 mm (20 % más que antes), conserva su proporción y queda centrada sobre
-el pie de la última página.
+La última página reserva un recuadro de 28 mm de alto y el 30 % del ancho útil
+abajo a la derecha, sobre el pie. Al guardar el PDF podés incluir la imagen
+centrada y a escala o dejar el recuadro libre para firmar a mano. El texto usa
+todo el ancho por encima del recuadro y continúa a su izquierda.
 
 ## Ejecutar desde las fuentes
 

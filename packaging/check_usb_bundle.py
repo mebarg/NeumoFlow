@@ -11,6 +11,7 @@ FILES = ('Medical_Graphics_CPFS_USB.inf', 'Medical_Graphics_CPFS_USB.cat',
 THUMBPRINT = 'AE87D0D43947DE135B9C33F87D00CE9E9ED25D2B'
 
 
+# Función: Coteja el identificador USB, el certificado esperado y los hashes del manifiesto CPFS/D.
 def validate_bundle(directory):
     directory = Path(directory)
     for name in (*FILES, 'manifest.json'):

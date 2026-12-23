@@ -38,6 +38,7 @@ def identify(address, channel=1):
 
 
 
+# Función: Devuelve la dirección del único MIR DEVICE emparejado en BlueZ o informa la ambigüedad.
 def paired_address():
     import subprocess
     try:
@@ -55,12 +56,14 @@ class SpirobankRFCOMM:
     """SPP channel 1. The device pushes records and combines A2/A3."""
     streaming = True
 
+    # Función: Separa el búfer de lectura y la curva pendiente de cada conexión RFCOMM.
     def __init__(self):
         self.port = None
         self.pending = bytearray()
         self.curve = None
         self.mode = None
 
+    # Función: Abre el canal serie Bluetooth del dispositivo emparejado y gestiona errores de conexión.
     def open(self):
         try:
             address = paired_address()
@@ -81,19 +84,23 @@ class SpirobankRFCOMM:
                 'Spirobank sin conexión Bluetooth. Para medir, encendé el equipo y volvé a abrir la pestaña.'
             ) from exc
 
+    # Función: Libera el puerto si se llegó a abrir durante el inicio de la sesión.
     def close(self):
         if self.port is not None:
             self.port.close()
             self.port = None
 
+    # Función: Envía un código al Spirobank con un tiempo máximo de escritura.
     def _send(self, code):
         self.port.settimeout(3)
         self.port.sendall(bytes([code]))
 
+    # Función: Lee hasta el tamaño pedido respetando el tiempo restante de la operación.
     def _receive(self, size, remaining):
         self.port.settimeout(remaining)
         return self.port.recv(size)
 
+    # Función: Reúne un registro completo con un único plazo y conserva fragmentos si vence el tiempo.
     def read_exact(self, size, timeout=5):
         deadline = time.monotonic() + timeout
         while len(self.pending) < size:
@@ -108,6 +115,7 @@ class SpirobankRFCOMM:
         del self.pending[:size]
         return data
 
+    # Función: Acepta solo órdenes compatibles con Bluetooth y respeta la pausa previa a la verificación.
     def command(self, code):
         if code not in (0, 0x81, 0x1b, 0x86, 0x1c):
             raise MirProtocolError('Comando no admitido por Bluetooth')
@@ -116,6 +124,7 @@ class SpirobankRFCOMM:
             # Reproduce the gap observed before 08 in the syringe trial.
             time.sleep(.65)
 
+    # Función: Lee eventos, consulta las condiciones o inicia una maniobra tras validar su cabecera.
     def query(self, code, timeout_ms):
         if code == 1:
             try:
@@ -135,6 +144,7 @@ class SpirobankRFCOMM:
         self.record('bluetooth_start', prefix_hex=prefix.hex())
         return self.read_exact(3)
 
+    # Función: Valida longitud y suma de control de A2 y reserva la curva para la siguiente lectura A3.
     def download(self, code):
         if code == 0xa3 and self.curve is not None:
             curve, self.curve = self.curve, None
@@ -172,10 +182,12 @@ def windows_spp_ports():
 
 class WindowsSPP(SpirobankRFCOMM):
     """Windows maps the paired outgoing RFCOMM service to a COM port."""
+    # Función: Conserva la selección de puerto y hardware para comprobarla al conectar en Windows.
     def __init__(self, selection):
         super().__init__()
         self.selection = selection
 
+    # Función: Verifica que el puerto COM siga asociado al dispositivo elegido antes de abrirlo.
     def open(self):
         import serial
         name, _, hwid = self.selection.partition('|')
@@ -195,10 +207,12 @@ class WindowsSPP(SpirobankRFCOMM):
             ) from exc
         time.sleep(1.25)
 
+    # Función: Exige que el puerto serie acepte el byte completo de la orden.
     def _send(self, code):
         if self.port.write(bytes([code])) != 1:
             raise DeviceDisconnectedError('Escritura incompleta en el puerto Bluetooth del Spirobank')
 
+    # Función: Ajusta el plazo de lectura del puerto COM al tiempo restante del registro.
     def _receive(self, size, remaining):
         # pySerial returns b'' on timeout, unlike a disconnected RFCOMM socket.
         timeout = max(0.001, round(remaining, 3))
@@ -210,16 +224,19 @@ class WindowsSPP(SpirobankRFCOMM):
         return data
 
 
+# Función: Crea el controlador MIR con el puerto SPP seleccionado en Windows.
 def windows_bluetooth_driver(selection):
     from .mir import SpirobankDriver
     return SpirobankDriver(transport=WindowsSPP(selection))
 
 
+# Función: Crea el controlador MIR para la conexión RFCOMM de Linux.
 def bluetooth_driver():
     from .mir import SpirobankDriver
     return SpirobankDriver(transport=SpirobankRFCOMM())
 
 
+# Función: Consulta serie y firmware por el canal indicado y devuelve un código de error si falla.
 def main():
     parser = argparse.ArgumentParser(description='Consultar un Spirobank II New emparejado por Bluetooth')
     parser.add_argument('address', help='Dirección Bluetooth de MIR DEVICE')

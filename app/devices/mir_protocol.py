@@ -40,6 +40,7 @@ _SPIROBANK_INSP_FIELDS = (
 )
 
 
+# Función: Escala los campos A2 según el perfil e incluye los inspiratorios si el Spirobank los informó.
 def _a2_metrics(words, profile):
     fields = _FIELDS
     if profile == SPIROBANK_PROFILE and words[RESULT_LAYOUTS[profile][2]] and words[23]:
@@ -47,6 +48,7 @@ def _a2_metrics(words, profile):
     return {key: words[index] / divisor for key, index, divisor in fields}
 
 
+# Función: Devuelve las advertencias de interpretación específicas del perfil MIR.
 def profile_limitations(profile):
     if profile == PROFILE:
         return list(LIMITATIONS)

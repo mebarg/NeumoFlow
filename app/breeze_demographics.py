@@ -15,11 +15,13 @@ SEX = {1: 'M', 2: 'F'}
 ETHNICITY = {1: 'caucasian', 2: 'breeze_black', 3: 'hispanic'}
 
 
+# Función: Deriva la clave estable de Breeze a partir de la identidad original del paciente.
 def patient_uid(cow):
     identity = cow.visit.get('PatientGUID') or cow.patient['PatientIDNum']
     return 'breeze:' + hashlib.sha256(identity.encode()).hexdigest()
 
 
+# Función: Lee sexo y etnia solo en fichas COW 6.4.1 que no sean pruebas de jeringa.
 def demographics(cow):
     if cow.version != '6.4.1' or cow.patient.get('SyringeFlag'):
         return '', ''
@@ -27,6 +29,7 @@ def demographics(cow):
             ETHNICITY.get(cow.patient.get('RaceListID'), ''))
 
 
+# Función: Comprueba el hash del COW y su vínculo con la visita y el paciente antes de leer los datos.
 def _verified_values(row):
     source = json.loads(row['source_json'])
     if not isinstance(source, dict) or source.get('origin') != 'breeze':
@@ -46,6 +49,7 @@ def _verified_values(row):
     return demographics(cow)
 
 
+# Función: Propone completar campos vacíos con valores concordantes y descarta conflictos de sexo.
 def _candidate(patient, rows):
     sexes, ethnicities = set(), set()
     for row in rows:
@@ -110,6 +114,7 @@ def migrate(conn, path, progress=None):
     backup.touch(mode=0o600, exist_ok=False)
     count = len(updates)
 
+    # Función: Informa el progreso del respaldo de SQLite durante la reparación.
     def copied(status, remaining, total):
         if progress:
             progress('backup', total - remaining, total, count)

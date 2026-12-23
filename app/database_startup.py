@@ -10,11 +10,13 @@ from app import db
 class DatabaseStartup(QThread):
     progress = Signal(str, int, int, int)
 
+    # Función: Prepara la base fuera del hilo gráfico y conserva cualquier excepción para el diálogo.
     def run(self):
         self.error = None
         previous = None
         last_time = 0
 
+        # Función: Limita la frecuencia de las señales de avance para evitar saturar la cola de Qt.
         def notify(stage, done, total, count):
             nonlocal previous, last_time
             now = time.monotonic()
@@ -30,6 +32,7 @@ class DatabaseStartup(QThread):
 
 
 class RepairDialog(QDialog):
+    # Función: Prepara los indicadores de avance de la revisión manual de Breeze.
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle('NeumoFlow · Recuperación de fichas')
@@ -49,10 +52,12 @@ class RepairDialog(QDialog):
             layout.addWidget(widget)
         self.reviewed = self.count = 0
 
+    # Función: Impide que Escape cierre el diálogo mientras el trabajador usa la base.
     def reject(self):
         # Escape no debe interrumpir la migración al iniciar.
         pass
 
+    # Función: Actualiza el contador y la etapa con los datos recibidos del hilo de reparación.
     @Slot(str, int, int, int)
     def report(self, stage, done, total, count):
         self.count = count
@@ -76,6 +81,7 @@ class RepairDialog(QDialog):
         if not self.isVisible():
             self.show()
 
+    # Función: Muestra el resumen final antes del cierre automático del diálogo.
     def completed(self):
         self.heading.setText('Revisión finalizada')
         self.detail.setText(f'Fichas revisadas {self.reviewed}  ·  Fichas actualizadas {self.count}')
@@ -84,6 +90,7 @@ class RepairDialog(QDialog):
         self.footer.setText('Abriendo NeumoFlow…')
 
 
+# Función: Espera la preparación de la base atendiendo eventos de Qt y detiene el inicio si falla.
 def initialize_database(parent):
     dialog = RepairDialog(parent)
     worker = DatabaseStartup()

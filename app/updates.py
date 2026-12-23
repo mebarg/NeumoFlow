@@ -25,6 +25,7 @@ class Release:
     digest: str
 
 
+# Función: Valida una versión estable y extrae los metadatos del instalador de la plataforma.
 def parse_release(data, platform=sys.platform):
     if not isinstance(data, dict) or data.get('draft') is not False or data.get('prerelease') is not False:
         raise ValueError('No hay una versión estable disponible.')
@@ -46,11 +47,13 @@ def parse_release(data, platform=sys.platform):
     return Release(version, str(data.get('body') or '')[:12000], name, size, digest[7:])
 
 
+# Función: Compara por componentes numéricos dos versiones previamente validadas.
 def newer(version, installed):
     return tuple(map(int, version.split('.'))) > tuple(map(int, installed.split('.')))
 
 
 class GithubRedirect(HTTPRedirectHandler):
+    # Función: Restringe las redirecciones de descarga a los destinos HTTPS admitidos.
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         url = urlsplit(newurl)
         if url.scheme != 'https' or url.netloc not in ('github.com', 'release-assets.githubusercontent.com',
@@ -59,10 +62,12 @@ class GithubRedirect(HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+# Función: Abre una petición con la política de redirecciones y el plazo del actualizador.
 def _open(url):
     return build_opener(GithubRedirect()).open(Request(url, headers={'User-Agent': 'NeumoFlow'}), timeout=15)
 
 
+# Función: Consulta la última publicación de GitHub y valida la respuesta antes de utilizarla.
 def latest():
     with _open(API) as response:
         raw = response.read(1024 * 1024 + 1)
@@ -75,6 +80,7 @@ def latest():
                 assets=[dict(name=release.filename, size=release.size, digest='sha256:'+release.digest)])
 
 
+# Función: Comprueba tamaño y SHA-256 del instalador y rechaza enlaces simbólicos.
 def verified(path, release):
     if path.is_symlink() or path.stat().st_size != release.size:
         return False
@@ -85,6 +91,7 @@ def verified(path, release):
     return digest.hexdigest() == release.digest
 
 
+# Función: Descarga por bloques con progreso y cancelación y verifica el archivo antes de publicarlo localmente.
 def download(release, folder, progress, cancelled):
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)

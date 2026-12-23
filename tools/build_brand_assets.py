@@ -10,6 +10,7 @@ from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QApplication
 
 
+# Función: Genera los recursos gráficos de la marca para la aplicación y sus instaladores.
 def build():
     app = QApplication.instance() or QApplication([])
     root = Path(__file__).resolve().parent.parent / 'app/data/brand'

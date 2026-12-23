@@ -99,6 +99,7 @@ register_driver(CPFS, _cpfs_factory)
 register_driver(MIR, _mir_factory)
 
 
+# Función: Carga el controlador Spirobank bajo demanda para evitar dependencias circulares.
 def _spirobank_factory():
     from .mir import SpirobankDriver
     return SpirobankDriver()

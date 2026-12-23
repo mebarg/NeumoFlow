@@ -13,6 +13,7 @@ import sys
 ROOT = Path(__file__).resolve().parent.parent
 
 
+# Función: Separa módulos y casos de gráficos en procesos distintos para aislar los recursos de Qt.
 def commands(pattern='test_*.py'):
     for path in sorted((ROOT/'tests').glob(pattern)):
         tree = ast.parse(path.read_text(encoding='utf-8'))
@@ -29,6 +30,7 @@ def commands(pattern='test_*.py'):
             yield base
 
 
+# Función: Ejecuta todas las pruebas seleccionadas y devuelve un fallo si algún proceso no termina bien.
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--pattern',default='test_*.py')

@@ -6,14 +6,16 @@ import time
 
 from PySide6.QtCore import Qt, QTimer, QStandardPaths, QUrl
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import (QCheckBox, QHBoxLayout, QLabel, QPlainTextEdit,
+from PySide6.QtWidgets import (QCheckBox, QFrame, QHBoxLayout, QLabel, QPlainTextEdit,
                                QPushButton, QVBoxLayout, QWidget)
 
 from app import __version__, db, updates
+from app.ui_theme import role
 
 DAY = 86400
 
 
+# Función: Lee una marca de tiempo de configuración y usa cero si no es válida.
 def timestamp(key):
     try:
         return int(db.get_setting(key, '0'))
@@ -21,6 +23,7 @@ def timestamp(key):
         return 0
 
 
+# Función: Ajusta el texto al ancho del panel sin interpretar marcado de una publicación externa.
 def label(text):
     widget = QLabel(text)
     widget.setTextFormat(Qt.PlainText)
@@ -28,6 +31,7 @@ def label(text):
     return widget
 
 
+# Función: Comunica el resultado o fallo por la cola sin acceder a widgets desde el hilo de trabajo.
 def run_task(queue, operation):
     try:
         queue.put(('done', operation()))
@@ -36,6 +40,7 @@ def run_task(queue, operation):
 
 
 class UpdatePanel(QWidget):
+    # Función: Prepara el panel, el aviso de versión y los temporizadores de consulta y seguimiento.
     def __init__(self, window, tabs):
         super().__init__()
         self.host = window
@@ -48,31 +53,65 @@ class UpdatePanel(QWidget):
         self.daily = QTimer(self, interval=60000)
         self.daily.timeout.connect(self.automatic)
 
+        # Agrupar los controles arriba evita que Qt reparta el alto sobrante entre filas.
         layout = QVBoxLayout(self)
-        layout.addWidget(label(f'NeumoFlow · Versión instalada {__version__}'))
+        layout.setContentsMargins(16, 16, 16, 16)
+        layout.setSpacing(14)
+        summary = role(QFrame(), 'surface')
+        summary.setMaximumWidth(780)
+        card = QVBoxLayout(summary)
+        card.setContentsMargins(22, 20, 22, 20)
+        card.setSpacing(14)
+        header = QHBoxLayout()
+        header.setSpacing(14)
+        logo = QLabel()
+        logo.setPixmap(window.windowIcon().pixmap(44, 44))
+        header.addWidget(logo)
+        info = QVBoxLayout()
+        info.setSpacing(3)
+        info.addWidget(role(QLabel('NeumoFlow'), 'studyDate'))
+        info.addWidget(role(QLabel(f'Versión instalada {__version__}'), 'muted'))
+        header.addLayout(info, 1)
+        self.check_button = role(QPushButton('Buscar actualizaciones'), 'primary')
+        self.check_button.clicked.connect(self.check)
+        header.addWidget(self.check_button)
+        card.addLayout(header)
+        self.status = label('')
+        self.status.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        card.addWidget(self.status)
+        rule = QFrame()
+        rule.setFixedHeight(1)
+        rule.setStyleSheet('background: #dfe7eb; border: none')
+        card.addWidget(rule)
+        preferences = QVBoxLayout()
+        preferences.setSpacing(5)
         self.auto = QCheckBox('Buscar actualizaciones automáticamente una vez al día')
         self.auto.setChecked(db.get_setting('updates_auto', '1') == '1')
         self.auto.toggled.connect(self.toggle)
-        layout.addWidget(self.auto)
-        layout.addWidget(label('La consulta se realiza en GitHub sin enviar datos de pacientes ni del espirómetro.'))
-        self.check_button = QPushButton('Buscar actualizaciones')
-        self.check_button.clicked.connect(self.check)
-        layout.addWidget(self.check_button, alignment=Qt.AlignLeft)
-        self.status = label('')
-        layout.addWidget(self.status)
-        self.details = QWidget()
+        preferences.addWidget(self.auto)
+        privacy = role(label('La consulta a GitHub no envía datos de pacientes ni del espirómetro.'), 'muted')
+        privacy.setContentsMargins(25, 0, 0, 0)
+        preferences.addWidget(privacy)
+        card.addLayout(preferences)
+        layout.addWidget(summary)
+
+        self.details = role(QFrame(), 'surface')
+        self.details.setMaximumWidth(summary.maximumWidth())
         body = QVBoxLayout(self.details)
-        body.setContentsMargins(0, 0, 0, 0)
-        self.title = label('')
+        body.setContentsMargins(22, 18, 22, 18)
+        body.setSpacing(10)
+        self.title = role(label(''), 'sectionTitle')
         body.addWidget(self.title)
         self.notes = QPlainTextEdit()
         self.notes.setReadOnly(True)
+        self.notes.setMaximumHeight(270)
         body.addWidget(self.notes)
-        self.action = QPushButton('Descargar actualización')
+        self.action = role(QPushButton('Descargar actualización'), 'primary')
         self.action.clicked.connect(self.download_or_open)
         body.addWidget(self.action, alignment=Qt.AlignLeft)
         self.details.hide()
-        layout.addWidget(self.details, 1)
+        layout.addWidget(self.details)
+        layout.addStretch()
 
         self.badge = window.update_badge
         self.badge.clicked.connect(self.show_panel)
@@ -90,22 +129,27 @@ class UpdatePanel(QWidget):
         window.patient_list_page.layout().insertWidget(0, self.banner)
         window.stack.currentChanged.connect(self.refresh_notice)
 
+    # Función: Programa la primera revisión tras el arranque y activa las comprobaciones periódicas.
     def start(self):
         self.daily.start()
         QTimer.singleShot(2500, self, self.automatic)
 
+    # Función: Solicita cancelar la descarga y detiene los temporizadores antes de cerrar la aplicación.
     def stop(self):
         self.cancelled.set()
         self.daily.stop()
         self.poll.stop()
 
+    # Función: Detecta mediciones y calibraciones durante las que se difieren las actualizaciones.
     def busy(self):
         return self.host.capture_active or self.host.calibration_worker is not None
 
+    # Función: Guarda la preferencia de búsqueda automática y actualiza el aviso.
     def toggle(self, enabled):
         db.set_setting('updates_auto', '1' if enabled else '0')
         self.refresh_notice()
 
+    # Función: Evalúa el intervalo de consulta y recupera la última publicación en caché cuando corresponde.
     def automatic(self):
         if (self.cancelled.is_set() or self.busy() or self.task or not self.auto.isChecked()
                 or self.host.stack.currentWidget() != self.host.patient_list_page):
@@ -120,6 +164,7 @@ class UpdatePanel(QWidget):
                 pass
         self.refresh_notice()
 
+    # Función: Compara la versión publicada con la instalada y actualiza las acciones disponibles.
     def display(self, release):
         if not updates.newer(release.version, __version__):
             self.release = self.path = None
@@ -138,6 +183,7 @@ class UpdatePanel(QWidget):
             self.details.show()
         self.refresh_notice()
 
+    # Función: Decide si corresponde mostrar el aviso según la versión omitida o pospuesta.
     def refresh_notice(self):
         visible = bool(self.release and self.auto.isChecked() and not self.busy()
                        and self.host.stack.currentWidget() == self.host.patient_list_page
@@ -147,20 +193,24 @@ class UpdatePanel(QWidget):
         self.banner.setVisible(visible)
         self.badge.setVisible(visible)
 
+    # Función: Aplaza durante un día el aviso de la versión ofrecida.
     def remind(self):
         db.set_setting('updates_later', self.release.version)
         db.set_setting('updates_until', str(int(time.time()) + DAY))
         self.refresh_notice()
 
+    # Función: Oculta los avisos de esta versión sin silenciar futuras publicaciones.
     def skip(self):
         db.set_setting('updates_skip', self.release.version)
         self.refresh_notice()
 
+    # Función: Abre la pestaña de actualizaciones si el equipo está libre.
     def show_panel(self):
         if not self.busy():
             self.host.stack.setCurrentWidget(self.host.settings_page)
             self.tabs.setCurrentWidget(self.page)
 
+    # Función: Ejecuta una tarea en segundo plano y activa el sondeo de su cola de resultados.
     def submit(self, task, operation):
         self.task = task
         self.check_button.setEnabled(False)
@@ -168,6 +218,7 @@ class UpdatePanel(QWidget):
         Thread(target=run_task, args=(self.queue, operation), daemon=True).start()
         self.poll.start()
 
+    # Función: Inicia una consulta a GitHub si no hay otra operación en curso.
     def check(self):
         if self.task or self.busy():
             return
@@ -175,6 +226,7 @@ class UpdatePanel(QWidget):
         self.status.setText('Consultando GitHub…')
         self.submit('check', updates.latest)
 
+    # Función: Descarga el instalador o solicita una nueva verificación antes de abrir el archivo local.
     def download_or_open(self):
         if self.task or self.busy() or not self.release:
             return
@@ -192,6 +244,7 @@ class UpdatePanel(QWidget):
         self.submit('download', lambda: updates.download(release, folder,
                     lambda n: queue.put(('progress', n)), cancelled))
 
+    # Función: Procesa progreso y resultados en el hilo de Qt y habilita las acciones al finalizar.
     def receive(self):
         if self.cancelled.is_set():
             return

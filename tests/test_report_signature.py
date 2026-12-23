@@ -92,7 +92,29 @@ class ReportSignatureTests(unittest.TestCase):
                     export.assert_called_once_with(str(Path(folder)/'informe.pdf'),include_signature=include)
                 self.assertEqual(db.get_setting(report_signature.INCLUDE_SETTING),'1')
 
-    def test_signature_is_only_on_last_page_centered_below_notes_above_footer(self):
+    # Evita separar la última frase y la firma cuando hay espacio en A4.
+    def test_signed_paragraph_and_final_sentence_fit_on_one_a4_page(self):
+        with TemporaryDirectory() as folder, report_window(folder, svc=False, mvv=False) as (w, _):
+            db.set_setting(report_signature.IMAGE_SETTING, report_signature.encode_image(signature_image()))
+            w.summary_report_input.setPlainText('TEXTO DE PRUEBA PARA EL INFORME. ' * 8 + '\nULTIMA FRASE DEL INFORME')
+            path = Path(folder) / 'columnas.pdf'
+            w.export_report_pdf(path, include_signature=True)
+            with loaded_pdf(path) as pdf:
+                self.assertEqual(pdf.pageCount(), 1)
+                text = pdf.getAllText(0).text()
+                left, top, right, bottom = signature_bounds(pdf.render(0, QSize(595,842)))
+                self.assertIn('ULTIMA FRASE', text)
+                last = pdf.getSelectionAtIndex(0, text.index('ULTIMA FRASE'), 12).boundingRectangle()
+                self.assertLess(last.right(), left)
+                first = text.index('TEXTO DE PRUEBA')
+                block = pdf.getSelectionAtIndex(0, first, text.index('ULTIMA FRASE') - first).boundingRectangle()
+                footer = pdf.getSelectionAtIndex(0, text.index('Equipo:'), 7).boundingRectangle()
+                self.assertLess(block.top(), top)
+                self.assertLess(max(bottom, last.bottom()), footer.top())
+                self.assertGreater(left, 395)
+
+    # Comprueba el recuadro manual y la firma automática sobre el pie de la última hoja.
+    def test_signature_is_only_on_last_page_in_right_column_above_footer(self):
         for fvc,svc,mvv,long,blank in ((True,False,False,False,False),
                 (False,True,False,False,False),(False,False,True,False,False),
                 (True,True,True,True,False),(True,False,False,False,True)):
@@ -112,14 +134,15 @@ class ReportSignatureTests(unittest.TestCase):
                         else:
                             self.assertIsNotNone(bounds)
                             left,top,right,bottom=bounds
-                            self.assertAlmostEqual((left+right)/2,595/2,delta=2.)
+                            self.assertAlmostEqual((left+right)/2, 34 + .85 * (595-68), delta=3.)
                             text=pdf.getAllText(page).text()
                             software=w._report_payload()['report_footer']['software']
                             footer=pdf.getSelectionAtIndex(page,text.index(software),len(software)).boundingRectangle()
                             self.assertLess(bottom,footer.top()-3)
+                            self.assertLess(footer.top()-bottom, 85)
                             if not blank:
                                 end=pdf.getSelectionAtIndex(page,text.index('FIN DEL INFORME'),len('FIN DEL INFORME')).boundingRectangle()
-                                self.assertLess(end.bottom(),top)
+                                self.assertLess(end.right(),left)
                     if long:
                         complete='\n'.join(pdf.getAllText(page).text() for page in range(pdf.pageCount()))
                         for i in range(180):self.assertIn(f'FIRMA-LINEA-{i:03d}',complete)
@@ -127,4 +150,19 @@ class ReportSignatureTests(unittest.TestCase):
                 w.export_report_pdf(path,include_signature=False)
                 with loaded_pdf(path) as pdf:
                     for page in range(pdf.pageCount()):
-                        self.assertIsNone(signature_bounds(pdf.render(page,QSize(595,842))))
+                        rendered = pdf.render(page, QSize(595,842))
+                        self.assertIsNone(signature_bounds(rendered))
+                        if page == pdf.pageCount()-1:
+                            # Con o sin imagen, el centro de la firma coincide con el recuadro.
+                            mid = round((top + bottom) / 2)
+                            # El PDF puede tener fondo transparente. Simular papel blanco.
+                            image = QImage(rendered.size(), QImage.Format_RGBA8888)
+                            image.fill(Qt.white)
+                            painter = QPainter(image)
+                            painter.drawImage(0, 0, rendered)
+                            painter.end()
+                            rgb = np.frombuffer(image.constBits(), dtype=np.uint8).reshape(842,595,4)[:,:,:3]
+                            self.assertLess(rgb[mid,400:407].min(), 245)
+                            self.assertLess(rgb[mid,557:565].min(), 245)
+                            self.assertTrue((rgb[mid-34:mid+34,409:556] > 250).all())
+                    self.assertEqual(pdf.pageCount(), last + 1)

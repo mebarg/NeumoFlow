@@ -1,7 +1,7 @@
 # Imágenes de espirómetros
 
 Imágenes originales de producto para identificar visualmente el equipo seleccionado.
-Descargadas el 01/12/2026, sin modificar. Se muestran conservando su proporción.
+Descargadas sin modificar. Se muestran conservando su proporción.
 Las marcas y fotografías pertenecen a sus respectivos titulares; no se atribuye
 su autoría a NeumoFlow ni se modifica su licencia.
 
@@ -13,3 +13,8 @@ su autoría a NeumoFlow ni se modifica su licencia.
   Imagen: https://spirometry.com/media/original_images/2020/01/Minispir-New-3-3.png
   La fotografía identifica el aspecto del producto; no establece firmware,
   accesorios presentes ni compatibilidad adicional del controlador.
+- `mir-spirobank-ii.png`: MIR, Spirobank II, descargada el 23/12/2026.
+  Página: https://spirometry.com/en/products/spirobank-ii-smart/
+  Imagen: https://spirometry.com/media/original_images/2020/01/Copy-of-Spirobank2_New_SX_MP_Choose.png
+  Foto ilustrativa de la familia Spirobank II tomada de la ficha Smart.
+  No implica compatibilidad adicional del controlador Spirobank II New.

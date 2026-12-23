@@ -9,6 +9,7 @@ foreach ($name in @("LOCALAPPDATA", "APPDATA", "XDG_DATA_HOME", "QT_QPA_PLATFORM
 $savedConsoleEncoding = [Console]::OutputEncoding
 $savedOutputEncoding = $OutputEncoding
 
+# Ejecuta el comando y detiene el proceso si el programa devuelve un error.
 function Invoke-Checked {
     param([string]$Exe, [string[]]$Arguments)
     & $Exe @Arguments

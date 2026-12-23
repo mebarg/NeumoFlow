@@ -8,6 +8,7 @@ from app.devices.mir import MiniSpirDriver
 from app.devices.mir_conditions import read_conditions
 
 
+# Función: Lee las condiciones del MiniSpir y crea un informe nuevo sin sobrescribir uno existente.
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output',type=Path,required=True)

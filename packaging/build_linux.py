@@ -37,11 +37,13 @@ DEPENDENCIES = (
 )
 
 
+# Función: Registra el comando de compilación y detiene el proceso ante un fallo.
 def checked(arguments, **kwargs):
     print('+', shlex.join(map(str, arguments)), flush=True)
     return subprocess.run(list(map(str, arguments)), check=True, **kwargs)
 
 
+# Función: Comprueba arquitectura y glibc para mantener compatibilidad con Mint 21.
 def check_build_host():
     if sys.platform != 'linux' or platform.machine() not in ('x86_64', 'amd64'):
         raise ValueError('Compilar en Linux x64, dentro de Mint 21.2 o Ubuntu 22.04.')
@@ -56,6 +58,7 @@ def check_build_host():
         raise ValueError('Usar Python 3.10–3.13; el Python 3.10 de Mint 21.2 es adecuado.')
 
 
+# Función: Verifica los componentes necesarios del paquete Linux antes de generar el instalador.
 def validate_bundle(bundle, root=ROOT):
     bundle = Path(bundle)
     executable = bundle / 'NeumoFlow'
@@ -103,6 +106,7 @@ def check_glibc(bundle):
     return '.'.join(map(str, maximum))
 
 
+# Función: Añade un archivo al tar de Debian con el nombre y los permisos de destino.
 def _tar_file(archive, name, source=None, data=None, mode=0o644):
     info = tarfile.TarInfo(name)
     info.uid = info.gid = 0
@@ -122,6 +126,7 @@ def _tar_file(archive, name, source=None, data=None, mode=0o644):
         archive.addfile(info, io.BytesIO(data))
 
 
+# Función: Escribe un miembro del contenedor ar con el relleno de alineación requerido.
 def _ar_member(stream, name, source):
     size = source.stat().st_size
     header = f'{name + "/":<16}{0:<12}{0:<6}{0:<6}{"100644":<8}{size:<10}`\n'
@@ -243,6 +248,7 @@ def create_deb(bundle, destination, version=VERSION, root=ROOT):
     return destination
 
 
+# Función: Coordina la compilación, la validación del paquete y la creación del DEB.
 def build(args):
     check_build_host()
     if not args.current_environment and not args.repackage:

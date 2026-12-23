@@ -48,6 +48,7 @@ class PatientStudyLink(QLabel):
 
 class ResultTableDelegate(QStyledItemDelegate):
     """Keep the cell's explicit result color on the selected row."""
+    # Función: Conserva el color explícito de cada resultado aunque la fila esté seleccionada.
     def initStyleOption(self, option, index):
         super().initStyleOption(option, index)
         if option.state & QStyle.State_Selected:
@@ -428,7 +429,7 @@ QFrame[role="surface"] QLabel { border: none; }
 QFrame#sidebar { background: #162b36; border: none; }
 QFrame#sidebar QLabel { color: #b6c8d1; }
 QFrame#sidebar QLabel#brand { color: #ffffff; font-size: 16px; font-weight: 600; }
-QFrame#sidebar QLabel#brandDetail, QFrame#sidebar QLabel#brandVersion { color: #9db2bd; font-size: 11px; }
+QFrame#sidebar QLabel#brandVersion { color: #9db2bd; font-size: 11px; }
 QFrame#sidebar QPushButton { background: transparent; color: #cad8df; border: none;
     border-radius: 7px; text-align: left; padding: 11px 10px; font-size: 12px; }
 QFrame#sidebar QPushButton:hover { background: #223e4a; color: #ffffff; }
@@ -469,7 +470,14 @@ QLineEdit, QSpinBox, QDoubleSpinBox, QDateEdit, QComboBox, QTextEdit { backgroun
     selection-background-color: #cce7e5; selection-color: #163b40; }
 QLineEdit:focus, QTextEdit:focus, QComboBox:focus { border-color: #087f83; }
 QComboBox::drop-down { border: none; width: 22px; }
-QComboBox[referenceSelector="true"]::down-arrow { image: url("@ICONS@/chevron-down.svg"); width: 16px; height: 16px; }
+#reportSettings QSpinBox { padding-right: 24px; }
+#reportSettings QSpinBox::up-button, #reportSettings QSpinBox::down-button {
+    subcontrol-origin: padding; width: 23px; border: none; }
+#reportSettings QSpinBox::up-button { subcontrol-position: top right; }
+#reportSettings QSpinBox::down-button { subcontrol-position: bottom right; }
+#reportSettings QSpinBox::up-arrow { image: url("@ICONS@/chevron-up.svg"); width: 13px; height: 13px; }
+#reportSettings QSpinBox::down-arrow { image: url("@ICONS@/chevron-down.svg"); width: 13px; height: 13px; }
+#reportSettings QComboBox::down-arrow, QComboBox[referenceSelector="true"]::down-arrow { image: url("@ICONS@/chevron-down.svg"); width: 16px; height: 16px; }
 QComboBox QAbstractItemView { background: #ffffff; color: #20303d;
     border: none; outline: none;
     selection-background-color: #dcefee; selection-color: #163b40; }

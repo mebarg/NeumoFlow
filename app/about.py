@@ -124,8 +124,9 @@ def about_html(version):
     configurables; el pie indica referencias, equipo y versión de NeumoFlow.</p>
     <p>En Configuración → Informe se puede cargar una imagen de firma y elegir
     si se incluye por defecto. Al guardar cada PDF se puede activar o desactivar
-    su inclusión. La firma se centra debajo del informe y sobre el pie de la
-    última página, conservando su proporción. La imagen queda guardada dentro
+    su inclusión. El recuadro de firma queda abajo a la derecha de la última página,
+    encima del pie. Si incluís la imagen, se centra sin deformarse. Si la omitís,
+    el espacio queda libre para firmar a mano. La imagen queda guardada dentro
     de la configuración local, sin depender del archivo original.</p>
 
     <h2>Importación, exportación y conservación</h2>

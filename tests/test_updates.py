@@ -82,6 +82,19 @@ class UpdateUi(unittest.TestCase):
             time.sleep(.01)
         self.assertIsNone(self.panel.task)
 
+    # Verifica que los controles de actualización se mantengan agrupados en ambos tamaños.
+    def test_compact_controls_on_desktop_and_small_screen(self):
+        p = self.panel
+        p.display(updates.parse_release(metadata('1.9.0')))
+        p.show_panel()
+        for width, height in ((1366, 690), (1920, 1000)):
+            self.w.resize(width, height)
+            self.qt.processEvents()
+            self.assertLess(p.check_button.mapTo(p, p.check_button.rect().center()).y(), 110)
+            self.assertLess(p.auto.mapTo(p, p.auto.rect().center()).y(), 240)
+            self.assertLess(p.status.geometry().bottom(), p.auto.y())
+            self.assertEqual(p.page.horizontalScrollBar().maximum(), 0)
+
     def test_daily_skip_defer_and_manual(self):
         p = self.panel
         p.start()

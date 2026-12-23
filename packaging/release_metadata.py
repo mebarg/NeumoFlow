@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 
 
+# Función: Valida la etiqueta vX.Y.Z y devuelve la versión apta para los instaladores.
 def release_version(tag):
     match = re.fullmatch(r'v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)', tag)
     if not match or any(len(p) > 5 or int(p) > 65535 for p in match.groups()):
@@ -14,6 +15,7 @@ def release_version(tag):
     return tag[1:]
 
 
+# Función: Graba la versión validada en el JSON que leerá el ejecutable sin Git.
 def write_runtime_version(path,version):
     version=release_version('v'+version)
     path=Path(path);path.parent.mkdir(parents=True,exist_ok=True)
@@ -21,6 +23,7 @@ def write_runtime_version(path,version):
     return path
 
 
+# Función: Exige los dos instaladores de la etiqueta y coteja sus archivos SHA-256 antes de publicar.
 def verify_assets(directory, tag):
     version = release_version(tag)
     directory = Path(directory)

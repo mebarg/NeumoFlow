@@ -8,6 +8,7 @@ ROOT=Path(__file__).resolve().parent.parent
 SOURCE_FOLDER='NeumoFlow-Windows'
 
 
+# Función: Reúne las fuentes y recursos permitidos para compilar en Windows sin datos de pacientes.
 def build_archive(root=ROOT, destination=None):
     root=Path(root)
     destination=Path(destination or root/'dist-installer/NeumoFlow-Fuentes-Windows-x64.zip')

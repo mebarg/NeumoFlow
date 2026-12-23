@@ -2,6 +2,7 @@ $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
 if ($env:OS -ne "Windows_NT") { throw "Ejecutar dentro de Windows 10 x64." }
 
+# Ejecuta el comando y detiene el proceso si el programa devuelve un error.
 function Invoke-Checked {
     param([string]$Exe, [string[]]$Arguments)
     & $Exe @Arguments
