@@ -1650,8 +1650,11 @@ class MainWindow(QMainWindow):
             margin_row.addWidget(field, i // 2, (i % 2) * 2 + 1)
         margin_row.setHorizontalSpacing(10)
         page.addLayout(margin_row)
-        self.report_columns_min_width = (header_panel.minimumSizeHint().width()
-                                         + options.minimumSize().width() + 64)
+        # Windows puede calcular tamaños mínimos menores antes de aplicar el estilo de Qt.
+        # En escritorios de 1024 px la barra lateral ya ocupa parte del ancho disponible.
+        self.report_columns_min_width = max(
+            1020, header_panel.minimumSizeHint().width() + options.minimumSize().width() + 64
+        )
         self.report_scroll = self._scroll_content(report_tab)
         self.report_scroll.viewport().installEventFilter(self)
         tabs.addTab(self.report_scroll, "Informe")

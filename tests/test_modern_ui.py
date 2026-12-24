@@ -57,10 +57,28 @@ class ModernUiTests(TestCase):
             self.assertLess(w.brand_version.geometry().bottom(), w.sidebar.height())
             self.assertGreater(w.brand_version.y(), w.sidebar.height() - 70)
 
+    def _use_test_desktop(self):
+        """Evita que el escritorio de Windows limite las dimensiones de la ventana de prueba."""
+        w = self.window
+        desktop = layout_test_desktop(w)
+
+        def close_desktop():
+            """Desvincula la ventana antes de liberar el contenedor temporal de Qt."""
+            w.close()
+            w.setParent(None)
+            desktop.close()
+        self.addCleanup(close_desktop)
+
+    def _settle_settings(self):
+        """Procesa el cambio de columnas y el posterior reajuste de las barras de desplazamiento."""
+        for _ in range(3):
+            self.qt.processEvents()
+
     # Comprueba la disposición de paneles y el destino de cada botón de traslado.
     def test_transfer_and_fvc_settings_adapt_to_window_width(self):
         from PySide6.QtWidgets import QPushButton, QTabWidget
         w = self.window
+        self._use_test_desktop()
         w.stack.setCurrentWidget(w.settings_page)
         tabs = w.settings_page.findChild(QTabWidget)
         w.resize(1500, 768)
@@ -75,7 +93,7 @@ class ModernUiTests(TestCase):
             # El ancho de la barra lateral varía según la plataforma y la fuente.
             for width in (1120, 740, 1200):
                 scroll.setFixedWidth(width)
-                self.qt.processEvents()
+                self._settle_settings()
                 self.assertEqual(scroll.horizontalScrollBar().maximum(), 0)
                 a, b = (widget.mapTo(w, QPoint()) for widget in (first, second))
                 if width == 740:
@@ -96,6 +114,7 @@ class ModernUiTests(TestCase):
     def test_device_settings_adapt_to_model_and_width(self):
         from PySide6.QtWidgets import QTabWidget
         w = self.window
+        self._use_test_desktop()
         w._device_requested = False
         w.measurement_thread_finished()
         w.stack.setCurrentWidget(w.settings_page)
@@ -105,7 +124,7 @@ class ModernUiTests(TestCase):
             w.resize(width, 768)
             for model in ('cpfs-d', 'mir-minispir-ii', 'mir-spirobank-ii'):
                 w.driver_combo.setCurrentIndex(w.driver_combo.findData(model))
-                self.qt.processEvents()
+                self._settle_settings()
                 self.assertEqual(w.device_scroll.horizontalScrollBar().maximum(), 0)
                 self.assertEqual(w.transport_label.isVisible(), w.transport_combo.isVisible())
                 self.assertEqual(w.spp_label.isVisible(), w.spp_combo.isVisible())
@@ -124,16 +143,17 @@ class ModernUiTests(TestCase):
     def test_report_settings_layout_and_logo_preview(self):
         from PySide6.QtWidgets import QTabWidget
         w = self.window
+        self._use_test_desktop()
         w.stack.setCurrentWidget(w.settings_page)
         w.settings_page.findChild(QTabWidget).setCurrentWidget(w.report_scroll)
         w.show()
-        for width in (1920, 1366, 980, 1366):
+        for width in (1920, 1366, 1024, 980, 1366):
             w.resize(width, 690)
-            self.qt.processEvents()
+            self._settle_settings()
             self.assertEqual(w.report_scroll.horizontalScrollBar().maximum(), 0)
             editor = w.report_header_input.mapTo(w, QPoint())
             signature = w.report_signature_preview.mapTo(w, QPoint())
-            if width == 980:
+            if width <= 1024:
                 self.assertGreater(signature.y(), editor.y())
             else:
                 self.assertGreater(signature.x(), editor.x() + w.report_header_input.width())
@@ -248,12 +268,7 @@ class ModernUiTests(TestCase):
     def test_small_display_keeps_capture_controls_and_scrollable_content_reachable(self):
         from PySide6.QtWidgets import QScrollArea, QTabWidget, QTextBrowser
         w = self.window
-        desktop = layout_test_desktop(w)
-        def close_desktop():
-            w.close()
-            w.setParent(None)
-            desktop.close()
-        self.addCleanup(close_desktop)
+        self._use_test_desktop()
         # Allow for the taskbar and frame on a 1366x768 monitor.
         w.resize(1366, 690)
         w.show()
